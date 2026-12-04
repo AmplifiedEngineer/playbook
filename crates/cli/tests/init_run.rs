@@ -188,6 +188,7 @@ fn find_step<'a>(outcome: &'a InitOutcome, name: &str) -> &'a StepReport {
 
 fn base_paths(home: &Path) -> InitPaths {
     InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         plugin: playbook::init::run::PluginRun::Skip,
         plugin_root: None,
         self_root: Some(self_root()),
@@ -207,7 +208,6 @@ fn base_paths(home: &Path) -> InitPaths {
         pb_target: None,
         completions: None,
         attribution: playbook::init::attribution::Choice::Off { replace: false },
-        path_setup: None,
         repo: None,
     }
 }
@@ -252,7 +252,6 @@ fn fresh_config_gets_fully_wired() {
             "memory",
             "auto budget",
             "trust",
-            "path",
             "telemetry",
             "short-name",
             "completions",
@@ -301,14 +300,14 @@ fn fresh_config_gets_fully_wired() {
     let settings = read_json(&settings_path);
     let commands = all_hook_commands(&settings);
     for name in PORTED_HOOK_NAMES {
-        let bare = format!("playbook hook {name}");
+        let bare = playbook::init::wire::hook_command(TEST_HOOK_DIR, name);
         assert!(
             commands.contains(&bare),
             "missing ported hook '{bare}' in {commands:?}"
         );
     }
     for name in GUARD_HOOK_NAMES {
-        let bare = format!("playbook hook {name}");
+        let bare = playbook::init::wire::hook_command(TEST_HOOK_DIR, name);
         assert!(
             commands.contains(&bare),
             "missing guard '{bare}' in {commands:?}"
@@ -342,6 +341,7 @@ fn the_policy_guard_part_stores_nothing_unless_chosen_and_never_turns_it_off() {
     assert!(!stored_enabled(&home));
 
     let on = run(&InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         policy_guard: true,
         ..base_paths(&home)
     });
@@ -349,6 +349,7 @@ fn the_policy_guard_part_stores_nothing_unless_chosen_and_never_turns_it_off() {
     assert!(stored_enabled(&home));
 
     let again = run(&InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         policy_guard: true,
         ..base_paths(&home)
     });
@@ -373,6 +374,7 @@ fn choosing_the_policy_guard_in_setup_skips_the_off_by_default_notice() {
     fs::write(&settings, doc.to_string()).unwrap();
 
     let report = run(&InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         policy_guard: true,
         ..base_paths(&home)
     });
@@ -847,7 +849,6 @@ fn running_init_twice_is_idempotent_with_no_second_run_changes() {
             "system-prompt",
             "memory",
             "trust",
-            "path",
             "telemetry",
             "short-name",
             "completions",
@@ -918,7 +919,10 @@ fn the_entry_of_the_removed_disk_guard_hook_is_dropped_by_composed_init() {
     assert!(outcome.ok());
     let commands = all_hook_commands(&read_json(&claude_home.join("settings.json")));
     assert!(!commands.contains(&retired.to_string()), "{commands:?}");
-    assert!(commands.contains(&"playbook hook policy-guard".to_string()));
+    assert!(commands.contains(&playbook::init::wire::hook_command(
+        TEST_HOOK_DIR,
+        "policy-guard"
+    )));
 }
 
 #[test]
@@ -966,7 +970,10 @@ fn hand_added_hook_entry_survives_composed_init() {
         "hand-added entry was clobbered: {commands:?}"
     );
     // The composed run still wired the ported hooks alongside it.
-    assert!(commands.contains(&"playbook hook session-init".to_string()));
+    assert!(commands.contains(&playbook::init::wire::hook_command(
+        TEST_HOOK_DIR,
+        "session-init"
+    )));
 }
 
 #[test]
@@ -1004,6 +1011,7 @@ fn missing_self_root_skips_template_dependent_steps() {
     // Arrange: `CLAUDE_PLUGIN_ROOT` unresolved, modelled as `self_root: None`.
     let home = scratch_home("no-root");
     let paths = InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         plugin: playbook::init::run::PluginRun::Skip,
         plugin_root: None,
         self_root: None,
@@ -1023,7 +1031,6 @@ fn missing_self_root_skips_template_dependent_steps() {
         pb_target: None,
         completions: None,
         attribution: playbook::init::attribution::Choice::Skip,
-        path_setup: None,
         repo: None,
     };
 
@@ -1044,7 +1051,7 @@ fn init_places_no_config_hash_script() {
     let outcome = run(&base_paths(&home));
     assert!(outcome.ok());
     assert!(!home
-        .join(".config/playbook/hooks/lib/config-hash.sh")
+        .join(".config/ae/playbook/hooks/lib/config-hash.sh")
         .exists());
 }
 
@@ -1127,7 +1134,7 @@ fn binary_clean_init_exits_zero_and_is_idempotent() {
         "second run should report no changes: {second_out}"
     );
     assert!(
-        !home.join(".config/playbook/embedded").exists(),
+        !home.join(".config/ae/playbook/embedded").exists(),
         "the checkout's seed/ folder should be the seed, not the embedded copies"
     );
 }
@@ -1150,7 +1157,7 @@ fn memory_migrate_step_appears_in_reported_steps() {
 /// every other test in this file only exercises the no-op path (no legacy
 /// `~/.claude/memory` present), which would stay green even if `home` and
 /// `claude_home` were swapped at that call site. Seeding real content and
-/// checking it actually lands at `home/.config/playbook/memory` closes that
+/// checking it actually lands at `home/.config/ae/playbook/memory` closes that
 /// gap.
 #[test]
 fn memory_step_actually_migrates_real_content_to_the_new_root() {
@@ -1175,6 +1182,7 @@ fn memory_step_actually_migrates_real_content_to_the_new_root() {
     );
     let new_graph = home
         .join(".config")
+        .join("ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json");
@@ -1199,7 +1207,11 @@ fn memory_step_repairs_a_stray_graph_file_at_the_new_root() {
     // Arrange: a fully migrated store, except a stray old-named file also
     // sits at the new root (e.g. left behind by an older build).
     let home = scratch_home("memory-new-root-stray");
-    let new_root = home.join(".config").join("playbook").join("memory");
+    let new_root = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     std::fs::create_dir_all(&new_root).unwrap();
     std::fs::write(new_root.join("graph.json"), r#"{"nodes":[]}"#).unwrap();
     std::fs::write(new_root.join(".migration-complete"), "migrated\n").unwrap();
@@ -1281,12 +1293,12 @@ fn existing_install_migrates_settings_and_rcfile_with_doctor_reporting_no_drift(
     let settings = read_json(&settings_path);
     assert_eq!(settings["statusLine"]["command"], "playbook statusline");
 
-    // Doctor Layer 7 shape: every hook command is bare, so nothing dangles.
+    // Doctor Layer 7 shape: every hook command runs from the binary folder, so nothing depends on PATH.
     let commands = all_hook_commands(&settings);
     assert!(!commands.is_empty());
     for cmd in &commands {
         assert!(
-            cmd.starts_with("playbook hook "),
+            cmd.starts_with(&format!("{TEST_HOOK_DIR}/playbook hook ")),
             "no lingering path-shaped hook command: {cmd}"
         );
     }
@@ -1310,7 +1322,7 @@ fn init_trusts_the_config_dir_and_leaves_siblings_alone() {
         r#"{"numStartups":3,"projects":{"/other":{"hasTrustDialogAccepted":false,"x":1}}}"#,
     )
     .unwrap();
-    let config_dir = home.join(".config").join("playbook");
+    let config_dir = home.join(".config").join("ae").join("playbook");
 
     // Act
     let outcome = run(&base_paths(&home));
@@ -1386,7 +1398,7 @@ fn init_warns_when_the_installed_system_prompt_was_edited() {
     paths.system_prompt = playbook::init::system_prompt::Answer::Yes;
     let first = run(&paths);
     assert!(first.warnings.is_empty());
-    let prompt = home.join(".config/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
     std::fs::write(&prompt, "my own edits").unwrap();
 
     // Act
@@ -1398,37 +1410,18 @@ fn init_warns_when_the_installed_system_prompt_was_edited() {
 }
 
 #[test]
-fn the_path_step_puts_the_binary_dir_on_path_and_is_idempotent() {
-    let home = scratch_home("path-step");
-    let mut paths = base_paths(&home);
-    paths.path_setup = Some(playbook::init::path::Setup {
-        bin_dir: PathBuf::from("/opt/pb/bin"),
-        shell: playbook::init::path::PathShell::Zsh,
-    });
-
-    let first = run(&paths);
-    let step = find_step(&first, "path");
-    assert_eq!(step.status, StepStatus::Wired, "{}", step.detail);
-    let zshenv = fs::read_to_string(home.join(".zshenv")).unwrap();
-    assert!(
-        zshenv.contains("export PATH=\"/opt/pb/bin:$PATH\""),
-        "{zshenv}"
-    );
-
-    let second = run(&paths);
-    assert_eq!(
-        find_step(&second, "path").status,
-        StepStatus::AlreadyCorrect
-    );
-    assert_eq!(fs::read_to_string(home.join(".zshenv")).unwrap(), zshenv);
-}
-
-#[test]
-fn without_a_binary_location_the_path_step_is_skipped() {
-    let home = scratch_home("path-skip");
+fn setup_has_no_path_step_and_writes_no_shell_startup_file() {
+    let home = scratch_home("no-path-step");
     let outcome = run(&base_paths(&home));
-    assert_eq!(find_step(&outcome, "path").status, StepStatus::Skipped);
-    assert!(!home.join(".zshenv").exists());
+    assert!(outcome.steps.iter().all(|s| s.name != "path"));
+    for file in [
+        ".zshenv",
+        ".bash_profile",
+        ".profile",
+        ".config/fish/conf.d/playbook.fish",
+    ] {
+        assert!(!home.join(file).exists(), "{file}");
+    }
 }
 
 #[test]
@@ -1598,6 +1591,7 @@ fn the_codex_hooks_part_registers_the_guards_once_and_keeps_user_entries() {
         &json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}]}}),
     );
     let chosen = || InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         codex_hooks: true,
         ..base_paths(&home)
     };
@@ -1612,6 +1606,15 @@ fn the_codex_hooks_part_registers_the_guards_once_and_keeps_user_entries() {
     );
     let commands = all_hook_commands(&read_json(&file));
     assert!(commands.contains(&"mine".to_string()));
-    assert!(commands.contains(&"playbook hook rm-workspace-guard".to_string()));
-    assert!(commands.contains(&"playbook hook precommit-check".to_string()));
+    assert!(commands.contains(&playbook::init::wire::hook_command(
+        TEST_HOOK_DIR,
+        "rm-workspace-guard"
+    )));
+    assert!(commands.contains(&playbook::init::wire::hook_command(
+        TEST_HOOK_DIR,
+        "precommit-check"
+    )));
 }
+
+/// The folder hook commands run from in these tests. A fixed value keeps the expected settings the same on every machine.
+const TEST_HOOK_DIR: &str = "/usr/local/bin";

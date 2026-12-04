@@ -37,7 +37,7 @@ During investigation, any durable conventions or gotchas discovered get written 
 
 ## Learn a project
 
-`/playbook:learn` reads the repo broadly and distils atomic facts into memory. It never changes the project. The only writes are fact files under `~/.config/playbook/memory/`.
+`/playbook:learn` reads the repo broadly and distils atomic facts into memory. It never changes the project. The only writes are fact files under `~/.config/ae/playbook/memory/`.
 
 Sources it reads (when available):
 - Git history: churn hotspots, commit conventions, contributors.
@@ -47,17 +47,17 @@ Sources it reads (when available):
 
 It collects in parallel, then analyses findings into clusters: architecture, conventions, domain glossary, decisions, infrastructure, setup, scripts, database, and data access patterns. Before writing anything, it shows you a table of candidate facts and asks once. It won't write without your confirmation.
 
-The result: one fact file per topic in `~/.config/playbook/memory/<owner>/<repo>/`. The single graph in `~/.config/playbook/data/memory.db` rebuilds automatically after each fact save. Run with `--refresh` to re-derive and supersede existing facts. Run with `--graph-only` after hand-editing facts to rebuild the graph without re-collecting. To see what the graph holds, run `playbook memory stats`.
+The result: one fact file per topic in `~/.config/ae/playbook/memory/<owner>/<repo>/`. The single graph in `~/.config/ae/playbook/data/memory.db` rebuilds automatically after each fact save. Run with `--refresh` to re-derive and supersede existing facts. Run with `--graph-only` after hand-editing facts to rebuild the graph without re-collecting. To see what the graph holds, run `playbook memory stats`.
 
 ## The memory model
 
 One store, three scopes. For the design, see [the memory system](../internals/13-memory-system.md).
 
-**Global**: flat files directly in `~/.config/playbook/memory/`. Facts that apply across all repos, like preferences, cross-project conventions, and external pointers.
+**Global**: flat files directly in `~/.config/ae/playbook/memory/`. Facts that apply across all repos, like preferences, cross-project conventions, and external pointers.
 
-**Org**: files under `~/.config/playbook/memory/<owner>/`, namespaced by the first segment of the repo's git remote. Facts shared across every repo under one owner (e.g. every `acme/*` repo), but not universal.
+**Org**: files under `~/.config/ae/playbook/memory/<owner>/`, namespaced by the first segment of the repo's git remote. Facts shared across every repo under one owner (e.g. every `acme/*` repo), but not universal.
 
-**Project**: files under `~/.config/playbook/memory/<owner>/<repo>/`, where `<owner>/<repo>` is derived from `git remote get-url origin`. Facts true only inside that repo. The project index gets injected at session start, making those facts available without manual loading.
+**Project**: files under `~/.config/ae/playbook/memory/<owner>/<repo>/`, where `<owner>/<repo>` is derived from `git remote get-url origin`. Facts true only inside that repo. The project index gets injected at session start, making those facts available without manual loading.
 
 The tree lives outside any checkout, so facts are never committed. Playbook never writes Claude Code's own memory. `memory.source` picks whether Claude's auto memory runs next to it, and `playbook memory claude import` copies Claude's notes in, read-only on their side.
 
@@ -115,7 +115,7 @@ A decision record for a small, realistic choice.
 
 **Context**
 
-Facts under `~/.config/playbook/memory/` are written by multiple commands and referenced by name from the graph. Three naming styles appeared in early practice: `snake_case`, `camelCase`, and `kebab-case`.
+Facts under `~/.config/ae/playbook/memory/` are written by multiple commands and referenced by name from the graph. Three naming styles appeared in early practice: `snake_case`, `camelCase`, and `kebab-case`.
 
 **Decision Drivers**
 

@@ -52,7 +52,7 @@ fn mem_dir_of(claude_home: &Path) -> PathBuf {
 }
 
 fn new_root_of(home: &Path) -> PathBuf {
-    home.join(".config").join("playbook").join("memory")
+    home.join(".config").join("ae").join("playbook").join("memory")
 }
 
 fn old_graph_path(claude_home: &Path) -> PathBuf {
@@ -1027,7 +1027,7 @@ fn pin_umask(new_mask: Mode) -> UmaskGuard {
 #[cfg(unix)]
 #[test]
 fn rename_fast_path_creates_new_root_parent_with_mode_0700_under_a_permissive_umask() {
-    // Arrange: `new_root`'s parent chain (`<home>/.config/playbook`) does not
+    // Arrange: `new_root`'s parent chain (`<home>/.config/ae/playbook`) does not
     // exist yet, so `try_rename`'s own `create_dir_all` call is the only
     // directory creation in this path; `fs::rename` itself, confirmed
     // empirically, never changes the mode of the directory it moves, so

@@ -88,6 +88,13 @@ fn has(settings: &Value, event: &str, cmd: &str) -> bool {
         .any(|(e, c)| e == event && c == cmd)
 }
 
+/// Whether `event` runs the hook `name`, whichever folder its command names.
+fn has_hook(settings: &Value, event: &str, name: &str) -> bool {
+    commands(settings)
+        .iter()
+        .any(|(e, c)| e == event && playbook::init::wire::hook_name(c) == Some(name))
+}
+
 fn user_hooks() -> Value {
     json!({
         "theme": "dark",
@@ -111,32 +118,40 @@ fn init_writes_every_hook_including_the_worktree_and_session_ones() {
     let s = h.settings();
     for hook in playbook::init::wire::wired_hooks() {
         assert!(
-            has(&s, hook.event, &format!("playbook hook {}", hook.name)),
+            has_hook(&s, hook.event, hook.name),
             "{} missing under {}",
             hook.name,
             hook.event
         );
     }
-    assert!(has(&s, "WorktreeCreate", "playbook hook worktree-create"));
-    assert!(has(&s, "WorktreeRemove", "playbook hook worktree-remove"));
-    assert!(has(&s, "SessionStart", "playbook hook session-init"));
+    assert!(has_hook(&s, "WorktreeCreate", "worktree-create"));
+    assert!(has_hook(&s, "WorktreeRemove", "worktree-remove"));
+    assert!(has_hook(&s, "SessionStart", "session-init"));
 }
 
 #[test]
-fn the_hook_commands_are_the_bare_name_never_an_absolute_path() {
-    let h = Home::new("bare");
+fn the_hook_commands_run_the_binary_by_its_full_folder() {
+    let h = Home::new("full-path");
 
     h.run(&["setup", "--hooks"]);
 
+    let binary_dir = std::path::Path::new(env!("CARGO_BIN_EXE_playbook"))
+        .parent()
+        .expect("the binary has a folder")
+        .display()
+        .to_string();
     let ours: Vec<String> = commands(&h.settings())
         .into_iter()
         .map(|(_, cmd)| cmd)
-        .filter(|cmd| cmd.contains("playbook hook "))
+        .filter(|cmd| playbook::init::wire::hook_name(cmd).is_some())
         .collect();
     assert!(!ours.is_empty(), "init wrote no playbook hook entries");
     for cmd in ours {
-        assert!(cmd.starts_with("playbook hook "), "{cmd}");
-        assert!(!cmd.contains('/'), "{cmd}");
+        assert_eq!(
+            cmd.rsplit_once(" hook ").map(|(head, _)| head),
+            Some(format!("{binary_dir}/playbook").as_str()),
+            "{cmd}"
+        );
     }
 }
 
@@ -152,7 +167,7 @@ fn init_keeps_the_hooks_and_keys_a_user_already_has() {
     assert!(has(&s, "WorktreeCreate", "echo my-worktree-hook"));
     assert!(has(&s, "Stop", "echo my-stop-hook"));
     assert!(has(&s, "PreToolUse", "echo my-bash-hook"));
-    assert!(has(&s, "WorktreeCreate", "playbook hook worktree-create"));
+    assert!(has_hook(&s, "WorktreeCreate", "worktree-create"));
 }
 
 #[test]

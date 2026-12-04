@@ -3,7 +3,7 @@
 
 //! Binary-spawn tests for `playbook path <kind>`, resolving the absolute
 //! path to a repo storage directory (`plans`/`implement`/`worktrees`/`handoff`)
-//! under `~/.config/playbook/repos/<owner>/<repo>/`, the same from every
+//! under `~/.config/ae/playbook/repos/<owner>/<repo>/`, the same from every
 //! worktree.
 
 use std::fs;
@@ -79,6 +79,7 @@ impl Fixture {
     fn repo_base(&self) -> PathBuf {
         self.home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("test-owner")
@@ -201,6 +202,7 @@ fn data_kind_prints_the_data_folder_without_an_origin_remote() {
         stdout_of(&out).trim(),
         f.home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("data")
             .display()
@@ -325,6 +327,6 @@ fn handoff_kind_prints_the_old_shared_folder_without_an_origin_remote() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr_of(&out));
     assert_eq!(
         PathBuf::from(stdout_of(&out).trim()),
-        f.home.join(".config/playbook/runtime/handoff")
+        f.home.join(".config/ae/playbook/runtime/handoff")
     );
 }

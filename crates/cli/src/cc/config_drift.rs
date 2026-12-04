@@ -5,7 +5,7 @@
 //! since a project last launched, so the default resume can fork to reload
 //! settings, plugins and hooks only when it has to.
 //!
-//! The baseline is one file per project under `~/.config/playbook/cc-state/`.
+//! The baseline is one file per project under `~/.config/ae/playbook/cc-state/`.
 
 use super::project_slug;
 use crate::common::{config_hash, home_dir, paths};

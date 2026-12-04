@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Where a repo's plans, implementation notes, worktrees and handoffs live:
-//! `~/.config/playbook/repos/<owner>/<repo>/<kind>/`, the same from every
+//! `~/.config/ae/playbook/repos/<owner>/<repo>/<kind>/`, the same from every
 //! checkout and every worktree. `<owner>/<repo>` comes from the `origin`
 //! remote, so a person or an agent with no binary can work the path out with
 //! `git remote get-url origin` alone.

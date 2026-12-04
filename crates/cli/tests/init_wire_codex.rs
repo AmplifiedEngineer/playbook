@@ -43,15 +43,15 @@ fn wire_writes_only_the_codex_guards_and_no_if_field() {
     // Arrange
     let path = scratch_hooks_path();
     // Act
-    let outcome = wire(&path, 100).unwrap();
+    let outcome = wire(&path, 100, "/usr/local/bin").unwrap();
     // Assert
     assert!(outcome.changed);
     let root = read(&path);
     assert_eq!(
         commands(&root, "PreToolUse"),
         [
-            "playbook hook rm-workspace-guard",
-            "playbook hook precommit-check"
+            "/usr/local/bin/playbook hook rm-workspace-guard",
+            "/usr/local/bin/playbook hook precommit-check"
         ]
     );
     assert!(commands(&root, "PostToolUse").is_empty());
@@ -63,10 +63,10 @@ fn wire_writes_only_the_codex_guards_and_no_if_field() {
 fn a_second_wire_changes_nothing_and_takes_no_backup() {
     // Arrange
     let path = scratch_hooks_path();
-    wire(&path, 100).unwrap();
+    wire(&path, 100, "/usr/local/bin").unwrap();
     let before = fs::read_to_string(&path).unwrap();
     // Act
-    let outcome = wire(&path, 200).unwrap();
+    let outcome = wire(&path, 200, "/usr/local/bin").unwrap();
     // Assert
     assert!(!outcome.changed && outcome.backup_path.is_none());
     assert_eq!(fs::read_to_string(&path).unwrap(), before);
@@ -84,7 +84,7 @@ fn wire_keeps_user_entries_and_backs_the_file_up() {
     });
     fs::write(&path, user.to_string()).unwrap();
     // Act
-    let outcome = wire(&path, 100).unwrap();
+    let outcome = wire(&path, 100, "/usr/local/bin").unwrap();
     // Assert
     let root = read(&path);
     assert_eq!(root["model"], "keep");
@@ -100,7 +100,7 @@ fn an_invalid_json_file_is_refused_and_left_alone() {
     let path = scratch_hooks_path();
     fs::write(&path, "{ not json").unwrap();
     // Act
-    let result = wire(&path, 100);
+    let result = wire(&path, 100, "/usr/local/bin");
     // Assert
     assert!(result.is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), "{ not json");
@@ -121,7 +121,7 @@ fn unwire_removes_only_our_entries_and_keeps_other_keys() {
         .to_string(),
     )
     .unwrap();
-    wire(&path, 100).unwrap();
+    wire(&path, 100, "/usr/local/bin").unwrap();
     // Act
     let removed = unwire(&path, 300, false).unwrap();
     // Assert
@@ -136,7 +136,7 @@ fn unwire_removes_only_our_entries_and_keeps_other_keys() {
 fn unwire_on_a_file_holding_only_our_entries_leaves_an_empty_object() {
     // Arrange
     let path = scratch_hooks_path();
-    wire(&path, 100).unwrap();
+    wire(&path, 100, "/usr/local/bin").unwrap();
     // Act
     unwire(&path, 300, false).unwrap();
     // Assert
@@ -147,7 +147,7 @@ fn unwire_on_a_file_holding_only_our_entries_leaves_an_empty_object() {
 fn a_dry_run_unwire_counts_and_writes_nothing() {
     // Arrange
     let path = scratch_hooks_path();
-    wire(&path, 100).unwrap();
+    wire(&path, 100, "/usr/local/bin").unwrap();
     let before = fs::read_to_string(&path).unwrap();
     // Act
     let removed = unwire(&path, 300, true).unwrap();
@@ -162,7 +162,7 @@ fn audit_reports_missing_then_present_and_never_the_claude_only_hooks() {
     let path = scratch_hooks_path();
     // Act
     let before = audit(&path);
-    wire(&path, 100).unwrap();
+    wire(&path, 100, "/usr/local/bin").unwrap();
     let after = audit(&path);
     // Assert
     assert_eq!(before.missing, ["rm-workspace-guard", "precommit-check"]);

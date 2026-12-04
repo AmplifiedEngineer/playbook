@@ -59,7 +59,7 @@ fn ported_hooks(settings: &Value) -> usize {
         match v {
             Value::Object(map) => {
                 if let Some(cmd) = map.get("command").and_then(Value::as_str) {
-                    if cmd.starts_with("playbook hook ") {
+                    if playbook::init::wire::hook_name(cmd).is_some() {
                         n += 1;
                     }
                 }

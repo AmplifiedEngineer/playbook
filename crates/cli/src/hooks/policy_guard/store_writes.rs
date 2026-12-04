@@ -416,13 +416,17 @@ mod tests {
     #[test]
     fn deleting_and_reading_the_store_are_not_writes() {
         let home = "/h";
-        let db = "/h/.config/playbook/data/config.db";
-        let fact = "/h/.config/playbook/memory/acme/x.md";
+        let db = "/h/.config/ae/playbook/data/config.db";
+        let fact = "/h/.config/ae/playbook/memory/acme/x.md";
         for words in [
             vec!["rm", "-f", db],
             vec!["cp", db, "/tmp/backup.db"],
             vec!["cp", fact, "/tmp/x.md"],
-            vec!["mkdir", "-p", "/h/.config/playbook/memory/acme/app/staging"],
+            vec![
+                "mkdir",
+                "-p",
+                "/h/.config/ae/playbook/memory/acme/app/staging",
+            ],
             vec!["python3", "tool.py", fact],
             vec!["dd", &format!("if={db}"), "of=/tmp/x"],
         ] {

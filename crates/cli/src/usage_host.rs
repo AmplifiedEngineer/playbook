@@ -35,7 +35,7 @@ impl Host for Playbook {
     }
 
     fn repos_marker(&self) -> Option<&str> {
-        Some("/.config/playbook/repos/")
+        Some("/.config/ae/playbook/repos/")
     }
 
     fn home_dir(&self) -> PathBuf {

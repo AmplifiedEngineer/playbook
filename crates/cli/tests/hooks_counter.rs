@@ -58,6 +58,7 @@ fn fire(hook_name: &str, home: &Path, payload: &str) -> (String, i32) {
 fn read_state_file(home: &Path, session_id: &str, name: &str) -> Option<String> {
     std::fs::read_to_string(
         home.join(".config")
+            .join("ae")
             .join("playbook")
             .join("runtime")
             .join(session_id)

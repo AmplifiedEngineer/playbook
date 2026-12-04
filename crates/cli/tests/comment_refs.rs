@@ -4,8 +4,6 @@
 //! Guard: comments in `src` and `tests` must not cite a retired script path.
 
 use std::collections::HashSet;
-use std::fs;
-use std::path::Path;
 use std::process::Command;
 
 fn tracked_files() -> Vec<String> {
@@ -20,6 +18,18 @@ fn tracked_files() -> Vec<String> {
         .lines()
         .map(str::to_string)
         .collect()
+}
+
+/// Text of a tracked file as staged in the index. Reading the index, not the
+/// worktree, keeps a tracked file that is deleted from the worktree in the check.
+fn index_text(path: &str) -> String {
+    let out = Command::new("git")
+        .args(["cat-file", "blob", &format!(":{path}")])
+        .current_dir(env!("PLAYBOOK_REPO_ROOT"))
+        .output()
+        .expect("run git cat-file");
+    assert!(out.status.success(), "git cat-file failed for {path}");
+    String::from_utf8(out.stdout).expect("utf8 source")
 }
 
 /// Path-like tokens a comment cites: `hooks/<name>.py`, `shell/<...>.sh|py`,
@@ -48,7 +58,6 @@ fn comments_do_not_cite_paths_that_are_not_tracked() {
     // Arrange
     let tracked = tracked_files();
     let known: HashSet<&str> = tracked.iter().map(String::as_str).collect();
-    let root = Path::new(env!("PLAYBOOK_REPO_ROOT"));
 
     // Act
     let mut stale = Vec::new();
@@ -65,7 +74,7 @@ fn comments_do_not_cite_paths_that_are_not_tracked() {
         })
         .filter(|f| f.as_str() != "crates/cli/tests/comment_refs.rs")
     {
-        let text = fs::read_to_string(root.join(file)).expect("read tracked source");
+        let text = index_text(file);
         for (i, line) in text.lines().enumerate() {
             if !line.trim_start().starts_with("//") {
                 continue;

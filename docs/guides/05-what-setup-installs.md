@@ -6,7 +6,7 @@
 
 - In a terminal, `playbook setup` is a guided wizard. It shows one screen per part ("Step 3 of 8"), with what happens if you accept and what happens if you decline, a mark for the recommended answer, and the keys y, n, b (back), s (use the default) and q (quit). A summary and a confirm come last. Nothing is written before you confirm.
 - `--yes` (or `--defaults`) skips the wizard and takes the defaults. Each part also has a `--x` and `--no-x` flag, and a flag wins over the wizard and shows in the summary as set by a flag.
-- Without a terminal there are no questions. Only `PATH` is on: hooks, the status line, the system prompt, the `pb` link and telemetry stay off, and attribution is left as it is, unless you pass `--yes` or their own flag.
+- Without a terminal there are no questions. Hooks, the status line, the system prompt, the `pb` link and telemetry stay off, and attribution is left as it is, unless you pass `--yes` or their own flag.
 - `playbook setup --dry-run` prints exactly what would change for each part and changes nothing.
 - `playbook setup --explain` describes every part. `playbook setup --explain <part>` describes one, for example `--explain hooks`.
 - `playbook hooks list` prints every hook with its event, matcher and one line of purpose.
@@ -17,17 +17,17 @@ All of these read from the same tables in the code, and a test keeps the [hook r
 ## What the wizard looks like
 
 ```text
-Step 3 of 8  Path  (recommended: yes)
+Step 7 of 10  Shell completion  (recommended: yes)
 ------------------------------------------------------------
-Add the playbook binary's directory to PATH in your shell startup files?
+Install tab completion for `playbook` and `pb` in your shell?
 
 If you accept:
-  + Puts the playbook binary on PATH so hooks find it.
-  + Adds a block that starts with `# playbook binary` and one `export PATH=...` line.
-  + Undo: `playbook uninstall --remove-binary` removes the block.
+  + Tab completes `playbook` and `pb` in your shell.
+  + For zsh, writes a loader at ~/.local/share/playbook/completions.zsh and adds one marked line to ~/.zshrc.
+  + Undo: `playbook uninstall` removes the loader and the line after a backup.
 
 If you decline:
-  - Your shell files are not touched. Hooks may not find playbook unless it is already on PATH.
+  - No completion files are written, and your shell files are not touched.
 
 Do this? [Y/n, b back, s skip, q quit]
 ```
@@ -55,7 +55,7 @@ Before this wizard, the command (then called `init`) printed a flat plan and one
 
 ## Privacy
 
-- Playbook stores everything on your machine unless you turn on [usage sync](17-sync.md). It keeps its files under `~/.config/playbook/` and the files named below.
+- Playbook stores everything on your machine unless you turn on [usage sync](17-sync.md). It keeps its files under `~/.config/ae/playbook/` and the files named below.
 - Playbook sends nothing anywhere unless you turn on [usage sync](17-sync.md), which is off by default and needs `playbook sync enable` and a yes. No hook, and no part of `setup`, makes a network call itself, but the `session-init` hook can start the background `claude plugin update` described below. The commands that reach the network are `playbook upgrade` (it downloads a release from GitHub), `claude plugin update`, which Claude Code runs against the plugin marketplace when `playbook upgrade`, `playbook migrate`, the first playbook command at a terminal after an upgrade or the next session start brings the plugin up to the binary's version (`playbook config set upgrade.plugin off` turns it off), the background release check that `upgrade.mode` controls (one unauthenticated request to the GitHub releases API every 24 hours, whose only identifying header is the `playbook/<version>` user agent; with `upgrade.mode` set to `auto` the same background process also downloads a newer release from GitHub and checks its attestation through the `gh` tool you are logged into; `playbook config set --global upgrade.mode off` turns it off), and the status line, which calls the `gh` tool you already have to show PR and CI state.
 - No hook reads a secret value. `precommit-check` looks at file names only, to flag names that look like credentials.
 - `playbook usage` reads local Claude Code history. With `usage.telemetry` on `auto`, `playbook cc` points a session at a receiver on your own machine, and `setup --telemetry` can do the same for plain `claude`, the IDE and the desktop app. See [usage telemetry privacy](../internals/04-usage-dashboard.md#telemetry-privacy).
@@ -71,13 +71,13 @@ Each part has a flag pair. With no flag, `setup` asks in a terminal and uses the
 | Hooks | on | `--hooks`, `--no-hooks` | `~/.claude/settings.json`, `~/.claude/.settings.base.json` |
 | Status line | on | `--statusline`, `--no-statusline` | `~/.claude/settings.json` |
 | Security defaults | off | `--security`, `--no-security` | `~/.claude/settings.json` |
-| PATH block | on | `--path`, `--no-path` | your shell startup files |
-| System prompt | on, asked | `--system-prompt`, `--no-system-prompt` | `~/.config/playbook/prompts/SYSTEM_PROMPT.md`, and `~/.config/playbook` (the `systemPrompt.enabled` key) |
-| Usage telemetry | on, asked | `--telemetry`, `--no-telemetry` | `~/.claude/settings.json` (the `env` block), `~/.config/playbook/telemetry-env.json` |
-| `pb` short name | on, asked | `--short-name`, `--no-short-name` | the `pb` symlink in the install folder, and `~/.config/playbook` (the `launcher.shortName` key) |
+| PATH | not a part | `--path` and `--no-path` are retired and do nothing | none. The installer prints the `PATH` line to add |
+| System prompt | on, asked | `--system-prompt`, `--no-system-prompt` | `~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md`, and `~/.config/ae/playbook` (the `systemPrompt.enabled` key) |
+| Usage telemetry | on, asked | `--telemetry`, `--no-telemetry` | `~/.claude/settings.json` (the `env` block), `~/.config/ae/playbook/telemetry-env.json` |
+| `pb` short name | on, asked | `--short-name`, `--no-short-name` | the `pb` symlink in the install folder, and `~/.config/ae/playbook` (the `launcher.shortName` key) |
 | Shell completion | on, asked | `--completions`, `--no-completions` | small files in the shell's own completion folder (zsh: `~/.local/share/playbook/completions.zsh`), and for zsh one marked line in `~/.zshrc` |
-| Policy guard | off, asked | `--policy-guard`, `--no-policy-guard` | `~/.config/playbook` (the `hooks.policyGuard.enabled` key) |
-| Attribution | OFF, asked | `--attribution` (ON), `--no-attribution` (OFF) | `~/.claude/settings.json` (the `attribution` key), and `~/.config/playbook` (the `attribution.enabled` key) |
+| Policy guard | off, asked | `--policy-guard`, `--no-policy-guard` | `~/.config/ae/playbook` (the `hooks.policyGuard.enabled` key) |
+| Attribution | OFF, asked | `--attribution` (ON), `--no-attribution` (OFF) | `~/.claude/settings.json` (the `attribution` key), and `~/.config/ae/playbook` (the `attribution.enabled` key) |
 | Codex hooks | off, asked, only when Codex is found | `--codex-hooks`, `--no-codex-hooks` | `~/.codex/hooks.json` (two guard entries, after a backup) |
 
 `--settings` and `--no-settings` no longer exist. Each option that part used to carry now sits behind the hooks, status line or security part, or is not shipped.
@@ -116,17 +116,17 @@ When a merge skips a key because you changed it, setup writes a `settings-merge-
 
 Off unless you pass `--security` or set `security.defaults` to true. When on, setup also applies the template's `permissions` block (allow, ask and deny lists). Nothing else changes, and update control (the Claude Code autoupdater) stays with you, `playbook upgrade` and Homebrew. When off, setup leaves your value exactly as it is, and never removes one you already have. To go back, run `playbook setup --no-security` and delete the permissions entries from `~/.claude/settings.json` by hand.
 
-### PATH block
+### PATH
 
-Setup adds a block that starts with `# playbook binary` to your shell startup files, so hooks find the `playbook` binary. Hook commands run in a non-interactive shell that never reads `.zshrc`, so zsh gets `~/.zshenv`, bash gets `~/.bashrc` and its login file, and fish gets its own `conf.d` file. Other shells get `~/.profile`. Open a new terminal afterward. `playbook uninstall --remove-binary` removes the block.
+Setup does not put the `playbook` folder on `PATH` and writes no `PATH` line. Hook commands name the binary by its full folder, so hooks do not need `PATH`. When the bin folder is not on `PATH`, `install.sh` and `playbook install` print the `export PATH=...` line to add. Add it to your shell startup file yourself, then open a new terminal. Older setups wrote a `# playbook binary` block to your shell startup files. `playbook setup` removes that block after a backup (the `old-path-blocks` migration asks first), and `playbook uninstall --remove-binary` removes it too.
 
 ### No shell line
 
-Setup writes no line to your `.zshrc` or `.bashrc`. `playbook cc`, `playbook ccd`, `pb cc` and `pb ccd` start Claude Code from the binary with the playbook system prompt, the model chain and your effort ceiling. `playbook ccd` also skips permission prompts, so use it only where you would use `--dangerously-skip-permissions`. After a session in a new worktree, `playbook cc` prints the `cd` command to run. Older setups wrote a launcher line: `playbook migrate` lists it, and a full `playbook setup` removes it after a backup (the `retired-launcher-rc-line` migration). A hand-written `eval "$(playbook shell-init)"` goes too: the command is removed, and until 1.0 it only prints a line on stderr asking you to delete the rc line. See [the launcher](../internals/01-launcher-and-hooks.md).
+Setup writes no launcher line to your `.zshrc` or `.bashrc`. The only line it adds to `.zshrc` is the zsh completion line (see `--completions`). `playbook cc`, `playbook ccd`, `pb cc` and `pb ccd` start Claude Code from the binary with the playbook system prompt, the model chain and your effort ceiling. `playbook ccd` also skips permission prompts, so use it only where you would use `--dangerously-skip-permissions`. After a session in a new worktree, `playbook cc` prints the `cd` command to run. Older setups wrote a launcher line: `playbook migrate` lists it, and a full `playbook setup` removes it after a backup (the `retired-launcher-rc-line` migration). A hand-written `eval "$(playbook shell-init)"` goes too: the command is removed, and until 1.0 it only prints a line on stderr asking you to delete the rc line. See [the launcher](../internals/01-launcher-and-hooks.md).
 
 ### System prompt
 
-`--system-prompt` (on by default; `--yes` is a yes unless the prompt was turned off or never installed, as above) copies `SYSTEM_PROMPT.md` to `~/.config/playbook/prompts/` and stores `systemPrompt.enabled` as true. Claude Code uses it only when you start it through `pb cc`, `playbook cc` or `playbook ccd`. A plain `claude` never loads it. A no, or `--no-system-prompt`, stores false, so `pb cc` starts with Claude Code's own prompt, and leaves an existing copy in place. Run setup again with a yes to turn it back on. If you already have a copy, setup refreshes it on every run, unless you edited it, in which case your copy stays. A plugin update (`playbook upgrade`, or the background update at session start) refreshes it the same way. An earlier install without the prompt gets a `playbook migrate` item (the `system-prompt-default-on` migration) until you answer.
+`--system-prompt` (on by default; `--yes` is a yes unless the prompt was turned off or never installed, as above) copies `SYSTEM_PROMPT.md` to `~/.config/ae/playbook/prompts/` and stores `systemPrompt.enabled` as true. Claude Code uses it only when you start it through `pb cc`, `playbook cc` or `playbook ccd`. A plain `claude` never loads it. A no, or `--no-system-prompt`, stores false, so `pb cc` starts with Claude Code's own prompt, and leaves an existing copy in place. Run setup again with a yes to turn it back on. If you already have a copy, setup refreshes it on every run, unless you edited it, in which case your copy stays. A plugin update (`playbook upgrade`, or the background update at session start) refreshes it the same way. An earlier install without the prompt gets a `playbook migrate` item (the `system-prompt-default-on` migration) until you answer.
 
 `--telemetry` (on by default; `--yes` is a yes) writes the OpenTelemetry variables that point Claude Code at a collector on 127.0.0.1 into the `env` block of `~/.claude/settings.json`, so plain `claude`, the IDE and the desktop app feed `playbook usage` too. Setup first reads whether telemetry is on, off or not set, from your environment and every Claude Code settings file (user, project, local, managed). When it is already on, set up by you, or switched off by something setup will not change, setup says so in one line and asks nothing. When it is not set, or switched off by a lone off switch in `~/.claude/settings.json`, setup suggests turning it on as a yes or no question, and nothing is written without a yes. It writes nothing when your environment or any Claude Code settings file already names a telemetry variable, with one exception: a yes replaces an off switch that stands alone in `~/.claude/settings.json`. Any other setting you made, including values beside an off switch or in another file, is never overridden. Plain `--yes` never replaces an off switch you set; answer the question or run `playbook setup --only telemetry` for that. `DISABLE_TELEMETRY` and `DO_NOT_TRACK` are shown and left as they are, because they only turn off Anthropic's own analytics. Prompt text, tool content, emails and tokens are not sent, and the account id stays out of the metrics. When these keys are playbook's own, setup then asks once, with a default of yes (`--yes` is a yes), "Show real plugin skill names in pbtop?". A yes adds `OTEL_LOG_TOOL_DETAILS=1`, which makes Claude Code name every plugin skill and also send Bash commands and file paths to the collector on this machine. The collector keeps only skill, plugin and tool names that pass a strict check, and drops the rest. The answer is stored as `usage.toolDetails`, and `playbook config set usage.toolDetails false` removes the variable again. Setup never asks, and never writes it, when your telemetry goes to a collector of your own. An existing install is asked once, at `playbook setup` or `playbook doctor --fix`. The collector keeps one port (47318 unless that was taken on the first run). When settings point at it, the `session-init` hook and most playbook commands start it, and it keeps running until you run `playbook usage stop` or the machine restarts. Restart Claude Code after setup. `playbook uninstall` removes exactly the keys setup wrote, unless you changed them, and puts back an off switch that a yes replaced. Setup no longer installs a launchd agent or systemd unit for the collector. The `collector-service-removed` migration removes one that an earlier setup installed. See [telemetry by default](../internals/04-usage-dashboard.md#telemetry-by-default) and [ADR 0048](../adr/0048-collector-daemon-started-by-commands.md).
 
@@ -151,15 +151,15 @@ The choice is stored as `attribution.enabled`, so `--yes` and `--only attributio
 
 ### Memory migration
 
-Early installs kept playbook's memory in `~/.claude/memory`. On the first run, setup moves that tree to `~/.config/playbook/memory` and renames `graph.json` to `memory.graph.json`. The next tool that reads the graph folds that file into `~/.config/playbook/data/memory.db`, where the graph lives now, and renames it `memory.graph.json.migrated`. The move runs once and a `.migration-complete` marker records it. This is playbook's own store. Claude Code's auto memory under `~/.claude/projects/` is never touched. The `session-init` and `memory-capture` hooks run the same check, so a store left behind by a partial move heals itself.
+Early installs kept playbook's memory in `~/.claude/memory`. On the first run, setup moves that tree to `~/.config/ae/playbook/memory` and renames `graph.json` to `memory.graph.json`. The next tool that reads the graph folds that file into `~/.config/ae/playbook/data/memory.db`, where the graph lives now, and renames it `memory.graph.json.migrated`. The move runs once and a `.migration-complete` marker records it. This is playbook's own store. Claude Code's auto memory under `~/.claude/projects/` is never touched. The `session-init` and `memory-capture` hooks run the same check, so a store left behind by a partial move heals itself.
 
 ### Trust step
 
-If `~/.claude.json` exists, setup marks `~/.config/playbook` as trusted there, so a session started in that folder skips Claude Code's trust dialog. This is the one edit setup makes to `~/.claude.json`. If the file is missing or cannot be written, setup skips the step and reports it.
+If `~/.claude.json` exists, setup marks `~/.config/ae/playbook` as trusted there, so a session started in that folder skips Claude Code's trust dialog. This is the one edit setup makes to `~/.claude.json`. If the file is missing or cannot be written, setup skips the step and reports it.
 
 ### Config-hash cleanup
 
-Older installs placed `~/.config/playbook/hooks/lib/config-hash.sh`. The config hash now runs inside `playbook`, so setup removes that script once. The hash itself is a fingerprint of your Claude Code config files that `session-init` stores in the session directory, to warn when a resumed session's config has changed. It is never sent anywhere.
+Older installs placed `~/.config/ae/playbook/hooks/lib/config-hash.sh`. The config hash now runs inside `playbook`, so setup removes that script once. The hash itself is a fingerprint of your Claude Code config files that `session-init` stores in the session directory, to warn when a resumed session's config has changed. It is never sent anywhere.
 
 ## Codex skills (not part of setup)
 
@@ -167,7 +167,7 @@ Older installs placed `~/.config/playbook/hooks/lib/config-hash.sh`. The config 
 
 ## Undo
 
-- `playbook uninstall` removes the hook entries and status line setup wrote, the launcher block, the files setup placed under `~/.config/playbook`, the completion files and the zsh line, a collector service file that an older setup installed, and the Codex skill folders that `skills sync` wrote and you did not edit. Run it with `--dry-run` first to see the list. Add `--remove-binary` to remove the binary and its PATH block too. It does not stop a running usage collector, so run `playbook usage stop` first.
+- `playbook uninstall` removes the hook entries and status line setup wrote, the launcher block, the files setup placed under `~/.config/ae/playbook`, the completion files and the zsh line, a collector service file that an older setup installed, and the Codex skill folders that `skills sync` wrote and you did not edit. Run it with `--dry-run` first to see the list. Add `--remove-binary` to remove the binary and its PATH block too. It does not stop a running usage collector, so run `playbook usage stop` first.
 - Memory, your own settings, sessions, history and earlier backups are never removed.
 - Backups of `settings.json` are timestamped files next to it, named `settings.json.bak.<time>`.
 - Any single part can be turned off by running `setup` again with its `--no-` flag, then removing the entries by hand. Setup never deletes a value you have.

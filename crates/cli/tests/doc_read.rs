@@ -103,7 +103,7 @@ impl Env {
         self.root.join("started")
     }
     fn tmp_dir(&self) -> PathBuf {
-        self.home.join(".config/playbook/tmp")
+        self.home.join(".config/ae/playbook/tmp")
     }
 
     /// Install a fake `anydoc` whose conversion step is `body`. `$out` is the
@@ -214,7 +214,7 @@ impl Env {
     }
 
     fn cache_dir(&self) -> PathBuf {
-        self.home.join(".config/playbook/doc/cache")
+        self.home.join(".config/ae/playbook/doc/cache")
     }
 
     fn cache_files(&self) -> Vec<PathBuf> {

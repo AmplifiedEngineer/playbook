@@ -23,16 +23,12 @@
 //! again at the narrower hook-wiring layer, since it edits `.hooks` directly
 //! rather than going through a three-way merge.
 //!
-//! The bare-name form (`playbook hook session-init`, not an absolute path)
-//! is deliberate: Claude Code already accepts a bare command resolved on
-//! PATH for a hand-written hook entry, so `playbook`, installed the same
-//! way, resolves the same way. An absolute path would go stale when Homebrew
-//! replaces the binary or the user moves it. The known cost is a Claude Code
-//! started from a launcher or an IDE with a minimal PATH: `playbook setup` puts
-//! the binary's directory on PATH for every shell start (`init/path.rs`), and
-//! `playbook doctor` probes a minimal-PATH login shell to catch the case.
-//! `tests/init_wire.rs` asserts only that the command is the bare form and
-//! names a real hook.
+//! Each command is `<dir>/playbook hook <name>`, where `<dir>` is the folder
+//! that holds the running binary. The full path means a hook never depends on
+//! PATH, which a Claude Code started from a launcher or an IDE may not have. The
+//! bare `playbook hook <name>` form that releases before this one wrote is still
+//! recognised, so `wire` rewrites it to the full path. `hook_name` is the one
+//! place that reads either form.
 
 use serde_json::{Map, Value};
 use std::fs;
@@ -535,15 +531,20 @@ pub struct WireOutcome {
 /// mismatch went unnoticed for 28 hours and produced roughly 110 silent
 /// errors, because there was no pre-change snapshot to recover from or diff
 /// against.
-pub fn wire(settings_path: &Path) -> Result<WireOutcome, WireError> {
-    wire_at(settings_path, crate::common::time::now_epoch_secs())
+pub fn wire(settings_path: &Path, hook_dir: &str) -> Result<WireOutcome, WireError> {
+    wire_at(
+        settings_path,
+        crate::common::time::now_epoch_secs(),
+        hook_dir,
+    )
 }
 
 /// `wire` with the backup stamped `epoch`, so a caller that already took a
 /// backup in the same run lands on the same name and keeps its earlier copy.
-pub fn wire_at(settings_path: &Path, epoch: u64) -> Result<WireOutcome, WireError> {
+pub fn wire_at(settings_path: &Path, epoch: u64, hook_dir: &str) -> Result<WireOutcome, WireError> {
+    check_hook_dir(hook_dir)?;
     let specs: Vec<&HookSpec> = wired_hooks().collect();
-    upsert_specs(settings_path, epoch, &specs)
+    upsert_specs(settings_path, epoch, &specs, hook_dir)
 }
 
 /// Upserts every spec in `specs` into the hooks of `settings_path` and writes
@@ -552,6 +553,7 @@ pub(super) fn upsert_specs(
     settings_path: &Path,
     epoch: u64,
     specs: &[&HookSpec],
+    hook_dir: &str,
 ) -> Result<WireOutcome, WireError> {
     let (mut root, original) = load_settings(settings_path)?;
 
@@ -566,7 +568,7 @@ pub(super) fn upsert_specs(
             ))
         })?;
         for spec in specs {
-            upsert_hook(hooks, spec, settings_path)?;
+            upsert_hook(hooks, spec, settings_path, hook_dir)?;
         }
     }
 
@@ -600,7 +602,7 @@ pub(super) fn upsert_specs(
 /// Removes every hook entry whose command is one of `managed`, then any group
 /// or event that leaves empty, and the `hooks` key itself when nothing is left.
 /// Returns how many entries went.
-pub(super) fn remove_managed_entries(root: &mut Map<String, Value>, managed: &[String]) -> usize {
+pub(super) fn remove_managed_entries(root: &mut Map<String, Value>, managed: &[&str]) -> usize {
     let mut removed_total = 0;
     let mut drop_hooks_key = false;
     if let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) {
@@ -675,7 +677,7 @@ pub fn unwire_at(
         backup_path: None,
     };
 
-    outcome.hooks_removed = remove_managed_entries(&mut root, &managed_commands());
+    outcome.hooks_removed = remove_managed_entries(&mut root, &managed_names());
 
     let placed_statusline = root
         .get("statusLine")
@@ -750,7 +752,6 @@ pub(super) fn audit_specs(settings_path: &Path, specs: &[&HookSpec]) -> HookAudi
     let hooks = root.as_ref().and_then(|r| r.get("hooks"));
     let mut out = HookAudit::default();
     for spec in specs.iter().copied() {
-        let want = bare_command(spec.name);
         let found = hooks
             .and_then(|h| h.get(spec.event))
             .and_then(Value::as_array)
@@ -759,7 +760,8 @@ pub(super) fn audit_specs(settings_path: &Path, specs: &[&HookSpec]) -> HookAudi
                     group_matcher(g) == spec.matcher
                         && g.get("hooks").and_then(Value::as_array).is_some_and(|es| {
                             es.iter().any(|e| {
-                                e.get("command").and_then(Value::as_str) == Some(want.as_str())
+                                e.get("command").and_then(Value::as_str).and_then(hook_name)
+                                    == Some(spec.name)
                             })
                         })
                 })
@@ -770,7 +772,7 @@ pub(super) fn audit_specs(settings_path: &Path, specs: &[&HookSpec]) -> HookAudi
             out.missing.push(spec.name);
         }
     }
-    let known: Vec<String> = specs.iter().map(|s| bare_command(s.name)).collect();
+    let known: Vec<&str> = specs.iter().map(|s| s.name).collect();
     if let Some(events) = hooks.and_then(Value::as_object) {
         for groups in events.values().filter_map(Value::as_array) {
             for entry in groups
@@ -779,7 +781,7 @@ pub(super) fn audit_specs(settings_path: &Path, specs: &[&HookSpec]) -> HookAudi
                 .flatten()
             {
                 let cmd = entry.get("command").and_then(Value::as_str).unwrap_or("");
-                if cmd.starts_with(HOOK_COMMAND_PREFIX) && !is_managed_entry(entry, &known) {
+                if hook_name(cmd).is_some() && !is_managed_entry(entry, &known) {
                     out.stale.push(cmd.to_string());
                 }
             }
@@ -791,16 +793,17 @@ pub(super) fn audit_specs(settings_path: &Path, specs: &[&HookSpec]) -> HookAudi
 }
 
 /// The command of every entry `wire` writes, which marks an entry as ours.
-fn managed_commands() -> Vec<String> {
-    wired_hooks().map(|spec| bare_command(spec.name)).collect()
+fn managed_names() -> Vec<&'static str> {
+    wired_hooks().map(|spec| spec.name).collect()
 }
 
-/// Whether `entry` is a command hook running exactly one of `managed`.
-fn is_managed_entry(entry: &Value, managed: &[String]) -> bool {
+/// Whether `entry` is a command hook running one of the hooks named in `managed`.
+fn is_managed_entry(entry: &Value, managed: &[&str]) -> bool {
     entry
         .get("command")
         .and_then(Value::as_str)
-        .is_some_and(|cmd| managed.iter().any(|m| m == cmd))
+        .and_then(hook_name)
+        .is_some_and(|name| managed.contains(&name))
 }
 
 /// Reads `path` as a JSON object, returning it alongside the exact bytes
@@ -824,7 +827,7 @@ pub(super) fn load_settings(path: &Path) -> Result<(Map<String, Value>, String),
 
 /// Ensures `hooks[spec.event]` contains one group whose matcher equals
 /// `spec.matcher`, and that group's `hooks` array contains exactly one entry
-/// for `spec.name`, rewritten to its canonical form (see `bare_command`).
+/// for `spec.name`, rewritten to its canonical form (see `hook_command`).
 /// Every other entry already in that group, and every other group on the
 /// same event, is left exactly as found: this upserts into the existing
 /// structure, it never replaces it wholesale.
@@ -832,6 +835,7 @@ fn upsert_hook(
     hooks: &mut Map<String, Value>,
     spec: &HookSpec,
     settings_path: &Path,
+    hook_dir: &str,
 ) -> Result<(), WireError> {
     let groups = hooks
         .entry(spec.event)
@@ -884,7 +888,7 @@ fn upsert_hook(
             ))
         })?;
 
-    let entry = canonical_entry(spec);
+    let entry = canonical_entry(spec, hook_dir);
     let existing = hooks_array.iter().position(|h| {
         entry_targets(h, spec.name) || spec.also_replaces.is_some_and(|old| entry_targets(h, old))
     });
@@ -902,40 +906,85 @@ fn group_matcher(group: &Value) -> Option<&str> {
     group.as_object()?.get("matcher")?.as_str()
 }
 
-/// Whether `entry`'s `command` is the bare `playbook hook <name>` command
-/// `wire` writes. That marker is what makes an entry ours. A user's own
-/// command is never ours, whatever its script is called. Used both to find
-/// the entry to rewrite and, on a second `wire` call, to recognise that it is
-/// already in its target form.
+/// Whether `entry`'s `command` is a hook command `wire` wrote for the hook
+/// named `name`, in either form. A user's own command is never ours, whatever
+/// its script is called. Used to find the entry to rewrite, and on a second
+/// `wire` call to recognise one already in its target form.
 fn entry_targets(entry: &Value, name: &str) -> bool {
     entry
         .as_object()
         .and_then(|e| e.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(|cmd| cmd == bare_command(name))
+        .and_then(hook_name)
+        == Some(name)
 }
 
-/// What every command `wire` writes starts with. The policy guard reads it to
-/// tell the entries `init` owns from the user's own.
+/// The text a hook command carries before its hook name in the bare form.
+/// `contains` matches the full-path form too, since that ends with it.
 pub const HOOK_COMMAND_PREFIX: &str = "playbook hook ";
 
-/// The bare command `wire` writes for the hook named `name`: no path,
-/// resolved on `PATH` the same way a hand-written `rtk hook claude` entry is.
-pub(super) fn bare_command(name: &str) -> String {
-    format!("{HOOK_COMMAND_PREFIX}{name}")
+const BINARY_NAME: &str = "playbook";
+const HOOK_SUBCOMMAND: &str = " hook ";
+
+/// The hook name of a command `wire` writes, in either form: `<dir>/playbook
+/// hook <name>` or the bare `playbook hook <name>` that older releases wrote.
+/// `None` for any other command.
+pub fn hook_name(command: &str) -> Option<&str> {
+    let (head, name) = command.split_once(HOOK_SUBCOMMAND)?;
+    let binary_ok = head == BINARY_NAME
+        || head
+            .strip_suffix(BINARY_NAME)
+            .and_then(|dir| dir.strip_suffix('/'))
+            .is_some_and(is_hook_dir);
+    (binary_ok && !name.is_empty() && !name.contains(char::is_whitespace)).then_some(name)
+}
+
+/// The folder a full-path hook command runs its binary from: `/opt/pb/bin` for
+/// `/opt/pb/bin/playbook hook <name>`. `None` for the bare form and for any
+/// command that [`hook_name`] does not accept.
+pub fn hook_dir_of(command: &str) -> Option<&str> {
+    hook_name(command)?;
+    let (head, _) = command.split_once(HOOK_SUBCOMMAND)?;
+    head.strip_suffix(BINARY_NAME)?.strip_suffix('/')
+}
+
+/// Whether `dir` is an absolute path a hook command can carry without quoting.
+fn is_hook_dir(dir: &str) -> bool {
+    dir.len() > 1
+        && dir.starts_with('/')
+        && !dir.ends_with('/')
+        && dir
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-+".contains(&b))
+}
+
+/// Refuses a folder that cannot appear unquoted in a hook command.
+pub fn check_hook_dir(dir: &str) -> Result<(), ValidationError> {
+    if is_hook_dir(dir) {
+        return Ok(());
+    }
+    Err(ValidationError(format!(
+        "the binary folder '{dir}' must be an absolute path of letters, digits and ._-+/ with no trailing slash"
+    )))
+}
+
+/// The command `wire` writes for the hook named `name`: the binary in
+/// `hook_dir`, so it runs without PATH.
+pub fn hook_command(hook_dir: &str, name: &str) -> String {
+    format!("{hook_dir}/{BINARY_NAME}{HOOK_SUBCOMMAND}{name}")
 }
 
 /// The exact JSON object `wire` writes for one `HookSpec`: `type` and
 /// `command` always, `if` and `timeout` only when the spec carries them, in
 /// that fixed key order every time, so re-running `wire` against its own
 /// prior output reproduces the identical object rather than merely an
-/// equivalent one. `command` is always the bare binary form.
-fn canonical_entry(spec: &HookSpec) -> Value {
+/// equivalent one. `command` is always the full-path form.
+fn canonical_entry(spec: &HookSpec, hook_dir: &str) -> Value {
     let mut entry = Map::new();
     entry.insert("type".to_string(), Value::String("command".to_string()));
     entry.insert(
         "command".to_string(),
-        Value::String(bare_command(spec.name)),
+        Value::String(hook_command(hook_dir, spec.name)),
     );
     if let Some(if_cond) = spec.if_cond {
         entry.insert("if".to_string(), Value::String(if_cond.to_string()));

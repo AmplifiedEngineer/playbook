@@ -13,9 +13,7 @@ const RETIRED: [&str; 2] = ["no-slop-guard", "no-dash-guard"];
 
 /// Whether `command` is the bare entry setup wrote for a retired hook.
 pub fn is_retired_command(command: &str) -> bool {
-    RETIRED
-        .iter()
-        .any(|name| command == super::wire::bare_command(name))
+    super::wire::hook_name(command).is_some_and(|name| RETIRED.contains(&name))
 }
 
 fn is_retired_entry(entry: &Value) -> bool {

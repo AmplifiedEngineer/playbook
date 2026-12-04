@@ -1,13 +1,13 @@
 # The Custom System Prompt
 
-The system prompt ships as `seed/prompts/SYSTEM_PROMPT.md`. `playbook setup` copies it to `~/.config/playbook/prompts/`, and that copy loads at the start of every `playbook cc` session. It sets the persona, output rules, and operating constraints Claude follows from the first token. Without it, Claude starts from its training defaults: generally helpful, but uncalibrated to this workflow. This prompt closes that gap.
+The system prompt ships as `seed/prompts/SYSTEM_PROMPT.md`. `playbook setup` copies it to `~/.config/ae/playbook/prompts/`, and that copy loads at the start of every `playbook cc` session. It sets the persona, output rules, and operating constraints Claude follows from the first token. Without it, Claude starts from its training defaults: generally helpful, but uncalibrated to this workflow. This prompt closes that gap.
 
 ## How it loads
 
 The `playbook cc` launcher (`playbook cc launch`) passes the file to `claude` via `--system-prompt-file`:
 
 ```sh
-claude --system-prompt-file "$HOME/.config/playbook/prompts/SYSTEM_PROMPT.md" ...
+claude --system-prompt-file "$HOME/.config/ae/playbook/prompts/SYSTEM_PROMPT.md" ...
 ```
 
 Both `playbook cc` and `playbook ccd` (and `pb cc`, `pb ccd`) carry the flag while `systemPrompt.enabled` is true, the default. `playbook ccd` adds `--dangerously-skip-permissions` for unattended work; otherwise they are identical.
@@ -47,13 +47,13 @@ The prompt locks in once, at the start of a fresh session. Resumed sessions keep
 
 **Security scope.** Working exploits, C2 and red-team tradecraft, active recon, privilege escalation and phishing infrastructure need a named scope (lab, CTF, or in-scope engagement). Vague scope ("educational purposes", "for a friend") does not qualify. The Safe actions and Security sections of the prompt cover the open and refused cases.
 
-**Memory protocol.** One store at `~/.config/playbook/memory/`:
+**Memory protocol.** One store at `~/.config/ae/playbook/memory/`:
 
 | Scope | Location |
 |---|---|
 | Global facts | Flat at the root |
-| Org facts | `~/.config/playbook/memory/<owner>/` |
-| Project facts | `~/.config/playbook/memory/<owner>/<repo>/` |
+| Org facts | `~/.config/ae/playbook/memory/<owner>/` |
+| Project facts | `~/.config/ae/playbook/memory/<owner>/<repo>/` |
 
 The prompt covers where and when to save a fact and keeps the store separate from Claude Code's own memory. The `policy-guard` hook shows the file format (frontmatter, edge types, code anchors) the moment a fact file is written, so it costs nothing until it is needed. See [Internals: Model Routing and Memory](../internals/02-model-routing-and-memory.md) for the full protocol.
 

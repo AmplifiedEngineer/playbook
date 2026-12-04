@@ -75,6 +75,7 @@ pub mod handoff;
 pub mod heal;
 pub mod hooks;
 pub mod init;
+pub mod install;
 pub mod json;
 pub mod learn;
 pub mod manifest;
@@ -127,8 +128,9 @@ pub use usage::command::UsageCommand;
 
 /// Configure and support Claude Code from the command line.
 ///
-/// playbook installs hooks and a session launcher, shows the Agent Budget Dashboard,
-/// and helps with PRs, reviews, worktrees and session handoffs.
+/// playbook install places the binary, and playbook installs hooks and a session
+/// launcher, shows the Agent Budget Dashboard, and helps with PRs, reviews,
+/// worktrees and session handoffs.
 #[derive(Parser, Debug)]
 #[command(
     name = "playbook",
@@ -234,7 +236,7 @@ pub enum EffortCommand {
     /// Builds the same patch as `suggest --patch`, shows it, and asks `y/N`.
     /// `--yes` approves without asking, and is required when not at a
     /// terminal. Writes only playbook's own config: the global tier, a backup
-    /// of the previous `effort.*` keys under `~/.config/playbook/effort/`, a
+    /// of the previous `effort.*` keys under `~/.config/ae/playbook/effort/`, a
     /// ledger and a change log. Never goes below an agent's quality floor,
     /// never touches the reviewer, the auditor or any agent marked costly to
     /// miss, and never exceeds a ceiling. Claude Code's settings are not touched.
@@ -329,16 +331,15 @@ pub enum Command {
     ///
     /// Safe to run again: it only touches what is missing or out of date.
     /// In a terminal it asks about each optional part (hooks, status line,
-    /// PATH, the system prompt, the `pb` short name) unless you answer with a flag.
+    /// the system prompt, the `pb` short name) unless you answer with a flag.
     /// Each part has `--x` and `--no-x`. With `--yes`,
     /// unanswered parts use their defaults, and every asked part is on: hooks,
-    /// the status line, PATH, the system prompt and `pb`. The system prompt
+    /// the status line, the system prompt and `pb`. The system prompt
     /// stays off when `systemPrompt.enabled` is false or an earlier install
     /// had none, and `pb` stays off after a stored no. Telemetry is on by default too: the
     /// question defaults to yes and `--yes` is a yes, but `--yes` alone never
     /// replaces an off switch you set. Without a terminal and without `--yes`,
-    /// only PATH is on: hooks, the status line, the system prompt, `pb` and
-    /// telemetry stay off unless you pass their flag.
+    /// no part is turned on unless you pass its flag.
     /// `--only telemetry` (or a bare `--telemetry`) runs just that part;
     /// `--only` takes any parts and leaves everything else alone.
     ///
@@ -376,7 +377,7 @@ pub enum Command {
     ///
     /// Takes out the hook entries and status line that `playbook setup` wrote
     /// into `settings.json`, the launcher block in your shell rc files, and
-    /// the files playbook placed under `~/.config/playbook`. It stops and
+    /// the files playbook placed under `~/.config/ae/playbook`. It stops and
     /// removes a collector service that an older setup installed, under the
     /// current or the 0.37.0 launchd label. Everything else
     /// in `settings.json` and the rc files stays, each changed file is backed
@@ -392,7 +393,7 @@ pub enum Command {
         /// List what would be removed and change nothing
         #[arg(long)]
         dry_run: bool,
-        /// Also remove the `playbook` binary, its backups and the PATH line the installer added
+        /// Also remove the `playbook` binary, its backups and any PATH block that older setups wrote
         #[arg(long)]
         remove_binary: bool,
     },
@@ -415,6 +416,35 @@ pub enum Command {
         /// Also clean build output in unmanaged worktrees, after a prompt (not available yet)
         #[arg(long, hide = true)]
         build_output: bool,
+    },
+    /// Place a downloaded playbook binary in its directory
+    ///
+    /// The bootstrap downloads the release tarball, checks it against
+    /// SHA256SUMS and extracts the `playbook` file. `--from` is that file. The
+    /// command smoke tests it, puts it at `<bin-dir>/playbook` (the old binary
+    /// is kept as a backup, and nothing changes when the bytes already match),
+    /// creates the `pb` link, runs `migrate` and offers `playbook setup`.
+    /// `--yes` runs setup without asking. With no terminal it only prints the
+    /// command. Exits 0 when the binary is in place, 1 when it is not, and 2
+    /// on a usage error.
+    ///
+    /// Example: `playbook install --from ./playbook --bin-dir ~/.local/bin --yes`
+    Install {
+        /// Extracted playbook binary to install (a file, not the tarball)
+        #[arg(long, value_name = "PATH")]
+        from: PathBuf,
+        /// Directory for playbook and the pb link (default: $HOME/.local/bin)
+        #[arg(long, value_name = "DIR")]
+        bin_dir: Option<PathBuf>,
+        /// Run `playbook setup` without asking
+        #[arg(long)]
+        yes: bool,
+        /// Do not offer or run `playbook setup`
+        #[arg(long)]
+        no_setup: bool,
+        /// Do not run `playbook migrate`
+        #[arg(long)]
+        no_migrate: bool,
     },
     /// Upgrade playbook to a published release, and its plugin with it
     ///
@@ -1253,7 +1283,7 @@ pub enum HandoffCommand {
 }
 
 /// Which storage directory `playbook path` prints. All but `data` sit under
-/// `~/.config/playbook/repos/<owner>/<repo>/`, the same from every worktree.
+/// `~/.config/ae/playbook/repos/<owner>/<repo>/`, the same from every worktree.
 #[derive(ValueEnum, Debug, Clone, Copy)]
 pub enum PathKind {
     Plans,
@@ -1340,8 +1370,8 @@ pub enum MemoryCommand {
     ///
     /// Memory is rebuilt on its own when a fact is saved, so you only need
     /// this after editing fact files by hand. The graph is written to
-    /// `~/.config/playbook/data/memory.db`; the fact files in
-    /// `~/.config/playbook/memory/` stay the source of truth, so the database
+    /// `~/.config/ae/playbook/data/memory.db`; the fact files in
+    /// `~/.config/ae/playbook/memory/` stay the source of truth, so the database
     /// is safe to delete. Prints the same summary as `playbook memory stats`.
     Rebuild {
         /// Print the summary as JSON
@@ -1365,7 +1395,7 @@ pub enum MemoryCommand {
     },
     /// Print the memory graph as JSON
     ///
-    /// The graph lives in `~/.config/playbook/data/memory.db`, rebuilt from
+    /// The graph lives in `~/.config/ae/playbook/data/memory.db`, rebuilt from
     /// the fact files. This prints the document older versions kept in
     /// `memory.graph.json`, for tools that read that shape. A missing database
     /// is rebuilt first.
@@ -1391,7 +1421,7 @@ pub enum MemoryCommand {
         /// Repo slug (`owner/name`); defaults to the origin remote's slug.
         #[arg(long)]
         repo: Option<String>,
-        /// Graph JSON file; defaults to the graph in `~/.config/playbook/data/memory.db`.
+        /// Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`.
         #[arg(long)]
         graph: Option<PathBuf>,
     },
@@ -1906,7 +1936,7 @@ pub enum PlanCommand {
         /// Repo slug (`owner/name`) for the memory scope; defaults to the origin remote's
         #[arg(long)]
         repo: Option<String>,
-        /// Graph JSON file; defaults to the graph in `~/.config/playbook/data/memory.db`
+        /// Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`
         #[arg(long)]
         graph: Option<PathBuf>,
         /// Most tokens of code facts to add to each brief; 0 adds none

@@ -424,7 +424,7 @@ fn append_memory_context(extra_context: &mut String, repo_root: &str) {
     }
     let header = format!(
         "Top memory facts for this repo ({mem_slug}), ranked by pins, use and links. Prompt and \
-        edit recall surface the rest. Facts live in ~/.config/playbook/memory/{mem_slug}/."
+        edit recall surface the rest. Facts live in ~/.config/ae/playbook/memory/{mem_slug}/."
     );
     let signals = memory_signals::ranking_signals(&mem_dir);
     let block =

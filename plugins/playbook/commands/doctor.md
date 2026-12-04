@@ -43,7 +43,7 @@ and stop.
    `source .../cc.zsh` line or `eval "$(playbook shell-init)"`. Fix: `playbook setup`
    (older versions: `playbook init`). A file that is not writable gets a WARN with a
    permissions hint. PASS otherwise, with a note when no `pb` on PATH runs this binary.
-4. **System prompt (opt-in).** `~/.config/playbook/prompts/SYSTEM_PROMPT.md`
+4. **System prompt (opt-in).** `~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md`
    exists. Absent is INFO.
 5. **Status line command is current.** The binary's status line command passes. The retired
    `bash ~/.config/playbook/statusline.sh` fails (run `playbook setup`; older versions: `playbook init`). A custom

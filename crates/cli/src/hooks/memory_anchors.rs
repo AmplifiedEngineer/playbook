@@ -3,7 +3,7 @@
 
 //! Two events, one cache. `PreToolUse` on Edit|Write: when the target path
 //! is anchored in the graph-first memory store
-//! (`~/.config/playbook/data/memory.db`), surface the facts that describe it, plus
+//! (`~/.config/ae/playbook/data/memory.db`), surface the facts that describe it, plus
 //! their `depends_on` and `contradicts` neighbours, as `additionalContext`
 //! before the edit lands. `UserPromptSubmit` (ADR 0008 WU-0): match prompt
 //! text and this-session touched files against the same index, injecting
@@ -432,7 +432,7 @@ fn format_recalled_fact(name: &str, desc: &str, note: &str, body: &str, file: &s
     if body.chars().count() > BODY_CAP_CHARS {
         let head: String = body.chars().take(BODY_CAP_CHARS).collect();
         out.push_str(&format!(
-            "\n{head}\n[cut; full fact: ~/.config/playbook/memory/{file}]"
+            "\n{head}\n[cut; full fact: ~/.config/ae/playbook/memory/{file}]"
         ));
     } else if !body.is_empty() {
         out.push('\n');
@@ -741,9 +741,9 @@ fn recall_hint(terms: &[String], repo: &str, weak: bool) -> String {
         .take(MAX_HINT_REPO_CHARS)
         .collect();
     let folder = if slug.is_empty() {
-        "~/.config/playbook/memory/".to_string()
+        "~/.config/ae/playbook/memory/".to_string()
     } else {
-        format!("~/.config/playbook/memory/{slug}/")
+        format!("~/.config/ae/playbook/memory/{slug}/")
     };
     let lead = if weak {
         "only weak matches for"
@@ -817,7 +817,7 @@ fn try_append_seen(path: &Path, ids: &[String]) -> bool {
         .is_ok()
 }
 
-/// Reads a fact's markdown body from `~/.config/playbook/memory/<file>` (`file` is
+/// Reads a fact's markdown body from `~/.config/ae/playbook/memory/<file>` (`file` is
 /// relative to that root, per `rebuild_memory_graph.rs`'s node construction).
 /// Read whole and cut later by `format_recalled_fact`, so one huge fact cannot
 /// dominate a turn. `None` on any read failure
@@ -1636,7 +1636,7 @@ mod tests {
 
         // Assert
         assert!(hint.starts_with("Memory: no fact matched \"crate, code\""));
-        assert!(hint.contains("~/.config/playbook/memory/pragmatic-engineer/playbook/"));
+        assert!(hint.contains("~/.config/ae/playbook/memory/pragmatic-engineer/playbook/"));
         assert!(hint.contains("grep"));
         assert!(hint.contains("offer to save a fact"));
         assert!(hint.chars().count() <= HINT_CAP_CHARS);
@@ -1691,7 +1691,7 @@ mod tests {
 
         // Assert
         assert!(!hint.contains("memory//"), "{hint}");
-        assert!(hint.contains("grep ~/.config/playbook/memory/ and the repo"));
+        assert!(hint.contains("grep ~/.config/ae/playbook/memory/ and the repo"));
     }
 
     #[test]
@@ -1837,7 +1837,7 @@ mod tests {
         // Assert
         assert!(out.starts_with("### x\nUse when y\n"));
         assert!(!out.contains("name: x"), "frontmatter should be stripped");
-        assert!(out.contains("[cut; full fact: ~/.config/playbook/memory/x.md]"));
+        assert!(out.contains("[cut; full fact: ~/.config/ae/playbook/memory/x.md]"));
         assert!(out.chars().count() < BODY_CAP_CHARS + 200);
     }
 

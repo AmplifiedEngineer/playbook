@@ -41,12 +41,10 @@ fn load_json(path: &Path, label: &str) -> Result<Value, GenError> {
         .map_err(|_| GenError(format!("{label} is not valid JSON: {}", path.display())))
 }
 
-/// True for a bare `playbook hook <name>` command whose name is a real hook,
-/// the only hook command form `wire::wire` writes.
+/// True for a `playbook hook <name>` command, full path or bare, whose name is
+/// a real hook. `wire::wire` writes only these.
 fn is_safe_hook_command(command: &str) -> bool {
-    command
-        .strip_prefix(crate::init::wire::HOOK_COMMAND_PREFIX)
-        .is_some_and(is_valid_hook_name)
+    crate::init::wire::hook_name(command).is_some_and(is_valid_hook_name)
 }
 
 /// `[a-z][a-z0-9-]*` shape, AND a real `HookName`: a shape-valid but

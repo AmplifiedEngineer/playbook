@@ -19,6 +19,8 @@ pub mod verify;
 #[cfg(all(test, unix))]
 pub(crate) use tarball::pbdoc_fixture;
 
+use crate::install::BINARY_STEP;
+use crate::ui::render::{plain_step, ALREADY_DONE, CHANGED, SKIPPED};
 use download::Fetcher;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -293,12 +295,19 @@ pub fn finish_with_heal(outcome: &mut Outcome, env: &Env) {
         crate::notices::record(&env.root, &version);
     }
     match heal_after_swap(&env.exe, &version) {
-        Ok(Some((name, text))) => outcome
-            .out
-            .extend(text.lines().map(|l| format!("{name}: {l}"))),
+        Ok(Some((_, text))) => outcome.out.extend(text.lines().map(str::to_string)),
         Ok(None) => {}
         Err(warning) => outcome.warnings.push(warning),
     }
+}
+
+/// The line for a binary already in place at `exe`, at the running version.
+fn already_placed(exe: &Path, version: &str) -> String {
+    plain_step(
+        BINARY_STEP,
+        ALREADY_DONE,
+        &format!("playbook {version} is installed at {}", exe.display()),
+    )
 }
 
 pub fn is_homebrew(exe: &Path) -> bool {
@@ -368,10 +377,9 @@ fn releases(
     )
 }
 
-const PLAYBOOK: &str = "playbook";
 /// The helper binaries installed beside playbook, each in its own tarball.
 /// Both are optional: a problem with one is a warning, never a failed update.
-const HELPERS: [&str; 2] = ["pbdoc", "pbsync"];
+pub const HELPERS: [&str; 2] = ["pbdoc", "pbsync"];
 /// What a missing helper reports as its old version.
 const NO_HELPER: &str = "none";
 
@@ -389,7 +397,7 @@ struct Swapped {
 }
 
 const SWAPPED_PLAYBOOK: Swapped = Swapped {
-    name: PLAYBOOK,
+    name: BINARY_STEP,
     noun: "binary",
 };
 
@@ -404,9 +412,10 @@ fn report_swap(
 ) {
     let Swapped { name, noun } = swapped;
     o.warnings.extend(done.warnings);
-    o.out.push(format!(
-        "updated {name} {from} -> {to} at {}",
-        target.display()
+    o.out.push(plain_step(
+        name,
+        CHANGED,
+        &format!("updated {from} -> {to} at {}", target.display()),
     ));
     if let Some(bak) = done.backup {
         o.out.push(format!(
@@ -587,23 +596,30 @@ pub fn run(
 
     if order.is_eq() {
         o.status = Status::Current;
-        o.out
-            .push(format!("playbook {current} is already installed"));
+        o.out.push(already_placed(&env.exe, current));
         complete_helpers(&mut o, opts, env, fetcher, attest, &release.tag, &version);
         return Ok(o);
     }
     if order.is_lt() && opts.version.is_none() {
         o.status = Status::Current;
-        o.out.push(format!(
-            "playbook {current} is newer than the latest release {version}; nothing to do"
+        o.out.push(plain_step(
+            BINARY_STEP,
+            ALREADY_DONE,
+            &format!(
+                "playbook {current} is newer than the latest release {version}; nothing to do"
+            ),
         ));
         return Ok(o);
     }
 
     if order.is_gt() && is_homebrew(&env.exe) {
         o.status = Status::Homebrew;
-        o.out.push(format!(
-            "playbook {version} is available (you have {current}). Homebrew owns this install, so upgrade leaves the binary alone; run: brew upgrade playbook"
+        o.out.push(plain_step(
+            BINARY_STEP,
+            SKIPPED,
+            &format!(
+                "playbook {version} is available (you have {current}). Homebrew owns this install, so upgrade leaves the binary alone; run: brew upgrade playbook"
+            ),
         ));
         return Ok(o);
     }
@@ -617,15 +633,21 @@ pub fn run(
             Reply::Yes => {}
             Reply::No => {
                 o.status = Status::Declined;
-                o.out.push(format!(
-                    "playbook {current} was not upgraded; nothing changed"
+                o.out.push(plain_step(
+                    BINARY_STEP,
+                    SKIPPED,
+                    &format!("playbook {current} was not upgraded; nothing changed"),
                 ));
                 return Ok(o);
             }
             Reply::NoTerminal => {
                 o.status = Status::NoTerminal;
-                o.out.push(format!(
-                    "playbook {version} is available (you have {current}). There is no terminal to confirm in, so nothing changed; run: playbook upgrade --yes"
+                o.out.push(plain_step(
+                    BINARY_STEP,
+                    SKIPPED,
+                    &format!(
+                        "playbook {version} is available (you have {current}). There is no terminal to confirm in, so nothing changed; run: playbook upgrade --yes"
+                    ),
                 ));
                 return Ok(o);
             }
@@ -673,7 +695,15 @@ pub fn run(
         (env.announce)(&o.notes);
     }
 
-    let done = swap::install(&stage, &env.exe, current, &version, smoke)?;
+    // Same placement rule as `playbook install` (see `crate::install::place`).
+    let done = match crate::install::place(&stage, &env.exe, current, &version, smoke)? {
+        crate::install::Placed::Replaced(done) => done,
+        crate::install::Placed::Unchanged => {
+            o.status = Status::Current;
+            o.out.push(already_placed(&env.exe, &version));
+            return Ok(o);
+        }
+    };
     o.installed = Some(version.clone());
     o.status = Status::Upgraded;
     report_swap(&mut o, SWAPPED_PLAYBOOK, &env.exe, current, &version, done);
@@ -1042,7 +1072,7 @@ echo ran\n",
             after,
             vec![("notices/binary".to_string(), "0.27.0".to_string())]
         );
-        assert_eq!(shown.out, vec!["migrate: ran"]);
+        assert_eq!(shown.out, vec!["ran"]);
         assert!(notices(&other.root).is_empty(), "only the link was shown");
     }
 
@@ -1087,7 +1117,7 @@ echo ran\n",
         let older_failed = heal_after_swap(&env.exe, "0.27.0").unwrap_err();
 
         // Assert
-        assert_eq!(done.out, vec!["migrate: a note", "migrate: ran: migrate"]);
+        assert_eq!(done.out, vec!["a note", "ran: migrate"]);
         assert_eq!(older, Some(("doctor --fix", "ran: doctor --fix\n".into())));
         assert!(
             older_failed.starts_with("doctor --fix exited with")
@@ -1720,7 +1750,7 @@ echo ran\n",
         )
         .unwrap();
 
-        assert!(out.out[0].contains("already installed"), "{:?}", out.out);
+        assert!(out.out[0].contains("already done"), "{:?}", out.out);
         assert_eq!(swap::run_version(&pbdoc_of(&env)).unwrap(), "pbdoc 0.17.0");
         assert_eq!(swap::run_version(&env.exe).unwrap(), "playbook 0.16.0");
     }
@@ -2009,7 +2039,7 @@ echo ran\n",
             &swap::run_version,
         )
         .unwrap();
-        assert!(out.out[0].contains("already installed"), "{:?}", out.out);
+        assert!(out.out[0].contains("already done"), "{:?}", out.out);
         assert_eq!(swap::run_version(&env.exe).unwrap(), "playbook 0.16.0");
     }
 

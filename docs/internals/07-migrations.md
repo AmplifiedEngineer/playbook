@@ -69,14 +69,14 @@ Each migration has an id, a slug such as `statusline-rust-command`, and a `since
 
 | Id | Since | Kind | What it does |
 |---|---|---|---|
-| `memory-store-move` | 0.18.0 | Idempotent | Moves the old memory store to `~/.config/playbook`. |
+| `memory-store-move` | 0.18.0 | Idempotent | Moves the old memory store to `~/.config/ae/playbook`. |
 | `gate-repo-local-move` | 0.18.0 | Idempotent | Moves repo-local gate state to the per-repo store, only when setup runs inside a repo. |
 | `system-prompt-edited` | 0.18.0 | Manual | Warns when you edited the installed system prompt. |
 | `skills-edited` | 0.18.0 | Manual | Warns when you edited a cached plugin skill. |
 | `statusline-edited` | 0.18.0 | Manual | Warns when you edited the old status line script. |
 | `statusline-rust-command` | 0.18.0 | Idempotent | Points `statusLine.command` at `playbook statusline`. |
 | `shell-init-rc-line` | 0.18.0 | Idempotent | Retired by [ADR 0044](../adr/0044-drop-the-shell-launcher.md). It reports nothing and changes nothing. |
-| `remove-config-hash-script` | 0.20.0 | Idempotent | Removes the `hooks/lib/config-hash.sh` copy older installs placed under `~/.config/playbook`. The hash is computed inside the binary now. |
+| `remove-config-hash-script` | 0.20.0 | Idempotent | Removes the `hooks/lib/config-hash.sh` copy older installs placed under `~/.config/ae/playbook`. The hash is computed inside the binary now. |
 | `adopt-late-config-json` | 0.20.0 | Idempotent | Adopts a `config.json` written after the SQLite import when it agrees with the store, and warns with its path when it does not. |
 | `state-files-to-sqlite` | 0.20.0 | Idempotent | Moves `migrations.state` and the worktree sweep markers into the `state` table. See [State store](08-state-store.md). |
 | `dead-hook-scripts` | 0.34.0 | Idempotent, Consent | Removes hook entries in `settings.json` whose script under `~/.claude/hooks/` is gone, and the `playbook hook disk-guard` entry of the removed disk guard, after a backup. `playbook migrate` lists it with `playbook setup --hooks`. |
@@ -115,7 +115,7 @@ Playbook does not overwrite a file you edited. It leaves it, prints a warning, a
 
   `state-files-to-sqlite` imports the old `migrations.state` file.
 - Releases up to 0.37.0 named migrations by number, such as `0017-auto-budget-defaults`. A row or a pending id under one of those nineteen old ids reads as its slug. Every run that runs migrations adds a slug row next to each old applied row and keeps the old row. Applying one of them writes both rows, so an older playbook still finds the id it knows. The hook, first-run step, `migrate` and `doctor --fix` of an older playbook read the record as newer and run nothing. Its `setup` still runs its own registry and finds the numbered row of `0017-auto-budget-defaults`, so that one does not run again.
-- Pending Auto migrations run under the directory lock `~/.config/playbook/migrations.lock`. The record is read again under the lock, so two sessions apply a migration once. A lock older than 300 seconds counts as stale.
+- Pending Auto migrations run under the directory lock `~/.config/ae/playbook/migrations.lock`. The record is read again under the lock, so two sessions apply a migration once. A lock older than 300 seconds counts as stale.
 - If the lock cannot be taken, Auto migrations are skipped and `setup` says so. If the record cannot be read (anything except a missing file), the run is skipped and never treated as empty.
 
 ## Add a migration

@@ -85,6 +85,9 @@ fn reason(slug: &str) -> Option<&'static str> {
         migrate::TOOL_DETAILS_MIGRATION => {
             "pbtop shows every skill of a third party plugin as one row with its name hidden"
         }
+        migrate::PATH_BLOCK_MIGRATION => {
+            "a shell start-up file still sets PATH to the playbook folder from an older setup"
+        }
         "other-playbook-plugins" => "hooks and skills run twice in every session",
         PLUGIN_RANGE => "skills and commands may call binary features that work differently in this version",
         PLUGIN_NEEDS_BINARY => "skills from this plugin call binary features this version does not have",

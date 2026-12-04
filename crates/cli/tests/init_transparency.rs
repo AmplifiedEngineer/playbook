@@ -119,8 +119,7 @@ fn a_dry_run_names_the_files_and_the_changes_for_each_part() {
         "hooks (on)",
         hooks.as_str(),
         "~/.claude/settings.json: add statusLine",
-        "~/.zshenv: add `# playbook binary`",
-        "~/.config/playbook/prompts/SYSTEM_PROMPT.md: add the file",
+        "~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md: add the file",
         "security (off)",
     ] {
         assert!(text.contains(needle), "missing `{needle}` in:\n{text}");
@@ -162,12 +161,12 @@ fn explain_with_a_part_describes_it_and_changes_nothing() {
     let sb = Sandbox::new("explain-one");
     let before = sb.snapshot();
 
-    let out = sb.run(&["setup", "--explain", "path"]);
+    let out = sb.run(&["setup", "--explain", "statusline"]);
 
     assert!(out.status.success());
     let text = stdout(&out);
     assert!(
-        text.contains("What it edits:") && text.contains("~/.zshenv"),
+        text.contains("What it edits:") && text.contains("~/.claude/settings.json"),
         "{text}"
     );
     assert!(text.contains("How to undo:"), "{text}");
@@ -184,7 +183,6 @@ fn explain_without_a_part_describes_every_part() {
         "hooks",
         "statusline",
         "security",
-        "path",
         "system-prompt",
         "short-name",
         "completions",

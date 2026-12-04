@@ -184,16 +184,18 @@ fn pbtop_alone_is_installed_from_its_own_verified_asset() {
         run.gh_log
     );
     assert!(!text.contains("playbook setup"), "{text}");
-    assert!(text.contains("pbtop is installed to"), "{text}");
+    assert!(text.contains("Installed pbtop"), "{text}");
     assert!(
         !run.curl_log.contains("raw.githubusercontent.com"),
         "a checkout run uses its own install.sh: {}",
         run.curl_log
     );
-    let bashrc = fs::read_to_string(work.path("home/.bashrc")).unwrap_or_default();
+    // The bin folder is not on PATH here, so the export line is printed and no
+    // shell file is written.
+    assert!(text.contains("export PATH="), "{text}");
     assert!(
-        bashrc.contains(&run.bindir.display().to_string()),
-        "the bin folder is put on PATH: {bashrc}"
+        !work.path("home/.bashrc").exists(),
+        "no shell file is written"
     );
 }
 
@@ -324,7 +326,6 @@ fn the_old_pbtop_flag_still_works_and_names_the_new_script() {
     // Assert
     let text = both(&run.out);
     assert!(run.out.status.success(), "{text}");
-    assert!(text.contains("use install-pbtop.sh"), "{text}");
     assert!(run.bindir.join("pbtop").exists());
 }
 

@@ -86,6 +86,7 @@ mod preread_edit_check {
     fn seed_edits(home: &Path, session_id: &str, path: &str, ts: i64) {
         let dir = home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("runtime")
             .join(session_id);
@@ -113,6 +114,7 @@ mod preread_edit_check {
     fn seed_edits_raw(home: &Path, session_id: &str, content: &str) {
         let dir = home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("runtime")
             .join(session_id);

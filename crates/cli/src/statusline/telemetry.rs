@@ -15,14 +15,14 @@ fn or_zero(v: &str) -> &str {
     }
 }
 
-/// `<home>/.config/playbook/runtime/<sid>`, joined as text like the script
+/// `<home>/.config/ae/playbook/runtime/<sid>`, joined as text like the script
 /// does, so an odd session id can never replace the base path.
 pub(super) fn runtime_dir(home: &str, sid: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(format!("{home}/.config/playbook/runtime/{sid}"))
+    std::path::PathBuf::from(format!("{home}/.config/ae/playbook/runtime/{sid}"))
 }
 
 /// Appends one sample and updates the `capture-due` / `capture-fired` /
-/// `capture-crossings` files under `<home>/.config/playbook/runtime/<sid>`.
+/// `capture-crossings` files under `<home>/.config/ae/playbook/runtime/<sid>`.
 pub(super) fn record(home: &str, sid: &str, cost: &str, used: &str, capture_at: i64, now: i64) {
     let dir = runtime_dir(home, sid);
     let _ = std::fs::create_dir_all(&dir);

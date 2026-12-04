@@ -45,7 +45,7 @@ fn every_command_creates_the_data_file_and_stays_quiet() {
             "{tag}: stderr was {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let db = home.join(".config/playbook/data/usage.db");
+        let db = home.join(".config/ae/playbook/data/usage.db");
         assert!(db.is_file(), "{tag}: no data file");
         #[cfg(unix)]
         {
@@ -69,7 +69,7 @@ fn the_summary_of_a_fresh_home_says_nothing_is_recorded() {
 #[test]
 fn an_old_database_is_moved_once_and_announced_once() {
     let home = fresh_home("move");
-    let old = home.join(".config/playbook/usage.db");
+    let old = home.join(".config/ae/playbook/usage.db");
     std::fs::create_dir_all(old.parent().unwrap()).unwrap();
     // A database from an older release: a table the current schema grows from.
     let conn = rusqlite_free_db(&old);
@@ -77,7 +77,7 @@ fn an_old_database_is_moved_once_and_announced_once() {
     let first = run(&home, &["--summary"]);
     assert!(first.status.success(), "{first:?}");
     assert!(!old.exists());
-    assert!(home.join(".config/playbook/data/usage.db").is_file());
+    assert!(home.join(".config/ae/playbook/data/usage.db").is_file());
     let second = run(&home, &["--summary"]);
     assert!(
         second.stderr.is_empty(),

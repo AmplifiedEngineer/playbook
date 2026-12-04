@@ -357,7 +357,24 @@ pub fn put(
 ) -> Result<(), ConfigError> {
     let scope = scope_for(tier, repo_slug)?;
     let conn = open(root)?;
+    // A value already stored is left alone: a write would still move the
+    // file's change counter and the row's timestamp, so a repeat run would
+    // change the database for nothing.
+    let wanted = value.to_string();
+    if stored_json(&conn, tier_str(tier), &scope, key).as_deref() == Some(wanted.as_str()) {
+        return Ok(());
+    }
     upsert(&conn, tier_str(tier), &scope, key, value).map_err(broken(root))
+}
+
+/// The JSON text stored for `key` in `tier` and `scope`, when there is one.
+fn stored_json(conn: &Connection, tier: &str, scope: &str, key: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT value_json FROM config WHERE tier = ?1 AND scope = ?2 AND key = ?3",
+        params![tier, scope, key],
+        |row| row.get::<_, String>(0),
+    )
+    .ok()
 }
 
 fn upsert(

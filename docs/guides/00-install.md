@@ -1,6 +1,6 @@
 # Install
 
-> **Renamed.** The GitHub organization was `pragmatic-engineer` (and for a while `amplified-engineer`). It is now `amplifiedengineer`. The marketplace was renamed too: the plugin id `playbook@pragmatic-engineer` is now `playbook@amplifiedengineer`. An install on the old id keeps working and keeps updating until you move. New installs use the new id. Update the binary first, because releases after v0.41.0 know both ids. Homebrew users: see [Moving from the old tap name](#moving-from-the-old-tap-name). The plugin steps are in [Moving to the new marketplace name](#moving-to-the-new-marketplace-name). The other routes are in the [README](../../README.md). Your data stays in `~/.config/playbook`.
+> **Renamed.** The GitHub organization was `pragmatic-engineer` (and for a while `amplified-engineer`). It is now `amplifiedengineer`. The marketplace was renamed too: the plugin id `playbook@pragmatic-engineer` is now `playbook@amplifiedengineer`. An install on the old id keeps working and keeps updating until you move. New installs use the new id. Update the binary first, because releases after v0.41.0 know both ids. Homebrew users: see [Moving from the old tap name](#moving-from-the-old-tap-name). The plugin steps are in [Moving to the new marketplace name](#moving-to-the-new-marketplace-name). The other routes are in the [README](../../README.md). Your data stays in `~/.config/ae/playbook`.
 
 To see every change `playbook setup` makes before you agree to it, read [What setup installs](05-what-setup-installs.md) and the [hook reference](../reference/hooks.md).
 
@@ -38,7 +38,7 @@ Which one? Choose skills only if you want to read the skills and nothing else ru
 | Tool | Status | Why |
 |---|---|---|
 | `claude` | only for the skills | The skills are a Claude Code plugin. The binary, hooks, guards and settings do not need it. |
-| `bash` or `zsh` | required | The installer runs in bash, and the `path` part edits a bash or zsh rc file. |
+| `bash` or `zsh` | required | The installer runs in bash. It prints the `PATH` line for you to add and edits no rc file. |
 | `git`, `shasum` | required | Used by hooks and the installer. |
 | `gh` | optional | Status line PR and CI info, and the build attestation check. |
 | `agent-browser` | optional | Browser automation `/playbook:plan` uses for web-only tickets. |
@@ -52,7 +52,7 @@ brew install amplifiedengineer/tap/playbook
 playbook setup
 ```
 
-`playbook setup` asks before it adds the hooks to `settings.json`, and writes the `PATH` block so hook shells find the binary even when Homebrew's directory is not on their `PATH`. Homebrew ships only the binary, so `setup` first offers to install the plugin when the `claude` command is found. When no Claude Code plugin is installed, `setup` seeds the settings template and the system prompt from copies compiled into it (written to `~/.config/playbook/embedded/`). An installed plugin, even an older version, takes precedence. Homebrew on Linux works the same way: install [Homebrew](https://brew.sh) for Linux, then run the same two commands. The formula picks the static musl build for x86_64 or arm64, so it needs no system libraries. Brew installs under its own prefix (`/home/linuxbrew/.linuxbrew` by default) and playbook never asks for `sudo`. The formula also links `pbtop` to `playbook`, so `pbtop` always has the version of `playbook` and one `brew upgrade playbook` updates both. Each release installs `playbook` this way on an x86_64 Ubuntu runner after the tap is updated, checks the `pbtop` link, and fails the release run when that breaks. Homebrew installs update with `brew upgrade playbook` once the formula is trusted, and `playbook upgrade` refuses a Homebrew install and tells you to use brew.
+`playbook setup` asks before it adds the hooks to `settings.json`, Hook commands name the binary by its full folder, so hooks do not need `PATH`. Homebrew ships only the binary, so `setup` first offers to install the plugin when the `claude` command is found. When no Claude Code plugin is installed, `setup` seeds the settings template and the system prompt from copies compiled into it (written to `~/.config/ae/playbook/embedded/`). An installed plugin, even an older version, takes precedence. Homebrew on Linux works the same way: install [Homebrew](https://brew.sh) for Linux, then run the same two commands. The formula picks the static musl build for x86_64 or arm64, so it needs no system libraries. Brew installs under its own prefix (`/home/linuxbrew/.linuxbrew` by default) and playbook never asks for `sudo`. The formula also links `pbtop` to `playbook`, so `pbtop` always has the version of `playbook` and one `brew upgrade playbook` updates both. Each release installs `playbook` this way on an x86_64 Ubuntu runner after the tap is updated, checks the `pbtop` link, and fails the release run when that breaks. Homebrew installs update with `brew upgrade playbook` once the formula is trusted, and `playbook upgrade` refuses a Homebrew install and tells you to use brew.
 
 If you installed the separate `pbtop` formula before, remove it once: `brew uninstall pbtop`, then `brew reinstall playbook`. The two formulas conflict, because both own the `pbtop` file, and Homebrew prints this command in its conflict message. See [Optional: pbtop alone](#optional-pbtop-alone).
 
@@ -82,7 +82,7 @@ Run `brew trust` to list trusted entries. Run `brew untrust <target>` to remove 
 
 ### Moving from the old tap name
 
-The GitHub organization is now `amplifiedengineer`. It was `pragmatic-engineer` and, for a while, `amplified-engineer`. GitHub redirects the old tap address today, but do not rely on that. You have two ways to move an existing Homebrew install. Both keep your data in `~/.config/playbook`.
+The GitHub organization is now `amplifiedengineer`. It was `pragmatic-engineer` and, for a while, `amplified-engineer`. GitHub redirects the old tap address today, but do not rely on that. You have two ways to move an existing Homebrew install. Both keep your data in `~/.config/ae/playbook`.
 
 To keep the installed formula and the tap name `pragmatic-engineer/tap`, point the tap at the new address:
 
@@ -209,13 +209,15 @@ Then run `pbtop`. The [pbtop page](../pbtop.md) covers the flags, the views, the
    chmod 0755 ~/.local/bin/playbook
    ```
 
+   If `~/.local/bin` is not on `PATH`, add it yourself in your shell startup file, for example `export PATH="$HOME/.local/bin:$PATH"`, then open a new terminal.
+
 4. Wire the local config:
 
    ```bash
    playbook setup
    ```
 
-   In a terminal, `setup` asks about hooks, settings, the status line, `PATH`, the system prompt and the `pb` short name. The status line question reads "Use the playbook status line?" and has `--statusline` and `--no-statusline`. Answering no leaves `statusLine` in `settings.json` as it is, and an existing playbook status line stays until `playbook uninstall`. Each part has `--x` and `--no-x` flags. With `--yes`, hooks, settings, the status line, `PATH`, the system prompt and the `pb` link are on. `--yes` keeps the system prompt off when `systemPrompt.enabled` is false or on an earlier install that had none, and keeps the `pb` link off after a stored no. Without a terminal and without `--yes`, the hooks, the status line, the system prompt, the `pb` link and telemetry stay off unless you pass their flag. Every step is safe to repeat.
+   In a terminal, `setup` asks about hooks, settings, the status line, the system prompt and the `pb` short name. The status line question reads "Use the playbook status line?" and has `--statusline` and `--no-statusline`. Answering no leaves `statusLine` in `settings.json` as it is, and an existing playbook status line stays until `playbook uninstall`. Each part has `--x` and `--no-x` flags. With `--yes`, hooks, settings, the status line, `PATH`, the system prompt and the `pb` link are on. `--yes` keeps the system prompt off when `systemPrompt.enabled` is false or on an earlier install that had none, and keeps the `pb` link off after a stored no. Without a terminal and without `--yes`, the hooks, the status line, the system prompt, the `pb` link and telemetry stay off unless you pass their flag. Every step is safe to repeat.
 
 5. For the skills, run `playbook setup`, or the two plugin commands from [Pick an install mode](#pick-an-install-mode) when `claude` is not on `PATH` during setup. Then run `/playbook:doctor`, or `playbook doctor check` without the skills.
 
@@ -223,7 +225,7 @@ Then run `pbtop`. The [pbtop page](../pbtop.md) covers the flags, the views, the
 
 The Windows route is the raw `.exe` release asset. There is no installer, package or bucket. Download `playbook-<version>-x86_64-pc-windows-msvc.exe` and `SHA256SUMS`, check the file as in the steps above, rename it to `playbook.exe` and put it in a folder on your `PATH`. Windows is an experimental CLI ([ADR 0053](../adr/0053-windows-experimental-cli.md)). CI checks on Windows that `playbook --version` and `playbook doctor check` run, and reports on `setup`, `uninstall` and the hooks. Not supported:
 
-- PATH wiring and PowerShell profile wiring by `setup`, and the `pb` short name.
+- PowerShell profile wiring by `setup`, and the `pb` short name.
 - `playbook upgrade`. It is refused on Windows, so download the new `.exe` yourself.
 - `pbdoc` and the `doc` command, `pbsync`, and `pbtop`.
 - Backslash paths in the `rm` guard.
@@ -270,7 +272,7 @@ playbook config set --global upgrade.mode auto
 
 How the check works:
 
-- A command reads the last result from `~/.config/playbook/data/config.db`. When that result is older than 24 hours, the command starts a background process that asks the GitHub releases API for the newest `vX.Y.Z` release. No command waits on the network. The request is unauthenticated, and its only identifying header is the `playbook/<version>` user agent. GitHub sees your IP address, as with any request. In `auto` mode the background process also downloads the release and checks its attestation through `gh`, the same requests `playbook upgrade` makes. Offline, rate limited or behind a proxy, the check stays silent and runs again after the next interval.
+- A command reads the last result from `~/.config/ae/playbook/data/config.db`. When that result is older than 24 hours, the command starts a background process that asks the GitHub releases API for the newest `vX.Y.Z` release. No command waits on the network. The request is unauthenticated, and its only identifying header is the `playbook/<version>` user agent. GitHub sees your IP address, as with any request. In `auto` mode the background process also downloads the release and checks its attestation through `gh`, the same requests `playbook upgrade` makes. Offline, rate limited or behind a proxy, the check stays silent and runs again after the next interval.
 - The check does not run for hooks, the status line, `version`, `json`, `update`, the background `usage warm` and `usage collect` runs, any run with `--json`, or when a CI variable or `PLAYBOOK_HEADLESS` is set. The notice needs a terminal on stderr. An automatic update does not.
 - `auto` falls back to the notice, with the reason, in these cases: a Homebrew install; a platform `playbook upgrade` does not support, such as Windows; a development or release candidate build; a release less than an hour old, or one whose publish time is unknown; an install directory you cannot write; another update in progress; a release whose notes list a breaking change, follow a release this binary has not seen, or cannot be read; and a build attestation that cannot be checked, for example when `gh` is missing. A failed automatic update prints one warning with the fix. When an attempt never runs, for example on an offline machine, the notice shows after 15 minutes.
 - `playbook upgrade --check` and `playbook doctor check` show the mode, the last check and what it found.
@@ -294,26 +296,22 @@ See [release channels](../internals/06-release-channels.md) for how a release re
 
 ## How the binary gets on PATH
 
-Every route ends with `playbook` on `PATH` for each shell start.
+The installer does not put the binary on `PATH`. `install.sh` and `playbook install` check whether the bin folder is on `PATH`. When it is not, they print one line to add to your shell startup file, such as `export PATH="$HOME/.local/bin:$PATH"`. Add that line yourself, then open a new terminal. `playbook setup` does not edit shell files for `PATH`.
 
-| Shell | File that gets the `# playbook binary` block |
+| Shell | File that suits the line |
 |---|---|
 | zsh | `~/.zshenv` (read by every zsh, including non-interactive ones) |
-| bash | `~/.bashrc` and the login file (`~/.bash_profile`, `~/.bash_login` or `~/.profile`, whichever exists first) |
+| bash | `~/.bashrc`, or `~/.profile` |
 | fish | `~/.config/fish/conf.d/playbook.fish` |
 | other | `~/.profile` |
 
-`install.sh` and `playbook setup` write the same block and skip a file that already names the directory.
+Older setups wrote a `# playbook binary` block with that line to these files. `playbook setup` removes the block after a backup (the `old-path-blocks` migration asks first), and `playbook uninstall --remove-binary` removes it too.
 
-Hooks do not read these files. Measured on Claude Code 2.1.293 (2026-10-09), a hook runs in a non-interactive `bash -c` with exactly the `PATH` of the process that started Claude Code. So:
-
-- **Started from a terminal:** the inherited `PATH` has the block's directory. Hooks find `playbook`.
-- **Started with `playbook cc` or `playbook ccd`:** the launcher adds the binary's directory when it is missing.
-- **Started from a desktop app or IDE:** hooks find `playbook` only if its directory is already on that `PATH`. Use `playbook cc`, or install with `PLAYBOOK_BIN_DIR` set to a directory that environment has.
+Hook commands name the binary by its full folder, so hooks do not depend on `PATH`. `PATH` matters when you type `playbook` or `pb` in a shell.
 
 ## Setup flags
 
-`playbook setup` has one flag pair per part: `--hooks`, `--statusline`, `--security`, `--path`, `--system-prompt`, `--telemetry`, `--short-name`, `--completions`, `--policy-guard`, `--attribution` and `--codex-hooks`, each with a `--no-` form. For attribution, `--attribution` is ON (Claude Code adds its trailer and session link) and `--no-attribution` is OFF, the default. `--aliases` and `--claude-override` are retired: setup accepts them, prints a note and does nothing. With `--yes` or in a terminal, every part but `--security`, `--policy-guard` and `--codex-hooks` is on by default, and attribution is OFF by default. `--yes` keeps the system prompt off when `systemPrompt.enabled` is false or on an earlier install that had none, and keeps the `pb` link off after a stored no. Without a terminal and without `--yes`, hooks, the status line, the system prompt, telemetry, the collector service and the `pb` link stay off, and attribution is left as it is, unless their flag is passed. `--only <part>[,<part>]` runs just the named parts. For example, `playbook setup --only telemetry` turns telemetry on and touches nothing else. A bare `--telemetry` (no `--yes` and no other part flag) means the same. The permissions rules (`--security`) stay off unless you pass the flag or set `security.defaults`.
+`playbook setup` has one flag pair per part: `--hooks`, `--statusline`, `--security`, `--system-prompt`, `--telemetry`, `--short-name`, `--completions`, `--policy-guard`, `--attribution` and `--codex-hooks`, each with a `--no-` form. For attribution, `--attribution` is ON (Claude Code adds its trailer and session link) and `--no-attribution` is OFF, the default. `--path`, `--aliases` and `--claude-override` are retired: setup accepts them, prints a note and does nothing. With `--yes` or in a terminal, every part but `--security`, `--policy-guard` and `--codex-hooks` is on by default, and attribution is OFF by default. `--yes` keeps the system prompt off when `systemPrompt.enabled` is false or on an earlier install that had none, and keeps the `pb` link off after a stored no. Without a terminal and without `--yes`, hooks, the status line, the system prompt, telemetry, the collector service and the `pb` link stay off, and attribution is left as it is, unless their flag is passed. `--only <part>[,<part>]` runs just the named parts. For example, `playbook setup --only telemetry` turns telemetry on and touches nothing else. A bare `--telemetry` (no `--yes` and no other part flag) means the same. The permissions rules (`--security`) stay off unless you pass the flag or set `security.defaults`.
 
 
 ## Find a command
@@ -366,13 +364,13 @@ playbook uninstall --dry-run   # list what would go, change nothing
 playbook uninstall --yes       # remove it
 ```
 
-It removes only what playbook placed: the hook entries whose command is exactly one `playbook hook <name>` command that `setup` writes and status line in `settings.json`, the launcher block in your rc files, the completion files and the zsh completion line, and the files under `~/.config/playbook` that playbook copied (such as the system prompt). Without `--yes` it lists the plan and exits with status 1.
+It removes only what playbook placed: the hook entries whose command is exactly one `playbook hook <name>` command that `setup` writes and status line in `settings.json`, the launcher block in your rc files, the completion files and the zsh completion line, and the files under `~/.config/ae/playbook` that playbook copied (such as the system prompt). Without `--yes` it lists the plan and exits with status 1.
 
 Everything else stays: the rest of `settings.json` and your rc files, `.settings.base.json`, `backups/`, memory, the [data folder](../internals/11-data-folder.md) with every database, and all runtime state. Each changed file is backed up first (`settings.json.bak.<epoch>`). A status line script or system prompt you edited by hand is kept. If `settings.json` cannot be edited, such as invalid JSON, the placed files and the binary stay too.
 
 At the end it lists the manual steps that still apply, because playbook does not remove Claude Code's plugins, even one that `playbook setup` installed for you: `claude plugin uninstall playbook@amplifiedengineer` (or `playbook@pragmatic-engineer`, whichever is installed) while it is installed, `claude plugin uninstall playbook-hooks@pragmatic-engineer` if the retired hooks plugin is still there, and `claude plugin marketplace remove amplifiedengineer` (or `pragmatic-engineer`, whichever is listed) while the marketplace is listed. If `setup` turned on auto-update for the marketplace, set `extraKnownMarketplaces.amplifiedengineer.autoUpdate` to `false` in `~/.claude/settings.json`, or remove it.
 
-`--remove-binary` also removes the binary, its `.bak` backups and the `PATH` block the installer added.
+`--remove-binary` also removes the binary, its `.bak` backups and any `PATH` block that older setups wrote.
 
 ## Notes
 

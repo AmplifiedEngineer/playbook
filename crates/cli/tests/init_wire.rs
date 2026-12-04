@@ -153,9 +153,9 @@ fn running_wire_twice_writes_nothing_the_second_time() {
     write_json(&path, &unwired_fixture());
 
     // Act
-    wire(&path).expect("first wire should succeed");
+    wire(&path, "/usr/local/bin").expect("first wire should succeed");
     let bytes_after_first = fs::read(&path).expect("settings.json should exist after wiring");
-    wire(&path).expect("second wire should succeed");
+    wire(&path, "/usr/local/bin").expect("second wire should succeed");
     let bytes_after_second = fs::read(&path).expect("settings.json should still exist");
 
     // Assert: file bytes, not a return value.
@@ -174,7 +174,7 @@ fn a_backup_already_taken_under_the_same_stamp_is_kept_not_overwritten() {
     fs::write(&backup, "pre-run original").unwrap();
 
     // Act
-    let outcome = wire_at(&path, 1_700_000_000).expect("wire_at should succeed");
+    let outcome = wire_at(&path, 1_700_000_000, "/usr/local/bin").expect("wire_at should succeed");
 
     // Assert
     assert!(outcome.changed);
@@ -188,9 +188,9 @@ fn running_wire_twice_from_a_fresh_install_writes_nothing_the_second_time() {
     let path = scratch_settings_path("idempotence-fresh");
 
     // Act
-    wire(&path).expect("first wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("first wire should succeed on a fresh install");
     let bytes_after_first = fs::read(&path).expect("settings.json should now exist");
-    wire(&path).expect("second wire should succeed");
+    wire(&path, "/usr/local/bin").expect("second wire should succeed");
     let bytes_after_second = fs::read(&path).expect("settings.json should still exist");
 
     // Assert
@@ -207,7 +207,7 @@ fn every_ported_hook_command_is_a_bare_playbook_hook_invocation_that_resolves() 
     write_json(&path, &unwired_fixture());
 
     // Act
-    wire(&path).expect("wire should succeed");
+    wire(&path, "/usr/local/bin").expect("wire should succeed");
     let settings = read_json(&path);
     let commands = all_hook_commands(&settings);
 
@@ -218,7 +218,7 @@ fn every_ported_hook_command_is_a_bare_playbook_hook_invocation_that_resolves() 
     assert!(!commands.is_empty(), "wiring should write hook commands");
     let mut resolved_names = std::collections::HashSet::new();
     for cmd in &commands {
-        let Some(name) = cmd.strip_prefix("playbook hook ") else {
+        let Some(name) = playbook::init::wire::hook_name(cmd) else {
             continue;
         };
         assert!(
@@ -294,7 +294,7 @@ fn pre_existing_user_hook_entry_is_preserved_not_clobbered() {
     write_json(&path, &fixture);
 
     // Act
-    wire(&path).expect("wire should succeed");
+    wire(&path, "/usr/local/bin").expect("wire should succeed");
     let settings = read_json(&path);
 
     // Assert
@@ -321,7 +321,7 @@ fn every_guard_gets_its_bare_command_and_a_user_script_command_stays() {
     write_json(&path, &unwired_fixture());
 
     // Act
-    wire(&path).expect("wire should succeed");
+    wire(&path, "/usr/local/bin").expect("wire should succeed");
     let settings = read_json(&path);
     let commands = all_hook_commands(&settings);
 
@@ -336,7 +336,7 @@ fn every_guard_gets_its_bare_command_and_a_user_script_command_stays() {
         "policy-guard",
     ] {
         assert!(
-            commands.contains(&format!("playbook hook {name}")),
+            commands.contains(&hook_cmd(name)),
             "guard '{name}' should be wired to its bare binary form: {commands:?}"
         );
     }
@@ -349,7 +349,7 @@ fn bare_name_form_survives_write_then_read_round_trip() {
     write_json(&path, &unwired_fixture());
 
     // Act
-    wire(&path).expect("wire should succeed");
+    wire(&path, "/usr/local/bin").expect("wire should succeed");
     let reread = read_json(&path);
 
     // Assert: settings.json accepts a bare-name hook command from a
@@ -359,7 +359,7 @@ fn bare_name_form_survives_write_then_read_round_trip() {
     let session_start_command = reread["hooks"]["SessionStart"][0]["hooks"][0]["command"].clone();
     assert_eq!(
         session_start_command,
-        Value::String("playbook hook session-init".to_string())
+        Value::String(hook_cmd("session-init"))
     );
 }
 
@@ -372,7 +372,7 @@ fn settings_json_is_backed_up_before_a_real_change_and_not_on_a_no_op() {
     let original_bytes = fs::read(&path).unwrap();
 
     // Act: first call changes the file, so it must back it up first.
-    let first = wire(&path).expect("first wire should succeed");
+    let first = wire(&path, "/usr/local/bin").expect("first wire should succeed");
 
     // Assert
     let backup_path = first
@@ -394,7 +394,7 @@ fn settings_json_is_backed_up_before_a_real_change_and_not_on_a_no_op() {
 
     // Act: second call is a no-op, so it must take no further backup.
     let entries_before = fs::read_dir(&dir).unwrap().count();
-    let second = wire(&path).expect("second wire should succeed");
+    let second = wire(&path, "/usr/local/bin").expect("second wire should succeed");
 
     // Assert
     assert!(
@@ -431,7 +431,7 @@ fn every_hook_wired_in_binary_form_has_a_non_stub_implementation() {
     let path = scratch_settings_path("non-stub-binary-form");
 
     // Act
-    wire(&path).expect("wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("wire should succeed on a fresh install");
     let settings = read_json(&path);
     let commands = all_hook_commands(&settings);
 
@@ -439,7 +439,7 @@ fn every_hook_wired_in_binary_form_has_a_non_stub_implementation() {
     let manifest_dir = PathBuf::from(env!("PLAYBOOK_REPO_ROOT"));
     let mut checked = 0;
     for cmd in &commands {
-        let Some(name) = cmd.strip_prefix("playbook hook ") else {
+        let Some(name) = playbook::init::wire::hook_name(cmd) else {
             continue; // not wired in binary form, e.g. a guard still on its .sh script
         };
         checked += 1;
@@ -479,7 +479,7 @@ fn a_user_command_named_like_a_guard_script_is_kept_and_the_bare_form_is_added()
     write_json(&path, &with_py);
 
     // Act
-    wire(&path).expect("wire should succeed");
+    wire(&path, "/usr/local/bin").expect("wire should succeed");
     let settings = read_json(&path);
     let commands: Vec<String> = settings["hooks"]["PreToolUse"][0]["hooks"]
         .as_array()
@@ -508,7 +508,7 @@ fn a_user_command_named_like_a_guard_script_is_kept_and_the_bare_form_is_added()
         "precommit-check",
         "policy-guard",
     ] {
-        let bare = format!("playbook hook {wired}");
+        let bare = hook_cmd(wired);
         assert_eq!(
             commands.iter().filter(|c| **c == bare).count(),
             1,
@@ -543,10 +543,10 @@ fn event_registrations(settings: &Value, event: &str) -> Vec<(Option<String>, St
 fn auto_guard_is_wired_on_ask_user_question_and_on_every_prompt() {
     // Arrange
     let path = scratch_settings_path("auto-guard");
-    let command = "playbook hook auto-guard";
+    let command = hook_cmd("auto-guard");
 
     // Act
-    wire(&path).expect("wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("wire should succeed on a fresh install");
     let settings = read_json(&path);
 
     // Assert
@@ -566,10 +566,10 @@ fn auto_guard_is_wired_on_ask_user_question_and_on_every_prompt() {
 fn commit_message_sanitizer_is_wired_on_bash_before_and_after_the_call() {
     // Arrange
     let path = scratch_settings_path("commit-message-sanitizer");
-    let command = "playbook hook commit-message-sanitizer";
+    let command = hook_cmd("commit-message-sanitizer");
 
     // Act
-    wire(&path).expect("wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("wire should succeed on a fresh install");
     let settings = read_json(&path);
 
     // Assert: the rewrite before the call, the backstop after it, both on Bash
@@ -577,7 +577,7 @@ fn commit_message_sanitizer_is_wired_on_bash_before_and_after_the_call() {
         let registrations = event_registrations(&settings, event);
         let wired: Vec<_> = registrations
             .iter()
-            .filter(|(_, cmd)| cmd == command)
+            .filter(|(_, cmd)| cmd == &command)
             .collect();
         assert_eq!(
             wired,
@@ -591,16 +591,16 @@ fn commit_message_sanitizer_is_wired_on_bash_before_and_after_the_call() {
 fn auto_cost_is_wired_on_every_pre_tool_use_with_no_matcher() {
     // Arrange
     let path = scratch_settings_path("auto-cost");
-    let command = "playbook hook auto-cost";
+    let command = hook_cmd("auto-cost");
 
     // Act
-    wire(&path).expect("wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("wire should succeed on a fresh install");
     let settings = read_json(&path);
 
     // Assert: exactly one registration, and it has no matcher, so it fires on
     // every tool call
     let pre_tool = event_registrations(&settings, "PreToolUse");
-    let wired: Vec<_> = pre_tool.iter().filter(|(_, cmd)| cmd == command).collect();
+    let wired: Vec<_> = pre_tool.iter().filter(|(_, cmd)| cmd == &command).collect();
     assert_eq!(
         wired,
         vec![&(None, command.to_string())],
@@ -611,7 +611,7 @@ fn auto_cost_is_wired_on_every_pre_tool_use_with_no_matcher() {
         .any(|event| {
             event_registrations(&settings, event)
                 .iter()
-                .any(|(_, cmd)| cmd == command)
+                .any(|(_, cmd)| cmd == &command)
         });
     assert!(!anywhere_else, "auto-cost is a PreToolUse hook only");
 }
@@ -622,7 +622,7 @@ fn auto_guard_and_auto_cost_carry_the_ten_second_timeout_of_the_other_guards() {
     let path = scratch_settings_path("auto-timeouts");
 
     // Act
-    wire(&path).expect("wire should succeed on a fresh install");
+    wire(&path, "/usr/local/bin").expect("wire should succeed on a fresh install");
     let settings = read_json(&path);
 
     // Assert
@@ -635,7 +635,7 @@ fn auto_guard_and_auto_cost_carry_the_ten_second_timeout_of_the_other_guards() {
         for group in groups.as_array().expect("event holds groups") {
             for entry in group["hooks"].as_array().expect("group holds hooks") {
                 let command = entry["command"].as_str().unwrap_or_default();
-                if command == "playbook hook auto-guard" || command == "playbook hook auto-cost" {
+                if command == hook_cmd("auto-guard") || command == hook_cmd("auto-cost") {
                     assert_eq!(entry["timeout"], 10, "{command} needs a timeout: {entry}");
                     checked += 1;
                 }
@@ -663,7 +663,7 @@ fn audit_of_a_missing_or_malformed_file_reports_every_hook_missing() {
 #[test]
 fn audit_of_a_fully_wired_file_finds_nothing_missing_or_stale() {
     let path = scratch_settings_path("audit-wired");
-    wire(&path).unwrap();
+    wire(&path, "/usr/local/bin").unwrap();
 
     let found = playbook::init::wire::audit(&path);
 
@@ -674,7 +674,7 @@ fn audit_of_a_fully_wired_file_finds_nothing_missing_or_stale() {
 #[test]
 fn audit_counts_a_hook_under_the_wrong_matcher_as_missing_and_names_it_once() {
     let path = scratch_settings_path("audit-matcher");
-    wire(&path).unwrap();
+    wire(&path, "/usr/local/bin").unwrap();
     let mut settings = read_json(&path);
     let groups = settings["hooks"]["PreToolUse"].as_array_mut().unwrap();
     for group in groups.iter_mut() {
@@ -700,7 +700,7 @@ fn audit_counts_a_hook_under_the_wrong_matcher_as_missing_and_names_it_once() {
 #[test]
 fn audit_dedupes_a_stale_entry_that_appears_twice() {
     let path = scratch_settings_path("audit-stale");
-    wire(&path).unwrap();
+    wire(&path, "/usr/local/bin").unwrap();
     let mut settings = read_json(&path);
     let stale = json!({"hooks":[{"type":"command","command":"playbook hook retired-hook"}]});
     let stop = settings["hooks"]["Stop"].as_array_mut().unwrap();
@@ -711,4 +711,9 @@ fn audit_dedupes_a_stale_entry_that_appears_twice() {
     let found = playbook::init::wire::audit(&path);
 
     assert_eq!(found.stale, vec!["playbook hook retired-hook".to_string()]);
+}
+
+/// The full-path hook command `wire` writes for `name` when the binary runs from `/usr/local/bin`.
+fn hook_cmd(name: &str) -> String {
+    playbook::init::wire::hook_command("/usr/local/bin", name)
 }

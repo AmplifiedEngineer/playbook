@@ -114,7 +114,7 @@ fn hook_names(settings: &Value) -> BTreeSet<String> {
         match v {
             Value::Object(map) => {
                 if let Some(cmd) = map.get("command").and_then(Value::as_str) {
-                    if let Some(name) = cmd.strip_prefix("playbook hook ") {
+                    if let Some(name) = playbook::init::wire::hook_name(cmd) {
                         names.insert(name.split_whitespace().next().unwrap_or("").to_string());
                     }
                 }
@@ -137,13 +137,13 @@ fn scratch(f: &Fire, tag: &str) -> PathBuf {
 }
 
 fn runtime(home: &Path, sid: &str) -> PathBuf {
-    home.join(".config/playbook/runtime").join(sid)
+    home.join(".config/ae/playbook/runtime").join(sid)
 }
 
 /// One integer column of the row of `sid` in the database a hook wrote under
 /// `home`, `None` when there is no database, no row or the column is null.
 fn session_column(home: &Path, sid: &str, column: &str) -> Option<i64> {
-    let db = home.join(".config/playbook/data/sessions.db");
+    let db = home.join(".config/ae/playbook/data/sessions.db");
     let conn = playbook_store::Connection::open(db).ok()?;
     conn.query_row(
         &format!("SELECT {column} FROM sessions WHERE session_id = ?1"),
@@ -238,7 +238,7 @@ fn fires(f: &Fire, name: &str) -> bool {
         }
         "memory-anchors" => {
             let home = scratch(f, "h-anchors");
-            let mem = home.join(".config/playbook/memory");
+            let mem = home.join(".config/ae/playbook/memory");
             fs::create_dir_all(&mem).unwrap();
             playbook::testing::write_graph_fixture(
                 &mem,
@@ -277,7 +277,7 @@ fn fires(f: &Fire, name: &str) -> bool {
         }
         "rebuild-memory-graph" => {
             let home = scratch(f, "h-rebuild");
-            let mem = home.join(".config/playbook/memory");
+            let mem = home.join(".config/ae/playbook/memory");
             fs::create_dir_all(&mem).unwrap();
             let fact = mem.join("fire-fact.md");
             fs::write(&fact, "---\nname: fire-fact\ntype: reference\nlinks:\n  relates_to: fire-other\n---\n\nBody text.\n").unwrap();
@@ -386,7 +386,7 @@ fn fires(f: &Fire, name: &str) -> bool {
                 &[("PATH", &path)],
                 &[],
             );
-            let saved = home.join(".config/playbook/runtime/handoff");
+            let saved = home.join(".config/ae/playbook/runtime/handoff");
             let found = fs::read_dir(&saved).is_ok_and(|entries| {
                 entries
                     .flatten()
@@ -412,7 +412,7 @@ fn fires(f: &Fire, name: &str) -> bool {
                 &[],
                 ACCOUNT_ENV,
             );
-            let stamp = home.join(".config/playbook/data/auto-ingest.stamp");
+            let stamp = home.join(".config/ae/playbook/data/auto-ingest.stamp");
             let mut seen = false;
             for _ in 0..100 {
                 if stamp.is_file() {
@@ -700,7 +700,7 @@ fn every_wired_hook_fires_and_produces_its_observable_effect() {
 }
 
 fn account_log(home: &Path) -> String {
-    fs::read_to_string(home.join(".config/playbook/data/session-accounts.log"))
+    fs::read_to_string(home.join(".config/ae/playbook/data/session-accounts.log"))
         .expect("the hook wrote the session account log")
 }
 

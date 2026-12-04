@@ -11,7 +11,7 @@ Move past usage to the account Claude billed, when the store labeled it with the
 2. Back up the store, then add `--db <copy>` to each `account` command to rehearse.
 
    ```bash
-   cp ~/.config/playbook/data/usage.db ~/usage-2026-11-11.db
+   cp ~/.config/ae/playbook/data/usage.db ~/usage-2026-11-11.db
    ```
 
 3. In the shell that holds the token, get its key and name it.

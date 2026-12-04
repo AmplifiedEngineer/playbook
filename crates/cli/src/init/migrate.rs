@@ -96,6 +96,12 @@ const RM_GUARD_NOTICE: &str = "the rm guard now denies only rm of / or your home
 /// where playbook owns the telemetry keys and `usage.toolDetails` was
 /// never answered.
 pub const TOOL_DETAILS_MIGRATION: &str = "telemetry-tool-details";
+/// The `Consent` removal of the `# playbook binary` PATH blocks older setups
+/// wrote to shell start-up files. Setup no longer writes them, and the blocks
+/// still point at the binary folder, so they are shell state to remove.
+pub const PATH_BLOCK_MIGRATION: &str = "old-path-blocks";
+/// The step name of that removal, as a step line shows it.
+const OLD_PATH_BLOCK_STEP: &str = "path-block";
 
 /// What a migration needs to find the state it moves.
 pub struct Ctx {
@@ -474,7 +480,74 @@ pub fn registry() -> Vec<Migration> {
             },
             run: tool_details_by_setup,
         },
+        Migration {
+            id: PATH_BLOCK_MIGRATION,
+            since: "0.45.0",
+            kind: Kind::Idempotent,
+            scope: Scope::Consent {
+                check: old_path_blocks_pending,
+                command: "playbook setup",
+            },
+            run: old_path_blocks,
+        },
     ]
+}
+
+/// The shell start-up files that still hold an old `# playbook binary` block
+/// and that setup can rewrite. A dry run reads only.
+fn old_path_block_files(
+    home: &Path,
+    stamp: u64,
+    dry_run: bool,
+) -> Vec<crate::init::rcfile::RcStrip> {
+    crate::init::path::strip(home, stamp, dry_run)
+        .into_iter()
+        .filter(|c| !c.unwritable)
+        .collect()
+}
+
+fn old_path_blocks_pending(ctx: &Ctx) -> Option<String> {
+    let files: Vec<PathBuf> = old_path_block_files(&ctx.home, ctx.epoch, true)
+        .into_iter()
+        .map(|c| c.rc_file)
+        .collect();
+    (!files.is_empty()).then(|| {
+        format!(
+            "{} still has a `# playbook binary` PATH block from an older setup; setup removes it after a backup",
+            join_paths(&files)
+        )
+    })
+}
+
+/// Removes the `# playbook binary` blocks after a backup of each changed file.
+/// A file with no block is not touched, so a second run changes nothing.
+fn old_path_blocks(ctx: &Ctx) -> Outcome {
+    let changed = old_path_block_files(&ctx.home, ctx.epoch, false);
+    let backups: Vec<PathBuf> = changed.iter().filter_map(|c| c.backup.clone()).collect();
+    let failed: Vec<String> = changed
+        .iter()
+        .filter_map(|c| Some(format!("{}: {}", c.rc_file.display(), c.error.as_deref()?)))
+        .collect();
+    let done = (!backups.is_empty()).then(|| {
+        format!(
+            "removed the old PATH block, backup at {}",
+            join_paths(&backups)
+        )
+    });
+    if !failed.is_empty() {
+        let mut detail = format!(
+            "could not remove the old PATH block from {}",
+            failed.join("; ")
+        );
+        if let Some(done) = done {
+            detail.push_str(&format!("; {done}"));
+        }
+        return Outcome::Failed(StepReport::failed(OLD_PATH_BLOCK_STEP, detail));
+    }
+    match done {
+        Some(done) => Outcome::Repeat(StepReport::wired(OLD_PATH_BLOCK_STEP, done)),
+        None => Outcome::Quiet,
+    }
 }
 
 /// An earlier install whose telemetry playbook set up and that never answered

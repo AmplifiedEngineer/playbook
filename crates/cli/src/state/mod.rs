@@ -65,6 +65,11 @@ impl Tx<'_> {
     }
 
     pub fn set(&self, key: &str, value: &str) -> Result<(), StateError> {
+        // A row that already holds the value is left alone, so a repeat run
+        // does not move the file. `updated_at` is never read.
+        if self.get(key)?.as_deref() == Some(value) {
+            return Ok(());
+        }
         self.conn
             .execute(
                 "INSERT INTO state (key, value, updated_at) VALUES (?1, ?2, ?3)

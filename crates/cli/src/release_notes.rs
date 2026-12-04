@@ -193,12 +193,28 @@ pub fn fetch(
             &fetched
         }
     };
-    crate::update::verify::verify_checksum(&body, sums, ASSET)?;
-    let notes = parse(&body)?;
+    checked(&body, sums, version).map(Some)
+}
+
+/// Checks notes bytes against the `SHA256SUMS` of their release and parses
+/// them, and checks they are the notes of `version`. `fetch` and `playbook
+/// install` both read notes through this one check.
+pub fn checked(body: &[u8], sums: &str, version: &str) -> Result<Notes, String> {
+    crate::update::verify::verify_checksum(body, sums, ASSET)?;
+    let notes = parse(body)?;
     if notes.version != version {
         return Err(format!("{ASSET} is for {}, not {version}", notes.version));
     }
-    Ok(Some(notes))
+    Ok(notes)
+}
+
+/// Records `version` as shown, so the first run step does not print its line
+/// again. A home with old state files is left to `migrate`, which imports
+/// them and says so; its first run line then shows the release.
+pub fn record_shown(root: &std::path::Path, version: &str) {
+    if crate::state::pending_legacy(root) == 0 {
+        crate::notices::record(root, version);
+    }
 }
 
 /// `playbook upgrade --print-notes <file>`, which the install script runs on
@@ -214,11 +230,7 @@ fn print_notes_in(root: &std::path::Path, file: &std::path::Path, from: Option<&
     let running = env!("CARGO_PKG_VERSION");
     let notes = std::fs::read(file).ok().and_then(|b| parse(&b).ok());
     let notes = notes.filter(|n| n.version == running);
-    // A home with old state files is left to `migrate`, which imports them
-    // and says so; its first run line then shows the release.
-    if crate::state::pending_legacy(root) == 0 {
-        crate::notices::record(root, running);
-    }
+    record_shown(root, running);
     render(notes.as_ref(), from.unwrap_or(running), running)
 }
 

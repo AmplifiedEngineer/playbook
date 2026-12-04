@@ -4,14 +4,14 @@
 //! Moves a legacy `statusLine.command` that runs the old `statusline.sh` over
 //! to `playbook statusline`. Init no longer places the script.
 
-use crate::common::paths::playbook_root_from;
+use crate::common::paths::legacy_root_from;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 /// `$HOME/.config/playbook/statusline.sh`, where older installs placed the script.
 pub fn playbook_statusline_path(home: &Path) -> PathBuf {
-    playbook_root_from(home).join("statusline.sh")
+    legacy_root_from(home).join("statusline.sh")
 }
 
 /// The command that renders the status line with the Rust binary.

@@ -380,7 +380,7 @@ fn layer4(env: &Env) -> Row {
         .hint("to load the playbook prompt, run: playbook setup --only system-prompt")
     } else if file.is_file() && std::fs::File::open(&file).is_err() {
         Row::new("4", Level::Warn, "system prompt file is not readable")
-            .hint("fix the file permissions on ~/.config/playbook/prompts/SYSTEM_PROMPT.md")
+            .hint("fix the file permissions on ~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md")
     } else if file.is_file() {
         Row::new("4", Level::Pass, "`pb cc` loads the playbook system prompt")
     } else {
@@ -771,8 +771,9 @@ fn layer7(env: &Env) -> Vec<Row> {
     }
     let mut checked = 0;
     let mut dangling: Vec<String> = Vec::new();
-    for cmd in field::hook_commands(&settings) {
-        if cmd.starts_with(crate::init::wire::HOOK_COMMAND_PREFIX) {
+    let commands = field::hook_commands(&settings);
+    for cmd in &commands {
+        if crate::init::wire::hook_name(cmd).is_some() {
             continue;
         }
         let last = cmd.split_whitespace().next_back().unwrap_or("");
@@ -785,29 +786,91 @@ fn layer7(env: &Env) -> Vec<Row> {
         }
         checked += 1;
         if !Path::new(&path).exists() {
-            dangling.push(cmd);
+            dangling.push(cmd.clone());
         }
     }
     dangling.sort();
     dangling.dedup();
-    if dangling.is_empty() {
-        return vec![Row::new(
+    let mut rows: Vec<Row> = if dangling.is_empty() {
+        vec![Row::new(
             "7",
             Level::Pass,
             format!("no hook command points at a missing file ({checked} checked)"),
+        )]
+    } else {
+        dangling
+            .into_iter()
+            .map(|cmd| {
+                let hint = if crate::init::dead_hooks::is_dead(&cmd, &env.home, &env.claude_home) {
+                    "this hook does nothing every time it fires; run: playbook setup --hooks (it removes the entry after a backup)"
+                } else {
+                    "this hook does nothing every time it fires; `playbook setup` will not remove it, so delete the entry from ~/.claude/settings.json by hand"
+                };
+                Row::new("7", Level::Fail, format!("hook command points at a missing file: {cmd}")).hint(hint)
+            })
+            .collect()
+    };
+    let own_dir = crate::init::run::hook_dir();
+    rows.extend(hook_binary_dir_rows(&commands, &own_dir));
+    rows
+}
+
+const POINT_HOOKS_HINT: &str = "run `playbook setup` to point hooks at this binary.";
+
+/// Rows for the playbook hook commands that do not run the binary doctor runs:
+/// one per other folder a full-path command names, and one for the bare form,
+/// which finds `playbook` through PATH. Empty when no playbook hook is wired.
+fn hook_binary_dir_rows(commands: &[String], own_dir: &str) -> Vec<Row> {
+    use crate::init::wire::{hook_dir_of, hook_name};
+    use std::collections::BTreeSet;
+    let mut wired = false;
+    let mut bare = false;
+    let mut other_dirs: BTreeSet<&str> = BTreeSet::new();
+    for cmd in commands {
+        if hook_name(cmd).is_none() {
+            continue;
+        }
+        wired = true;
+        match hook_dir_of(cmd) {
+            None => bare = true,
+            Some(dir) if dir != own_dir => {
+                other_dirs.insert(dir);
+            }
+            Some(_) => {}
+        }
+    }
+    if !wired {
+        return Vec::new();
+    }
+    if other_dirs.is_empty() && !bare {
+        return vec![Row::new(
+            "7",
+            Level::Pass,
+            format!("playbook hook commands run this binary ({own_dir})"),
         )];
     }
-    dangling
+    let mut rows: Vec<Row> = other_dirs
         .into_iter()
-        .map(|cmd| {
-            let hint = if crate::init::dead_hooks::is_dead(&cmd, &env.home, &env.claude_home) {
-                "this hook does nothing every time it fires; run: playbook setup --hooks (it removes the entry after a backup)"
-            } else {
-                "this hook does nothing every time it fires; `playbook setup` will not remove it, so delete the entry from ~/.claude/settings.json by hand"
-            };
-            Row::new("7", Level::Fail, format!("hook command points at a missing file: {cmd}")).hint(hint)
+        .map(|dir| {
+            Row::new(
+                "7",
+                Level::Warn,
+                format!("the hook runs {dir}/playbook but this binary is in {own_dir}"),
+            )
+            .hint(POINT_HOOKS_HINT)
         })
-        .collect()
+        .collect();
+    if bare {
+        rows.push(
+            Row::new(
+                "7",
+                Level::Warn,
+                "the hook uses the bare name, which needs PATH",
+            )
+            .hint(POINT_HOOKS_HINT),
+        );
+    }
+    rows
 }
 
 fn effort_rows(env: &Env) -> Vec<Row> {

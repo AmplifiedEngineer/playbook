@@ -66,3 +66,6 @@ Each file here records one decision and why it was made. A decision can have a b
 | [0060](0060-use-tree-sitter-only-for-the-code-index.md) | Answer Code Questions From the Tree-sitter Index Only, With a Precision and Recall Gate | Accepted | 2026-11-06 |
 | [0061](0061-opt-in-usage-sync.md) | Sync Usage Between One User's Computers Only When the User Turns It On | Accepted | 2026-11-07 |
 | [0062](0062-playbook-bridges-the-ae-skills.md) | Playbook Bridges the Independent ae Skills With Hidden Markers | Accepted | 2026-11-20 |
+| [0063](0063-config-root-under-ae.md) | Keep Playbook's Files Under `~/.config/ae/playbook` | Accepted | 2026-12-02 |
+| [0064](0064-hook-commands-name-the-binary-by-full-folder.md) | Hook Commands Name the Binary by Its Full Folder | Accepted | 2026-12-03 |
+| [0065](0065-install-is-a-binary-command-behind-a-bootstrap.md) | `playbook install` Is a Binary Command Behind a Bootstrap | Accepted | 2026-12-03 |

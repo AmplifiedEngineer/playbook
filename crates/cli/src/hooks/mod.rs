@@ -116,7 +116,7 @@ mod tests {
     /// future variant cannot escape the check.
     #[test]
     fn every_hook_survives_malformed_stdin() {
-        // The hooks write session state under `$HOME/.config/playbook`, so
+        // The hooks write session state under `$HOME/.config/ae/playbook`, so
         // this runs in a child with a scratch home, never the real one.
         if !crate::testing::in_scratch_home("hooks::tests::every_hook_survives_malformed_stdin") {
             return;

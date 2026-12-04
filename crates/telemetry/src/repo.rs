@@ -123,7 +123,7 @@ mod tests {
             ("/w/org/ward/.git/review-worktrees/154-52560ea", "ward"),
             ("/w/org/ward/.git/review-worktrees/12-a/worker", "ward"),
             ("/w/org/ward/.git", "ward"),
-            ("/h/.config/playbook/repos/pe/playbook/wt-1/src", "playbook"),
+            ("/h/.config/ae/playbook/repos/pe/playbook/wt-1/src", "playbook"),
             ("/w/org/x/.claude/worktrees/enterprise-hardening/wu-1", "x"),
         ];
         for (cwd, want) in cases {

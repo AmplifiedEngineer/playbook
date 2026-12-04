@@ -135,6 +135,7 @@ impl Fixture {
     fn old_scoped_dir(&self) -> PathBuf {
         self.home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("test-owner")
@@ -145,6 +146,7 @@ impl Fixture {
     fn db_path(&self) -> PathBuf {
         self.home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("data")
             .join("gate")

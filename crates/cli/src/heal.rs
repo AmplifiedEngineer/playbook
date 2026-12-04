@@ -10,6 +10,7 @@
 
 use crate::init::migrate::{self, Ctx, OpenItem};
 use crate::init::run::{StepReport, StepStatus};
+use crate::ui::render::{plain_step, ALREADY_DONE, CHANGED, FAILED};
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -31,6 +32,8 @@ const RETRY_AFTER_SECS: u64 = 24 * 60 * 60;
 
 /// The note for a run the deadline stopped. It records nothing, so the next
 /// run starts the rest.
+/// The name of the step that reports playbook's own files when nothing needed a fix.
+const OWN_FILES: &str = "own files";
 const TIME_LIMIT_NOTE: &str = "stopped at the time limit; the rest runs next time";
 
 /// How long the first-run step may start new migrations before the command
@@ -266,16 +269,19 @@ pub fn render_fix(out: &Outcome, items: &[crate::pending::Item]) -> String {
         text.push_str(&format!("nothing ran: {}\n", skip.reason()));
     }
     for step in &out.changed {
-        text.push_str(&format!("fixed: {}: {}\n", step.name, step.detail));
+        text.push_str(&plain_step(step.name, CHANGED, &step.detail));
+        text.push('\n');
     }
     for step in &out.failed {
-        text.push_str(&format!("failed: {}: {}\n", step.name, step.detail));
+        text.push_str(&plain_step(step.name, FAILED, &step.detail));
+        text.push('\n');
     }
     for warning in &out.warnings {
         text.push_str(&format!("note: {warning}\n"));
     }
     if text.is_empty() {
-        text.push_str("nothing to fix in playbook's own files\n");
+        text.push_str(&plain_step(OWN_FILES, ALREADY_DONE, "nothing to fix"));
+        text.push('\n');
     }
     if items.is_empty() {
         text.push_str("nothing else needs you\n");
@@ -1251,7 +1257,7 @@ mod tests {
             .line()
             .unwrap()
             .contains("1 migration(s) failed: run `playbook migrate`"));
-        assert!(render_fix(&out, &[]).contains("failed: config-hash: "));
+        assert!(render_fix(&out, &[]).contains("config-hash: FAILED - "));
         let rec = Record::read(&root(&home)).unwrap();
         assert_eq!(rec.binary.as_deref(), Some("0.25.0"));
         assert_eq!(rec.failed_at, Some(5000));
@@ -1308,7 +1314,7 @@ mod tests {
         };
         assert_eq!(
             render_fix(&out, &[]),
-            "fixed: config-hash: removed\nnote: system-prompt-edited: edited\nnothing else needs you\n"
+            "config-hash: changed - removed\nnote: system-prompt-edited: edited\nnothing else needs you\n"
         );
         assert_eq!(out.exit_code(), 0);
     }

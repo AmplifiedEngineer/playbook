@@ -103,7 +103,7 @@ impl Tree {
     }
 
     fn dir(&self) -> PathBuf {
-        self.s.home.join(".config/playbook/runtime").join(&self.sid)
+        self.s.home.join(".config/ae/playbook/runtime").join(&self.sid)
     }
 
     fn park_note(&self, agent: Option<&str>) -> String {

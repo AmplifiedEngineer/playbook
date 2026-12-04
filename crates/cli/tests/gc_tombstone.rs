@@ -18,7 +18,7 @@ fn scratch_home(tag: &str) -> PathBuf {
 }
 
 fn gc_dir(home: &Path) -> PathBuf {
-    home.join(".config/playbook/gc")
+    home.join(".config/ae/playbook/gc")
 }
 
 fn gc(home: &Path, args: &[&str]) -> Output {

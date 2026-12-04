@@ -147,7 +147,7 @@ Permission to lower comes only from the quality floor table in `crates/cli/src/e
 - `validate` repeats the checks at apply time: a floor row exists, the agent is not costly to miss, the value is not below the floor, and it is below what the agent runs at now (so it cannot pass any ceiling).
 - Apply needs a `y` at a terminal or `--yes`. It writes a backup of the global `effort.*` keys, records each key in `effort/ledger.json`, appends to `effort/changes.log`, and sets the keys through the config store.
 - `reset` restores ledgered keys that still hold the applied value and leaves edited ones.
-- All files are under `~/.config/playbook/effort/`, written with `write_atomic` and `atomic_append`. Claude Code settings and memory are never written.
+- All files are under `~/.config/ae/playbook/effort/`, written with `write_atomic` and `atomic_append`. Claude Code settings and memory are never written.
 
 **Stage 3.** The key `effort.auto` (`off`, `suggest`, `on`; `crates/cli/src/effort/auto.rs`). `playbook effort choose <agent>` takes:
 
@@ -195,9 +195,9 @@ Memory is a typed graph. Both scopes share the same file format.
 
 | Scope | Path | Coverage | Committed to git? |
 |---|---|---|---|
-| Global | `~/.config/playbook/memory/` | Cross-project | No, outside any repo |
-| Org | `~/.config/playbook/memory/<owner>/` | Every repo under one owner | No, outside any repo |
-| Project | `~/.config/playbook/memory/<owner>/<repo>/` | One repo only | No, outside any repo |
+| Global | `~/.config/ae/playbook/memory/` | Cross-project | No, outside any repo |
+| Org | `~/.config/ae/playbook/memory/<owner>/` | Every repo under one owner | No, outside any repo |
+| Project | `~/.config/ae/playbook/memory/<owner>/<repo>/` | One repo only | No, outside any repo |
 
 The `<owner>/<repo>` project index is injected at session start. The global index is read on demand.
 
@@ -259,7 +259,7 @@ Traversal depth is 1 for all edge types except `supersedes`, which is followed f
 
 ### memory.db
 
-`~/.config/playbook/data/memory.db` is the single navigable store of the full memory graph. Nodes are facts and referenced code locations. Edges are `links:` between facts plus `anchors:` from facts to code. It covers all scopes: global, org, and project. The `rebuild-memory-graph` PostToolUse hook rebuilds it automatically after any fact file is saved. The database is derived from the fact files and safe to delete. See [Decisions and Memory](../guides/03-decisions-and-memory.md) for how to query and use it day-to-day.
+`~/.config/ae/playbook/data/memory.db` is the single navigable store of the full memory graph. Nodes are facts and referenced code locations. Edges are `links:` between facts plus `anchors:` from facts to code. It covers all scopes: global, org, and project. The `rebuild-memory-graph` PostToolUse hook rebuilds it automatically after any fact file is saved. The database is derived from the fact files and safe to delete. See [Decisions and Memory](../guides/03-decisions-and-memory.md) for how to query and use it day-to-day.
 
 ## See also
 

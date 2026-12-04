@@ -71,7 +71,7 @@ fn wired_entries() -> Vec<(String, String, String)> {
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");
     fs::write(&path, "{}\n").unwrap();
-    wire::wire(&path).expect("wire a scratch settings file");
+    wire::wire(&path, "/usr/local/bin").expect("wire a scratch settings file");
     let value: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     let _ = fs::remove_dir_all(&dir);
     entries(&value)

@@ -8,16 +8,16 @@ effort: medium
 
 # Learn Project
 
-Build a durable mental model of the repo you're in and persist it as memory facts. Read broadly (code, git history, PRs, and JIRA/Confluence when reachable), distill into topics, classify each fact as repo-specific or cross-project, and write it in the memory format from the system prompt's **Memory** section. Read-only on the project: the only writes are under `~/.config/playbook/memory/` (fact files), plus the graph in `~/.config/playbook/data/memory.db` when it rebuilds.
+Build a durable mental model of the repo you're in and persist it as memory facts. Read broadly (code, git history, PRs, and JIRA/Confluence when reachable), distill into topics, classify each fact as repo-specific or cross-project, and write it in the memory format from the system prompt's **Memory** section. Read-only on the project: the only writes are under `~/.config/ae/playbook/memory/` (fact files), plus the graph in `~/.config/ae/playbook/data/memory.db` when it rebuilds.
 
 ## Argument parsing
 
 Parse `$ARGUMENTS`:
 
 - `--refresh` → re-derive and supersede existing learned facts instead of skipping them.
-- `--graph-only` → skip Phases 1-3; rebuild the single graph in `~/.config/playbook/data/memory.db` from current memory (Phase 4.5), then report. Use after hand-editing facts.
-- `--stage` → run collection and analysis (Phases 0-2) but don't write to the live store or ask for confirmation. Write candidate facts to `~/.config/playbook/memory/<owner>/<repo>/staging/` for later review, then stop. See **Staging mode**. Use for unattended or session-end runs.
-- `--from-staged` → skip collection; load candidates from `~/.config/playbook/memory/<owner>/<repo>/staging/`, run the normal confirm-and-write flow (Phases 3-4.5), then clear the staging area.
+- `--graph-only` → skip Phases 1-3; rebuild the single graph in `~/.config/ae/playbook/data/memory.db` from current memory (Phase 4.5), then report. Use after hand-editing facts.
+- `--stage` → run collection and analysis (Phases 0-2) but don't write to the live store or ask for confirmation. Write candidate facts to `~/.config/ae/playbook/memory/<owner>/<repo>/staging/` for later review, then stop. See **Staging mode**. Use for unattended or session-end runs.
+- `--from-staged` → skip collection; load candidates from `~/.config/ae/playbook/memory/<owner>/<repo>/staging/`, run the normal confirm-and-write flow (Phases 3-4.5), then clear the staging area.
 - `--max-prs N` (default 200) and `--max-commits N` (default: all, summarized) → bound scope on large repos.
 - `--auto` or `--ask` → set the run mode for this run. Step 0 reads it.
 - Anything else → ignore with a one-line warning; don't abort.
@@ -27,7 +27,7 @@ Parse `$ARGUMENTS`:
 1. Run every bash block for real with the `Bash` tool. Don't simulate.
 2. Read files before asserting facts about them (grounding).
 3. Combine independent `Bash` calls into a single tool call.
-4. Never edit project code or config. Writes are limited to `~/.config/playbook/memory/` files.
+4. Never edit project code or config. Writes are limited to `~/.config/ae/playbook/memory/` files.
 5. Dispatch subagents for collection and analysis with the Agent tool, `collector` for Phase 1 and `analyst` for Phase 2: issue the independent Agent calls in a single message so they run in parallel. Subagents produce distilled structured findings, never raw dumps.
 6. **Delivery differs per agent tier, per `playbook:delegating-subagents` (invoke it before dispatching).** `collector` holds `Bash`, so it MUST write its findings to a named absolute path under `/tmp/learn-project/<owner>-<repo>/` (`mkdir -p` it first) and return only a one-line count; read those files after each collector finishes, goes idle, or is given up on, because an Agent-tool spawn often completes and returns nothing. `analyst` is structurally read-only and cannot write a file, so its candidate facts come back only by return value, which may not arrive. Either way, an agent that delivered nothing did NOT run: name it as missing rather than proceeding with a partial picture, since a fact written from a half-collected repo is worse than a missing one and much harder to notice later.
 7. No silent truncation. If you cap commits/PRs or skip a source, the final report says so.
@@ -63,7 +63,7 @@ if acli --version; then acli jira auth status; acli confluence auth status; else
 git log --oneline -500 | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | sed 's/-[0-9]*$//' | sort | uniq -c | sort -rn | head -10
 ```
 
-`REPO` is `<owner>/<repo>` (from the remote URL, drop the `.git` suffix, the scheme and the host) and the store is `~/.config/playbook/memory/<owner>/<repo>`.
+`REPO` is `<owner>/<repo>` (from the remote URL, drop the `.git` suffix, the scheme and the host) and the store is `~/.config/ae/playbook/memory/<owner>/<repo>`.
 
 Then, before collecting:
 
@@ -113,7 +113,7 @@ mkdir -p "$STORE"
 
 Then write each approved fact:
 
-- One fact per file, kebab-case name, in the chosen store (`$STORE/` or `~/.config/playbook/memory/`).
+- One fact per file, kebab-case name, in the chosen store (`$STORE/` or `~/.config/ae/playbook/memory/`).
 - Frontmatter: `name`, `description` (one-line when-to-use), `type`, `links:` with bare-basename edges (`supersedes`, `depends_on`, `relates_to`, `contradicts`), and `anchors:` listing the repo-relative code locations the fact describes (`src/auth/`, `src/auth/login.py`, or `src/auth/login.py#authenticate`).
 - Body: the fact, then **Why:** and **How to apply:**. Use absolute dates for anything time-bound (`date +%F`).
 - In the project store, do NOT name the repo in the fact text; it's implicit.
@@ -121,13 +121,13 @@ Then write each approved fact:
 
 ## Phase 4.5: Rebuild the navigation graph
 
-`~/.config/playbook/data/memory.db` holds a single graph covering every fact, global, org, and project. It rebuilds automatically: the `rebuild-memory-graph` PostToolUse hook fires whenever a fact file under `~/.config/playbook/memory/` is saved, so once Phase 4 has written the facts the graph is already current. Normally you skip this phase.
+`~/.config/ae/playbook/data/memory.db` holds a single graph covering every fact, global, org, and project. It rebuilds automatically: the `rebuild-memory-graph` PostToolUse hook fires whenever a fact file under `~/.config/ae/playbook/memory/` is saved, so once Phase 4 has written the facts the graph is already current. Normally you skip this phase.
 
 `--graph-only` forces a rebuild without re-collecting, for use after hand-editing fact files: run the memory-rebuild command. When the tool map lists memory-stats, the rebuild also prints its summary.
 
-**Why a dedicated command rather than invoking the hook.** The hook skips unless the write it was told about is under `~/.config/playbook/memory/`, which is right for a PostToolUse hook and leaves no way to force a full rebuild. This used to run `python3 hooks/rebuild-memory-graph.py < /dev/null`, because that script treated empty stdin as "rebuild everything". The Rust port dropped that branch deliberately (see `should_skip` in `crates/cli/src/hooks/rebuild_memory_graph.rs`), judging it unexercised by the hook's test suite. It was exercised, by this command. Faking a `tool_input` payload that names a path inside the memory dir would also work and is what the port's own doc calls the more fragile option, since it breaks silently the next time the skip logic changes.
+**Why a dedicated command rather than invoking the hook.** The hook skips unless the write it was told about is under `~/.config/ae/playbook/memory/`, which is right for a PostToolUse hook and leaves no way to force a full rebuild. This used to run `python3 hooks/rebuild-memory-graph.py < /dev/null`, because that script treated empty stdin as "rebuild everything". The Rust port dropped that branch deliberately (see `should_skip` in `crates/cli/src/hooks/rebuild_memory_graph.rs`), judging it unexercised by the hook's test suite. It was exercised, by this command. Faking a `tool_input` payload that names a path inside the memory dir would also work and is what the port's own doc calls the more fragile option, since it breaks silently the next time the skip logic changes.
 
-It walks every fact under `~/.config/playbook/memory/`, derives each fact's scope (`global`, `org` with its `owner`, or `project` with its `owner/repo`), and writes `~/.config/playbook/data/memory.db` in one transaction. The fact files stay the source of truth, so the database is safe to delete: the next rebuild makes it again. Nodes are facts plus their `anchors:` code locations; edges are the `links:` between facts and the fact→code anchors.
+It walks every fact under `~/.config/ae/playbook/memory/`, derives each fact's scope (`global`, `org` with its `owner`, or `project` with its `owner/repo`), and writes `~/.config/ae/playbook/data/memory.db` in one transaction. The fact files stay the source of truth, so the database is safe to delete: the next rebuild makes it again. Nodes are facts plus their `anchors:` code locations; edges are the `links:` between facts and the fact→code anchors.
 
 To read the counts, run the memory-stats command (`playbook memory stats`) when the tool map lists it. If it does not, say in the report that this playbook version has no stats command. The command is read only and prints the database path, size and last rebuild time, facts per scope, nodes, edges per relation, anchors, and the dangling edges and anchors. Do not open `memory.db` with `sqlite3`: the stats command already has the answer.
 
@@ -157,7 +157,7 @@ One tight summary:
 
 - Facts written / updated / superseded, per cluster and per store.
 - Sources used, and **sources skipped with the reason** (e.g. "Confluence: no MCP, acli or twg").
-- The output of the memory-stats command (`playbook memory stats`), as printed, or a note that this version has none: the `~/.config/playbook/data/memory.db` path, counts, and any dangling anchors or edges. Do not count with `sqlite3`.
+- The output of the memory-stats command (`playbook memory stats`), as printed, or a note that this version has none: the `~/.config/ae/playbook/data/memory.db` path, counts, and any dangling anchors or edges. Do not count with `sqlite3`.
 
 ## Teardown (MUST run, even on failure or abort)
 
@@ -169,6 +169,6 @@ Close any subagent from this run that is still alive before finishing.
 2. Silent skips. An unreachable source or applied cap must appear in the report.
 3. Duplicating an existing fact instead of superseding or updating it.
 4. Writing repo-specific detail into the global store, or cross-project facts into the project store.
-5. Editing project code or config. Memory files under `~/.config/playbook/memory/` are the only writes.
+5. Editing project code or config. Memory files under `~/.config/ae/playbook/memory/` are the only writes.
 6. Persisting secrets or tokens pulled from configs or CI.
 7. Leaving `memory.db` stale. Rebuild it whenever facts change.
