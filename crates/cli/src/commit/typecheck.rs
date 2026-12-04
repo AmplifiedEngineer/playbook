@@ -26,12 +26,22 @@ pub(super) enum Kind {
     Deps,
 }
 
+// Markdown under these folders is a skill, agent, command or prompt that a
+// plugin ships, so editing it changes behaviour and can be a `fix` or `feat`.
+const PROMPT_DIRS: [&str; 4] = ["skills", "agents", "commands", "prompts"];
+
+fn is_prompt(lower: &str) -> bool {
+    let mut dirs = lower.split('/').rev().skip(1);
+    dirs.any(|c| PROMPT_DIRS.contains(&c))
+}
+
 fn is_docs(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let file = lower.rsplit('/').next().unwrap_or(&lower);
     lower.starts_with("docs/")
-        || [".md", ".mdx", ".rst"].iter().any(|e| file.ends_with(e))
-        || ["license", "notice", "changelog", "readme"].contains(&file)
+        || (!is_prompt(&lower)
+            && ([".md", ".mdx", ".rst"].iter().any(|e| file.ends_with(e))
+                || ["license", "notice", "changelog", "readme"].contains(&file)))
 }
 
 fn is_test(path: &str) -> bool {
@@ -142,6 +152,25 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("use 'docs'"), "{err}");
         assert!(check("docs: explain config", &["docs/guide.md"]).is_ok());
+    }
+
+    #[test]
+    fn a_shipped_prompt_change_may_be_a_fix_or_feature() {
+        for path in [
+            "plugins/ae/skills/debug/SKILL.md",
+            "plugins/ae/agents/reviewer.md",
+            "commands/plan.md",
+            ".claude/prompts/review.md",
+        ] {
+            assert!(check("fix(x): count per problem", &[path]).is_ok(), "{path}");
+            assert!(check("feat(x): add a step", &[path]).is_ok(), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_guide_under_docs_stays_docs_even_in_a_skills_folder() {
+        let err = check("fix: reword", &["docs/skills/guide.md"]).unwrap_err();
+        assert!(err.contains("use 'docs'"), "{err}");
     }
 
     #[test]
