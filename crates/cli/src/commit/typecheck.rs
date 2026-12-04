@@ -162,7 +162,10 @@ mod tests {
             "commands/plan.md",
             ".claude/prompts/review.md",
         ] {
-            assert!(check("fix(x): count per problem", &[path]).is_ok(), "{path}");
+            assert!(
+                check("fix(x): count per problem", &[path]).is_ok(),
+                "{path}"
+            );
             assert!(check("feat(x): add a step", &[path]).is_ok(), "{path}");
         }
     }
