@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Igor Santos
 # SPDX-License-Identifier: Apache-2.0
 
-# Mirrors .cargo/audit.toml. Each entry expires on 2026-12-31 so it gets
-# reviewed again. See that file for the reasons.
+# Mirrors .cargo/audit.toml. Each entry expires so it gets reviewed again.
+# See that file for the reasons.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0367"
@@ -85,5 +85,5 @@ reason = "zip AES HMAC bypass needs the aes-crypto feature; pbdoc enables only d
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
-ignoreUntil = 2026-12-31
-reason = "chrono is unmaintained, which is a notice and not a vulnerability; cargo audit already allows it as a warning"
+ignoreUntil = 2027-06-30
+reason = "chrono is unmaintained, a notice and not a vulnerability; only pdf-inspector in anydoc pulls it in, through lopdf's default features, and never calls it"

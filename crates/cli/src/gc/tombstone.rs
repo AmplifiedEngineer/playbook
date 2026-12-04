@@ -181,9 +181,9 @@ fn same_filesystem(_a: &Path, _b: &Path) -> bool {
 }
 
 fn date_folder(now: i64) -> String {
-    chrono::DateTime::from_timestamp(now, 0).map_or_else(
-        || "unknown-date".to_string(),
-        |when| when.format("%Y-%m-%d").to_string(),
+    jiff::Timestamp::from_second(now).map_or_else(
+        |_| "unknown-date".to_string(),
+        |when| when.strftime("%Y-%m-%d").to_string(),
     )
 }
 

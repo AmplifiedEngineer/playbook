@@ -161,7 +161,7 @@ fn log_compaction(payload: &Payload, sid: &str, trigger: &str) {
 
 /// Current local time as `%Y-%m-%d %H:%M:%S`.
 pub fn current_timestamp() -> String {
-    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 /// Append `line` plus a trailing newline to `path`, with no locking of its

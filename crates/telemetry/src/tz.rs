@@ -14,7 +14,7 @@
 //! that is not one of those two is ignored with a notice, never a panic.
 //! pbtop's `z` key switches between the two during a session.
 
-use chrono::{Local, Offset, TimeZone};
+use jiff::{tz::TimeZone, Timestamp};
 
 use crate::aggregate::SECONDS_PER_DAY;
 
@@ -45,15 +45,13 @@ impl Zone {
     }
 
     /// Seconds east of UTC at the instant `ts`. A machine zone that cannot be
-    /// read, or an instant chrono cannot place, counts as UTC.
+    /// read, or an instant outside jiff's range, counts as UTC.
     pub fn offset_at(self, ts: i64) -> i64 {
         match self {
             Zone::Utc => 0,
             Zone::Fixed(secs) => i64::from(secs),
-            Zone::Local => Local
-                .timestamp_opt(ts, 0)
-                .single()
-                .map_or(0, |t| i64::from(t.offset().fix().local_minus_utc())),
+            Zone::Local => Timestamp::from_second(ts)
+                .map_or(0, |t| i64::from(TimeZone::system().to_offset(t).seconds())),
         }
     }
 
