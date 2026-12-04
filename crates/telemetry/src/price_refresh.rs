@@ -139,7 +139,7 @@ mod tests {
     }
 
     fn turn_off(home: &Path) {
-        let config = home.join(".config").join("playbook");
+        let config = playbook_common::paths::playbook_root_from(home);
         std::fs::create_dir_all(&config).unwrap();
         std::fs::write(
             config.join("config.json"),

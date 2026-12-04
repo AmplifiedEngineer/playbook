@@ -50,7 +50,11 @@ fn world(tag: &str) -> World {
         "origin",
         "https://github.com/acme/widgets.git",
     ]);
-    let mem = home.join(".config").join("playbook").join("memory");
+    let mem = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&mem).unwrap();
     let graph = format!(
         r#"{{"nodes":[{{"id":"g1","name":"{MEMORY_FACT}","description":"stripes","scope":"global","type":"user","pinned":true}}],"edges":[]}}"#
@@ -103,7 +107,7 @@ fn save_handoff(w: &World) {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let dir = w.home.join(".config/playbook/runtime/handoff");
+    let dir = w.home.join(".config/ae/playbook/runtime/handoff");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join(format!("{slug}-0-1.md")),
@@ -199,7 +203,7 @@ fn headless_memory_opt_in_injects_memory_but_still_no_nudges() {
 fn headless_session_start_leaves_a_saved_handoff_unread() {
     let w = world("handoff");
     save_handoff(&w);
-    let dir = w.home.join(".config/playbook/runtime/handoff");
+    let dir = w.home.join(".config/ae/playbook/runtime/handoff");
     let unread = |d: &Path| {
         fs::read_dir(d)
             .unwrap()
@@ -284,6 +288,7 @@ fn arm_capture_due(w: &World) -> PathBuf {
     let dir = w
         .home
         .join(".config")
+        .join("ae")
         .join("playbook")
         .join("runtime")
         .join(STOP_SID);

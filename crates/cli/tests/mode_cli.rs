@@ -60,6 +60,7 @@ fn seeded_repo(tag: &str) -> PathBuf {
 
 fn repo_config_path(home: &Path) -> PathBuf {
     home.join(".config")
+        .join("ae")
         .join("playbook")
         .join("repos")
         .join("test-owner")
@@ -70,7 +71,7 @@ fn repo_config_path(home: &Path) -> PathBuf {
 
 /// The repo tier as stored, `{key: value}`, for the test repo.
 fn stored_repo(home: &Path) -> Value {
-    playbook::config::store::export(&home.join(".config").join("playbook"))
+    playbook::config::store::export(&home.join(".config").join("ae").join("playbook"))
         .expect("the store should be readable")["repos"]["test-owner/test-repo"]
         .clone()
 }
@@ -284,7 +285,7 @@ fn outside_a_git_repo_mode_auto_exits_1_naming_the_missing_repo() {
     assert!(stderr.starts_with("mode:"), "{stderr}");
     assert!(stderr.contains("repo_slug is unresolved"), "{stderr}");
     assert!(
-        !home.join(".config").join("playbook").exists(),
+        !home.join(".config").join("ae").join("playbook").exists(),
         "nothing should have been written"
     );
 }

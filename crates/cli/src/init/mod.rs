@@ -44,6 +44,7 @@ pub mod pb_link;
 pub mod preview;
 pub mod rcfile;
 pub mod retired_hooks;
+pub mod root_move;
 pub mod run;
 pub mod self_root;
 pub mod statusline;

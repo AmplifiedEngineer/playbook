@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Playbook memory and Claude Code memory never mix. Playbook's memory code
-//! writes only under `~/.config/playbook/memory`, and nothing playbook ships
+//! writes only under `~/.config/ae/playbook/memory`, and nothing playbook ships
 //! sets or edits Claude Code's own memory settings or directories. Reading
 //! Claude Code's auto memory is allowed, only from `memory_import/claude_read.rs`.
 

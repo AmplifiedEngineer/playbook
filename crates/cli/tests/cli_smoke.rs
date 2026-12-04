@@ -496,6 +496,7 @@ fn table() -> Vec<Case> {
         case("plugin install", &["plugin", "install"]).out("plugin: installed playbook@amplifiedengineer"),
         case("plugin upgrade", &["plugin", "upgrade"]).out("plugin: not installed; run: claude plugin marketplace add"),
         case("upgrade", &["upgrade", "--check"]).code(1).err("could not read the release list"),
+        case("install", &["install"]).code(2).err("--from"),
         case("effort", &["effort"]).writes(),
         case("effort", &["effort", "high"]).grows(),
         case("usage", &["usage", "--summary"]).writes(),
@@ -695,7 +696,7 @@ fn table() -> Vec<Case> {
         case("route", &["route"]).code(2).err("required arguments").err("Usage: playbook route"),
     ];
     for kind in ["plans", "implement", "worktrees", "handoff", "data"] {
-        t.push(case(&format!("path {kind}"), &["path", kind]).out("/.config/playbook/"));
+        t.push(case(&format!("path {kind}"), &["path", kind]).out("/.config/ae/playbook/"));
     }
     t.push(case("path plugin-root", &["path", "plugin-root"]).code(1).err("playbook plugin not found"));
     t.extend(hook_cases());
@@ -995,7 +996,7 @@ fn a_fresh_home_creates_the_data_folder_private_and_prints_no_migration_notice()
         !seen.to_lowercase().contains("migrat"),
         "migration notice on a fresh home: {seen}"
     );
-    let data = env.root.join("home/.config/playbook/data");
+    let data = env.root.join("home/.config/ae/playbook/data");
     let mode = |p: &Path| fs::metadata(p).expect("metadata").permissions().mode() & 0o777;
     assert!(data.is_dir(), "no data folder was created");
     assert_eq!(mode(&data), 0o700, "data folder mode");

@@ -260,6 +260,7 @@ pub(crate) const META: &[Meta] = &[
         .purpose("List the hooks that setup adds to settings.json")
         .for_users(),
     ro("hooks list"),
+    user("install").for_users(),
     ro("learn")
         .purpose("Gather repo facts for the `/playbook:learn` collectors")
         .for_agents(),
@@ -940,6 +941,7 @@ mod tests {
         "setup",
         "gc",
         "hooks",
+        "install",
         "uninstall",
         "upgrade",
         "version",

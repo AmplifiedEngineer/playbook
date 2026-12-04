@@ -201,7 +201,7 @@ fn a_graph_with_nothing_in_scope_names_the_repo() {
 #[test]
 fn a_missing_default_graph_is_rebuilt_from_the_fact_files() {
     let home = scratch("rebuild");
-    let dir = home.join(".config/playbook/memory");
+    let dir = home.join(".config/ae/playbook/memory");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("rebuilt-fact.md"),
@@ -216,14 +216,14 @@ fn a_missing_default_graph_is_rebuilt_from_the_fact_files() {
         .unwrap();
 
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(home.join(".config/playbook/data/memory.db").exists());
+    assert!(home.join(".config/ae/playbook/data/memory.db").exists());
     assert!(text.contains("rebuilt-fact"), "{text}");
 }
 
 #[test]
 fn the_default_graph_path_and_repo_come_from_home_and_origin() {
     let home = scratch("home");
-    let mem = home.join(".config/playbook/memory");
+    let mem = home.join(".config/ae/playbook/memory");
     fs::create_dir_all(&mem).unwrap();
     playbook::testing::write_graph_fixture(
         &mem,
@@ -268,7 +268,7 @@ fn the_default_graph_path_and_repo_come_from_home_and_origin() {
 #[test]
 fn an_empty_repo_flag_falls_back_to_the_origin_slug() {
     let home = scratch("emptyrepo");
-    let mem = home.join(".config/playbook/memory");
+    let mem = home.join(".config/ae/playbook/memory");
     fs::create_dir_all(&mem).unwrap();
     playbook::testing::write_graph_fixture(
         &mem,

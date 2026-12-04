@@ -9,7 +9,7 @@ use crate::session::home_dir;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// `$HOME/.config/playbook`, the root for every directory playbook itself
+/// `$HOME/.config/ae/playbook`, the root for every directory playbook itself
 /// owns. Reuses `session::home_dir()`'s documented symlink/env-var caveat.
 pub fn playbook_root() -> PathBuf {
     playbook_root_from(&home_dir())
@@ -18,22 +18,29 @@ pub fn playbook_root() -> PathBuf {
 /// Core of `playbook_root`, taking `home` explicitly so tests, and `init`'s
 /// own home-parameterised modules, can resolve it without the real `$HOME`.
 pub fn playbook_root_from(home: &Path) -> PathBuf {
+    home.join(".config").join("ae").join("playbook")
+}
+
+/// `$HOME/.config/playbook`, the root earlier versions used. It moves to
+/// `playbook_root_from`, and a symlink left at this path keeps old launchers
+/// and rc lines working.
+pub fn legacy_root_from(home: &Path) -> PathBuf {
     home.join(".config").join("playbook")
 }
 
-/// `$HOME/.config/playbook/memory`: saved memory facts. The graph built from
+/// `$HOME/.config/ae/playbook/memory`: saved memory facts. The graph built from
 /// them is `data/memory.db`.
 pub fn memory_dir() -> PathBuf {
     playbook_root().join("memory")
 }
 
-/// `$HOME/.config/playbook/runtime`: per-session state (`session_dir`'s
+/// `$HOME/.config/ae/playbook/runtime`: per-session state (`session_dir`'s
 /// parent).
 pub fn runtime_root() -> PathBuf {
     playbook_root().join("runtime")
 }
 
-/// `$HOME/.config/playbook/cc-state`: per-project config-drift baselines.
+/// `$HOME/.config/ae/playbook/cc-state`: per-project config-drift baselines.
 pub fn cc_state_dir() -> PathBuf {
     playbook_root().join("cc-state")
 }
@@ -192,6 +199,18 @@ mod tests {
 
         // Act
         let got = playbook_root_from(home);
+
+        // Assert
+        assert_eq!(got, home.join(".config").join("ae").join("playbook"));
+    }
+
+    #[test]
+    fn legacy_root_is_the_old_config_playbook_under_home() {
+        // Arrange
+        let home = Path::new("/scratch-home-for-test");
+
+        // Act
+        let got = legacy_root_from(home);
 
         // Assert
         assert_eq!(got, home.join(".config").join("playbook"));

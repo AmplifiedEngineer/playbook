@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `playbook memory stats`: a read-only summary of the memory graph in
-//! `~/.config/playbook/data/memory.db`, so nobody needs `sqlite3` to count
+//! `~/.config/ae/playbook/data/memory.db`, so nobody needs `sqlite3` to count
 //! facts, nodes and edges. `playbook memory rebuild` prints the same summary.
 
 use playbook_data::memory::{read_graph_and_time, EdgeRow, NodeRow, CODE_SCOPE, FACT_SCOPES};

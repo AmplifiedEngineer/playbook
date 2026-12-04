@@ -7,7 +7,7 @@ Each new Claude Code session starts cold: no memory of the project, your convent
 Claude Code has its own memory: `CLAUDE.md` files you write and an auto memory it writes itself under `~/.claude/projects/<project>/memory/`. Playbook memory is separate, and the two never mix:
 
 - Playbook never changes Claude Code's memory. It does not write to auto memory files, `MEMORY.md` under `~/.claude`, `CLAUDE.md` files, or Claude Code's memory settings (`autoMemoryEnabled`, `autoMemoryDirectory`).
-- Every hook, command and skill that stores or loads playbook memory uses only `~/.config/playbook/memory/`.
+- Every hook, command and skill that stores or loads playbook memory uses only `~/.config/ae/playbook/memory/`.
 - You choose whether Claude Code's auto memory runs next to playbook memory. The config key `memory.source` is `both` by default. Set it to `playbook` and sessions started with `playbook cc` or `playbook ccd` run with auto memory off. The launcher sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` for that one session, so no Claude Code file changes. Change it any time with `playbook config set --global memory.source <both|playbook>`.
 
 Playbook may read Claude Code's auto memory once, to bring useful notes across. `playbook memory claude import [--dry-run]` copies the notes for the current project into playbook memory as facts (project memory under `<owner>/<repo>/`). It opens Claude Code's files read-only and never changes, moves or deletes anything there. It keeps no marker in Claude Code's directories. What it already imported is tracked by content hash in a small state file under playbook's own state folder. A second run copies nothing, a fact you deleted does not come back, and an existing playbook fact is never overwritten.
@@ -20,9 +20,9 @@ All three scopes use the same file format and the same index structure. The only
 
 | Scope | Location | Holds |
 |---|---|---|
-| Global | `~/.config/playbook/memory/` | Cross-project facts: preferences, corrections, pointers to external resources. Apply in every repo. Index is read on demand, not at session start. |
-| Org | `~/.config/playbook/memory/<owner>/` | Shared across every repo under one owner (e.g. every `acme/*` repo), not universal. Namespaced by the first segment of the repo's git remote. |
-| Project | `~/.config/playbook/memory/<owner>/<repo>/` | Facts true only inside one repo. Namespaced by `<owner>/<repo>` from `git remote get-url origin`. |
+| Global | `~/.config/ae/playbook/memory/` | Cross-project facts: preferences, corrections, pointers to external resources. Apply in every repo. Index is read on demand, not at session start. |
+| Org | `~/.config/ae/playbook/memory/<owner>/` | Shared across every repo under one owner (e.g. every `acme/*` repo), not universal. Namespaced by the first segment of the repo's git remote. |
+| Project | `~/.config/ae/playbook/memory/<owner>/<repo>/` | Facts true only inside one repo. Namespaced by `<owner>/<repo>` from `git remote get-url origin`. |
 
 All scopes are indexed in the shared `memory.db`. The whole store lives outside any repo checkout, so these files stay on your machine and never get committed.
 
@@ -124,7 +124,7 @@ Commands differ in how they use memory:
 
 ## memory.db
 
-A single `memory.db` lives at `~/.config/playbook/data/memory.db` and covers every fact, global, org, and project.
+A single `memory.db` lives at `~/.config/ae/playbook/data/memory.db` and covers every fact, global, org, and project.
 
 Nodes are facts and referenced code locations. Edges are `links:` between facts, plus `anchors:` pointing facts to code. Each node carries a `scope` (`global`, `org`, or `project`). Org facts also carry the `project` (`owner`), and project facts carry the `project` (`owner/repo`).
 
@@ -132,17 +132,17 @@ It is the primary retrieval path, not just a navigation aid. Every mechanism in 
 
 | Task | How |
 |---|---|
-| Rebuild automatically | The `rebuild-memory-graph` hook fires whenever a file under `~/.config/playbook/memory/` is saved, so writing or editing any fact keeps the graph current without a manual step. |
+| Rebuild automatically | The `rebuild-memory-graph` hook fires whenever a file under `~/.config/ae/playbook/memory/` is saved, so writing or editing any fact keeps the graph current without a manual step. |
 | Rebuild by hand | `playbook memory rebuild` |
 | Inspect | `playbook memory stats`: facts per scope, nodes, edges per relation, anchors, dangling edges and anchors, the path, size and last rebuild time. You never need `sqlite3`. |
 
-The fact files stay the source of truth, so the database is safe to delete: the next rebuild makes it again. Older versions kept the graph in `~/.config/playbook/memory/memory.graph.json`. The first run of this version builds `memory.db` from the facts and renames that file to `memory.graph.json.migrated`. Nothing is deleted.
+The fact files stay the source of truth, so the database is safe to delete: the next rebuild makes it again. Older versions kept the graph in `~/.config/ae/playbook/memory/memory.graph.json`. The first run of this version builds `memory.db` from the facts and renames that file to `memory.graph.json.migrated`. Nothing is deleted.
 
 ## The Auto-Learn Loop
 
-When a session ends after making at least five edits in a repo, the `session-clean-exit` hook drops a flag in `~/.config/playbook/runtime/to-learn/`. The next time you open a session in that repo, `session-init` reads the flag and surfaces a nudge: consider running `/playbook:learn` to refresh project memory, or `/playbook:learn --stage` to queue candidate facts for review.
+When a session ends after making at least five edits in a repo, the `session-clean-exit` hook drops a flag in `~/.config/ae/playbook/runtime/to-learn/`. The next time you open a session in that repo, `session-init` reads the flag and surfaces a nudge: consider running `/playbook:learn` to refresh project memory, or `/playbook:learn --stage` to queue candidate facts for review.
 
-`--stage` collects candidates into `~/.config/playbook/memory/<owner>/<repo>/staging/` without touching the live store. `--from-staged` reviews them and promotes confirmed facts through the normal write flow.
+`--stage` collects candidates into `~/.config/ae/playbook/memory/<owner>/<repo>/staging/` without touching the live store. `--from-staged` reviews them and promotes confirmed facts through the normal write flow.
 
 The loop is nudge-and-approve by design. Memory is durable. A bad fact, a duplicate, or an outdated convention in the store gets loaded and acted on in future sessions. Automatic writes let errors compound unattended. The confirmation gate keeps the human in the loop, every time. Memory writes are permanent, so the gate catches duplicates and stale facts.
 

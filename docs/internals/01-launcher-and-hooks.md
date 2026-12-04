@@ -11,7 +11,7 @@ A child process cannot change its parent's directory. After a session in a workt
 On every launch the launcher:
 
 - Trusts `$PWD` (the equivalent of `playbook trust`), so Claude Code's trust dialog never blocks. Best effort.
-- Passes `--system-prompt-file ~/.config/playbook/prompts/SYSTEM_PROMPT.md` when it is installed and `systemPrompt.enabled` is true, the default. With the key false it adds no prompt flag and passes your own prompt flags through, append flags included.
+- Passes `--system-prompt-file ~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md` when it is installed and `systemPrompt.enabled` is true, the default. With the key false it adds no prompt flag and passes your own prompt flags through, append flags included.
 - Passes the model fallback chain with `--fallback-model`, and exports `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` for any `models.*` override. See [Model tiers](02-model-routing-and-memory.md#model-tiers-and-the-55-rule).
 - Passes no `--settings`. Your effort ceiling lowers the default `--effort` the launcher adds and the effort an orchestrator passes when it spawns an agent. It moves `CLAUDE_CODE_EFFORT_LEVEL` to `--effort`, so the variable cannot raise a playbook skill, command or agent above its own effort. See [Effort policy](02-model-routing-and-memory.md#effort-policy).
 - Removes the throwaway `playbook-variants-<pid>` folders that earlier releases left in the temp dir (`crates/cli/src/cc/stale_variants.rs`). Effort variants of the agents are gone: an orchestrator passes the `effort` parameter on the `Agent` call instead.
@@ -38,13 +38,13 @@ A session started without the launcher, such as a plain `claude`, gets only the 
 
 ### Config-drift detection
 
-On a default resume, the launcher hashes `settings.json` and compares it to the hash stored at session start (`~/.config/playbook/cc-state/<project-slug>`). When they differ, it forks a new transcript so the fresh copy loads the current config. The `session-init` hook does the same check on `source=resume` and warns when a resumed session runs on old config.
+On a default resume, the launcher hashes `settings.json` and compares it to the hash stored at session start (`~/.config/ae/playbook/cc-state/<project-slug>`). When they differ, it forks a new transcript so the fresh copy loads the current config. The `session-init` hook does the same check on `source=resume` and warns when a resumed session runs on old config.
 
 Edits to `settings.json` or hooks take effect on a fresh session, so use `playbook cc fresh` or `playbook cc clean` after them. The hash lives in `crates/cli/src/common/config_hash.rs`.
 
 ## The hook lifecycle
 
-Every hook is a module under `crates/cli/src/hooks/`, run as `playbook hook <name>` (see ADR 0007). `dispatch` in `crates/cli/src/hooks/mod.rs` matches every `HookName` exhaustively, so a new hook cannot be forgotten. Per-session state lives in `~/.config/playbook/runtime/<session_id>/`: counters, an `edits.jsonl` log, a `seen-reads` list, a `read-state.jsonl` log of full Reads, timestamps and the config hash baseline.
+Every hook is a module under `crates/cli/src/hooks/`, run as `playbook hook <name>` (see ADR 0007). `dispatch` in `crates/cli/src/hooks/mod.rs` matches every `HookName` exhaustively, so a new hook cannot be forgotten. Per-session state lives in `~/.config/ae/playbook/runtime/<session_id>/`: counters, an `edits.jsonl` log, a `seen-reads` list, a `read-state.jsonl` log of full Reads, timestamps and the config hash baseline.
 
 ### How hooks get registered
 
@@ -74,7 +74,7 @@ Every hook is a module under `crates/cli/src/hooks/`, run as `playbook hook <nam
 
 **The handoff loop.**
 
-1. `context-hygiene` (UserPromptSubmit) asks the model to run `playbook handoff save --session <id>`. The file is named `<dir>_<hash>_<epoch>_<pid>_<id>.md` under `~/.config/playbook/runtime/handoff/`, keyed by directory like any handoff. `<hash>` is eight hex characters of a hash of the full path, so `my_app` and `my-app` never share a handoff. Files an older version saved as `<dir>-<epoch>-<pid>.md` are still read, and an older tagged file is not.
+1. `context-hygiene` (UserPromptSubmit) asks the model to run `playbook handoff save --session <id>`. The file is named `<dir>_<hash>_<epoch>_<pid>_<id>.md` under `~/.config/ae/playbook/runtime/handoff/`, keyed by directory like any handoff. `<hash>` is eight hex characters of a hash of the full path, so `my_app` and `my-app` never share a handoff. Files an older version saved as `<dir>-<epoch>-<pid>.md` are still read, and an older tagged file is not.
 2. When the session ends with `/clear`, `session-clean-exit` (SessionEnd, reason `clear`) drops a marker in `handoff/cleared/`.
 3. With `handoff.onClear` true (off by default), `handoff-on-clear` (SessionEnd, matcher `clear`) writes the tagged handoff when the session saved none in the last 10 minutes. It resumes the ended session with `claude -p --resume <id> --fork-session` on Haiku with no tools and no settings, for at most 50 seconds, skips a transcript over 8 MiB, and saves the reply only when it follows the handoff template. Any failure leaves the clear untouched.
 4. The next `session-init` with source `clear` takes the tagged handoff whose marker is freshest. It injects at most 3,000 characters of it with the path of the full file (tombstoned by gc), and removes the marker, so it loads once.
@@ -130,7 +130,7 @@ It reads the command text, so heredoc scripts, script files and paths built at r
 | Matcher | Hook | Purpose |
 |---|---|---|
 | `Edit`, `Write`, `NotebookEdit` | `post-edit-track` | Records the edited file's absolute path and a timestamp to `edits.jsonl` in the session runtime dir. Feeds `preread-edit-check` and the statusline. |
-| `Edit`, `Write`, `NotebookEdit` | `rebuild-memory-graph` | Rebuilds the graph in `~/.config/playbook/data/memory.db` after any fact-file save. No-op unless the edited file is inside `~/.config/playbook/memory`. |
+| `Edit`, `Write`, `NotebookEdit` | `rebuild-memory-graph` | Rebuilds the graph in `~/.config/ae/playbook/data/memory.db` after any fact-file save. No-op unless the edited file is inside `~/.config/ae/playbook/memory`. |
 | `Bash` | `commit-message-sanitizer` | The `PostToolUse` backstop for the same AI attribution removal described under `PreToolUse`. It never blocks. |
 
 ### UserPromptSubmit
@@ -153,7 +153,7 @@ It reads the command text, so heredoc scripts, script files and paths built at r
 
 **`memory-anchors`:**
 
-- On `Edit` or `Write` (PreToolUse), when the target path is anchored in the graph-first memory store (`~/.config/playbook/data/memory.db`), surfaces the facts that describe it, plus their `depends_on` and `contradicts` neighbours, as `additionalContext` before the edit lands. The message is capped at 600 characters (extra facts are summarized as a count) and is emitted once per file per session.
+- On `Edit` or `Write` (PreToolUse), when the target path is anchored in the graph-first memory store (`~/.config/ae/playbook/data/memory.db`), surfaces the facts that describe it, plus their `depends_on` and `contradicts` neighbours, as `additionalContext` before the edit lands. The message is capped at 600 characters (extra facts are summarized as a count) and is emitted once per file per session.
 - Prompt side (UserPromptSubmit): matches prompt text and this session's touched files against the same anchor index `PreToolUse` builds. Injects each matched fact's name, description and body (body cut at 1,500 characters), deduped per session. Common words are ignored. At most 3 facts per prompt and 9 per session.
 - When the prompt has searchable words and no fact matches, or every match is weak, it adds one hint line of at most 400 characters. The line names up to 6 searched terms, the repo's fact folder to grep, and the step to offer to save a fact.
 - The hint counter `prompt-recall-hints.tsv` in the session directory caps hints at 5 per session. A counter that cannot be read or written means no hint. No hint for a prompt with only common words, a strong match, an empty anchor index, or matches all shown earlier. A session at its fact cap stays silent only when the prompt matches some fact. A prompt that matches nothing still gets the hint.
@@ -162,7 +162,7 @@ It reads the command text, so heredoc scripts, script files and paths built at r
 
 | Hook | Purpose |
 |---|---|
-| `precompact-warn` | Fires when Claude Code is about to compact, auto or manual. Emits a user-visible warning and logs the event to `~/.config/playbook/runtime/compactions.log` (time, session, trigger, project, model, context tokens; see `docs/reference/hooks.md`), since `PreCompact` has no `additionalContext` channel to speak to Claude directly. |
+| `precompact-warn` | Fires when Claude Code is about to compact, auto or manual. Emits a user-visible warning and logs the event to `~/.config/ae/playbook/runtime/compactions.log` (time, session, trigger, project, model, context tokens; see `docs/reference/hooks.md`), since `PreCompact` has no `additionalContext` channel to speak to Claude directly. |
 
 ### Stop / SessionEnd
 

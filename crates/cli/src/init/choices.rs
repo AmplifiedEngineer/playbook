@@ -35,11 +35,11 @@ pub struct Flags {
     /// Do not apply the security defaults, even when `security.defaults` is true
     #[arg(long, overrides_with = "security")]
     pub no_security: bool,
-    /// Put the playbook binary on PATH for every shell start
-    #[arg(long, overrides_with = "no_path")]
+    /// Retired: setup no longer edits shell files for PATH. Accepted and ignored until 1.0
+    #[arg(long, hide = true, overrides_with = "no_path")]
     pub path: bool,
-    /// Do not edit shell files for PATH
-    #[arg(long, overrides_with = "path")]
+    /// Retired with `--path`
+    #[arg(long, hide = true, overrides_with = "path")]
     pub no_path: bool,
     /// Retired: setup no longer writes a shell rc line (ADR 0044). Accepted and ignored until 1.0
     #[arg(long, hide = true, overrides_with = "no_aliases")]
@@ -124,7 +124,7 @@ pub struct Flags {
         value_name = "PART",
         value_delimiter = ',',
         num_args = 1..,
-        help = "Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, path, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON"
+        help = "Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON"
     )]
     pub only: Vec<String>,
     /// Never ask: use the default for every part you did not answer with a flag
@@ -146,7 +146,6 @@ pub struct Choices {
     pub hooks: bool,
     pub statusline: bool,
     pub security: bool,
-    pub path: bool,
     pub system_prompt: bool,
     pub telemetry: bool,
     pub short_name: bool,
@@ -175,7 +174,6 @@ pub(crate) fn part_pair(flags: &Flags, id: &str) -> Option<(bool, bool)> {
         "hooks" => (flags.hooks, flags.no_hooks),
         "statusline" => (flags.statusline, flags.no_statusline),
         "security" => (flags.security, flags.no_security),
-        "path" => (flags.path, flags.no_path),
         "system-prompt" => (flags.system_prompt, flags.no_system_prompt),
         "telemetry" => (flags.telemetry, flags.no_telemetry),
         "short-name" => (flags.short_name, flags.no_short_name),
@@ -201,11 +199,12 @@ pub const COLLECTOR_SERVICE_RETIRED: &str =
 ///
 /// The part names setup took once and now ignores: the launchers ADR 0044
 /// dropped, the disk ballast and the collector service.
-pub const RETIRED_PARTS: [&str; 4] = [
+pub const RETIRED_PARTS: [&str; 5] = [
     "aliases",
     "claude-override",
     "disk-ballast",
     COLLECTOR_SERVICE_PART,
+    "path",
 ];
 
 /// One stderr line per retired flag or `--only` name in use, for a terminal.
@@ -215,6 +214,7 @@ pub fn retired_notes(flags: &Flags) -> Vec<String> {
         flags.claude_override || flags.no_claude_override,
         flags.disk_ballast || flags.no_disk_ballast,
         flags.collector_service || flags.no_collector_service,
+        flags.path || flags.no_path,
     ];
     RETIRED_PARTS
         .iter()
@@ -224,6 +224,9 @@ pub fn retired_notes(flags: &Flags) -> Vec<String> {
             COLLECTOR_SERVICE_PART => format!("playbook setup: {COLLECTOR_SERVICE_RETIRED}"),
             "disk-ballast" => format!(
                 "playbook setup: `{id}` is retired and does nothing; the disk feature was removed"
+            ),
+            "path" => format!(
+                "playbook setup: `{id}` is retired and does nothing; hook commands name the binary by its folder, so no shell startup file needs a PATH line"
             ),
             _ => format!(
                 "playbook setup: `{id}` is retired and does nothing; `playbook cc` and `pb cc` need no shell line (ADR 0044)"
@@ -353,7 +356,6 @@ pub fn only_choices(flags: &Flags) -> Result<Option<Choices>, String> {
         hooks: has("hooks"),
         statusline: has("statusline"),
         security: has("security"),
-        path: has("path"),
         system_prompt: has("system-prompt"),
         telemetry: has("telemetry"),
         short_name: has("short-name"),
@@ -560,7 +562,6 @@ pub fn resolve_with(
             settings_default,
         ),
         security: pick(flags.security, flags.no_security).unwrap_or(security_config),
-        path: decide(flags.path, flags.no_path, catalog::question("path"), true),
         system_prompt: decide(
             flags.system_prompt,
             flags.no_system_prompt,
@@ -637,7 +638,6 @@ pub fn defaults_notice(stdin_tty: bool, stdout_tty: bool, flags: &Flags) -> Opti
         (flags.plugin, flags.no_plugin),
         (flags.hooks, flags.no_hooks),
         (flags.statusline, flags.no_statusline),
-        (flags.path, flags.no_path),
         (flags.system_prompt, flags.no_system_prompt),
         (flags.telemetry, flags.no_telemetry),
         (flags.short_name, flags.no_short_name),
@@ -725,7 +725,6 @@ mod tests {
                 hooks: false,
                 statusline: false,
                 security: false,
-                path: true,
                 system_prompt: false,
                 telemetry: false,
                 short_name: false,
@@ -751,11 +750,8 @@ mod tests {
             d
         });
         assert!(!c.hooks);
-        assert!(c.path);
         assert_eq!(asked.len(), 9, "{asked:?}");
-        assert!(asked
-            .iter()
-            .all(|q| q != catalog::question("hooks") && q != catalog::question("path")));
+        assert!(asked.iter().all(|q| q != catalog::question("hooks")));
     }
 
     #[test]
@@ -957,7 +953,7 @@ mod tests {
             q.contains("hooks")
         });
         assert!(c.hooks);
-        assert!(!c.statusline && !c.path && !c.system_prompt);
+        assert!(!c.statusline && !c.system_prompt);
     }
 
     #[test]
@@ -974,7 +970,6 @@ mod tests {
                 hooks: true,
                 statusline: true,
                 security: false,
-                path: true,
                 system_prompt: true,
                 telemetry: true,
                 short_name: true,
@@ -987,7 +982,7 @@ mod tests {
     }
 
     #[test]
-    fn the_statusline_question_comes_after_hooks_and_before_path() {
+    fn the_statusline_question_comes_after_hooks() {
         let mut order = Vec::new();
         resolve(&Flags::default(), true, false, &mut |q, d| {
             order.push(q.to_string());
@@ -1000,7 +995,6 @@ mod tests {
                 .unwrap()
         };
         assert!(pos("hooks") < pos("statusline"));
-        assert!(pos("statusline") < pos("path"));
         assert!(order.iter().any(|q| q == catalog::question("statusline")));
     }
 
@@ -1071,7 +1065,6 @@ mod tests {
                 hooks: true,
                 statusline: false,
                 security: false,
-                path: false,
                 system_prompt: false,
                 telemetry: true,
                 short_name: false,
@@ -1094,7 +1087,7 @@ mod tests {
         let c = only_choices(&flags).unwrap().unwrap();
         let notes = retired_notes(&flags);
 
-        assert!(!c.hooks && !c.path && !c.system_prompt && !c.short_name);
+        assert!(!c.hooks && !c.system_prompt && !c.short_name);
         assert_eq!(notes.len(), 2, "{notes:?}");
         assert!(notes[0].contains("`aliases` is retired") && notes[0].contains("ADR 0044"));
         assert!(notes[1].contains("`claude-override` is retired"));
@@ -1104,7 +1097,6 @@ mod tests {
             ..Flags::default()
         };
         assert_eq!(retired_notes(&no_flag).len(), 1);
-        assert!(resolve(&no_flag, false, false, &mut never).path);
         assert!(only_retired(&flags));
         assert!(!only_retired(&Flags {
             only: vec!["aliases".into(), "hooks".into()],
@@ -1160,6 +1152,21 @@ mod tests {
     }
 
     #[test]
+    fn a_retired_path_flag_is_accepted_and_noted() {
+        let flags = Flags {
+            no_path: true,
+            ..Flags::default()
+        };
+        let notes = retired_notes(&flags);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("`path` is retired"), "{notes:?}");
+        assert!(only_retired(&Flags {
+            only: vec!["path".into()],
+            ..Flags::default()
+        }));
+    }
+
+    #[test]
     fn a_retired_collector_flag_beside_only_is_no_conflict() {
         let flags = Flags {
             only: vec!["hooks".into()],
@@ -1169,7 +1176,7 @@ mod tests {
 
         let c = only_choices(&flags).unwrap().unwrap();
 
-        assert!(c.hooks && !c.path);
+        assert!(c.hooks);
     }
 
     #[test]
@@ -1268,7 +1275,6 @@ mod tests {
             hooks: false,
             statusline: false,
             security: false,
-            path: false,
             system_prompt: false,
             telemetry: false,
             short_name: false,
@@ -1459,6 +1465,6 @@ mod tests {
         let c = only_choices(&flags).unwrap().unwrap();
 
         // Assert
-        assert!(c.plugin && !c.hooks && !c.path);
+        assert!(c.plugin && !c.hooks);
     }
 }

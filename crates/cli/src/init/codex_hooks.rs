@@ -55,17 +55,15 @@ fn specs() -> Vec<&'static HookSpec> {
     CODEX_HOOK_SPECS.iter().collect()
 }
 
-fn managed() -> Vec<String> {
-    CODEX_HOOK_SPECS
-        .iter()
-        .map(|s| super::wire::bare_command(s.name))
-        .collect()
+fn managed() -> Vec<&'static str> {
+    CODEX_HOOK_SPECS.iter().map(|s| s.name).collect()
 }
 
 /// Writes the guards to `hooks_path`, keeping every entry that is not ours.
 /// Idempotent, and backs the file up first when it changes.
-pub fn wire(hooks_path: &Path, epoch: u64) -> Result<WireOutcome, WireError> {
-    upsert_specs(hooks_path, epoch, &specs())
+pub fn wire(hooks_path: &Path, epoch: u64, hook_dir: &str) -> Result<WireOutcome, WireError> {
+    super::wire::check_hook_dir(hook_dir)?;
+    upsert_specs(hooks_path, epoch, &specs(), hook_dir)
 }
 
 /// Removes the guards `wire` wrote and leaves every other key and entry.

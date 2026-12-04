@@ -199,7 +199,7 @@ fn a_home_with_glob_metacharacters_still_collapses_to_a_tilde() {
 }
 
 fn telemetry_dir(home: &Path, sid: &str) -> PathBuf {
-    home.join(".config/playbook/runtime").join(sid)
+    home.join(".config/ae/playbook/runtime").join(sid)
 }
 
 fn session_payload(home: &Path, sid: &str, used: u32) -> String {
@@ -287,7 +287,7 @@ fn a_missing_session_id_writes_nothing() {
         &[],
     );
     assert!(!out.is_empty());
-    assert!(!s.0.join(".config/playbook/runtime").exists());
+    assert!(!s.0.join(".config/ae/playbook/runtime").exists());
 }
 
 fn ci_out(roots: Option<&str>) -> String {
@@ -814,7 +814,7 @@ fn statusline_status(home: &Path, payload: &str) -> std::process::ExitStatus {
 #[test]
 fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
     let s = Scratch::new();
-    let data = s.0.join(".config/playbook/data");
+    let data = s.0.join(".config/ae/playbook/data");
     // The window must still be open, or the merge ignores the reading.
     let body = payload(
         &s.0,
@@ -837,7 +837,7 @@ fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
 fn an_unwritable_data_folder_still_exits_zero() {
     use std::os::unix::fs::PermissionsExt;
     let s = Scratch::new();
-    let data = s.0.join(".config/playbook/data");
+    let data = s.0.join(".config/ae/playbook/data");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o500)).unwrap();
 
@@ -851,7 +851,7 @@ fn an_unwritable_data_folder_still_exits_zero() {
 fn a_history_file_that_cannot_be_appended_to_still_exits_zero_and_is_left_alone() {
     use std::os::unix::fs::PermissionsExt;
     let s = Scratch::new();
-    let data = s.0.join(".config/playbook/data");
+    let data = s.0.join(".config/ae/playbook/data");
     std::fs::create_dir_all(&data).unwrap();
     let file = data.join("rate_limits.jsonl");
     let secs = std::time::SystemTime::now()
@@ -1067,7 +1067,7 @@ fn monthly_lines(
         std::fs::write(s.0.join(".claude.json"), cache).unwrap();
     }
     if let Some(usd) = budget {
-        let dir = s.0.join(".config/playbook");
+        let dir = s.0.join(".config/ae/playbook");
         std::fs::create_dir_all(&dir).unwrap();
         let body = format!(r#"{{"usage":{{"budget":{{"monthlyUsd":{usd}}}}}}}"#);
         std::fs::write(dir.join("config.json"), body).unwrap();
@@ -1295,7 +1295,7 @@ use playbook::usage::local_total::LOCAL_TOTAL_CACHE_SECONDS as LOCAL_TOTAL_TTL;
 /// `FETCHED + HOUR_SECS`, in the current month at that time.
 fn local_home(db: bool) -> (Scratch, f64) {
     let s = Scratch::new();
-    let dir = s.0.join(".config/playbook");
+    let dir = s.0.join(".config/ae/playbook");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("config.json"),
@@ -1341,7 +1341,7 @@ fn without_a_usage_database_a_manual_budget_still_shows_nothing() {
     let (s, _) = local_home(false);
     let lines = lines_of(&s, FETCHED + HOUR_SECS);
     assert!(!lines.join("\n").contains("mo budget"), "{lines:?}");
-    assert!(!s.0.join(".config/playbook/data/usage.db").exists());
+    assert!(!s.0.join(".config/ae/playbook/data/usage.db").exists());
 }
 
 #[test]

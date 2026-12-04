@@ -119,7 +119,7 @@ fn an_old_stored_row_still_drives_pr_status() {
     // Arrange
     let s = Sandbox::new("old-row");
     s.gh_draft_pr();
-    let root = s.root.join("home/.config/playbook");
+    let root = s.root.join("home/.config/ae/playbook");
     playbook::config::store::put(
         &root,
         playbook::config::write::Tier::Global,

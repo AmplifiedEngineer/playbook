@@ -2024,6 +2024,7 @@ mod gate_worktree_scoping {
 
             let repos_root = home
                 .join(".config")
+                .join("ae")
                 .join("playbook")
                 .join("data")
                 .join("gate")

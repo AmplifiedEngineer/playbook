@@ -24,7 +24,23 @@ use std::process::Command;
 
 const RELEASE_BODY: &str = r#"{"tag_name": "v1.2.3", "name": "release"}"#;
 const ASSET: &str = "playbook-1.2.3-x86_64-unknown-linux-musl";
-const GOOD_ASSET: &str = "#!/usr/bin/env bash\necho \"playbook 1.2.3\"\n";
+/// A stub release binary. `--version` answers, and `install` stands in for the
+/// real command: it logs its flags to STUB_ARGS_LOG and copies itself to
+/// --bin-dir. The real command is tested in install_command.rs.
+const GOOD_ASSET: &str = r#"#!/usr/bin/env bash
+if [ "$1" = install ]; then
+  [ -n "${STUB_ARGS_LOG:-}" ] && echo "$*" >> "$STUB_ARGS_LOG"
+  from=""; dir=""
+  while [ $# -gt 0 ]; do
+    case "$1" in --from) from="$2"; shift ;; --bin-dir) dir="$2"; shift ;; esac
+    shift
+  done
+  mkdir -p "$dir" && cp "$from" "$dir/playbook" || exit 1
+  echo "Installed playbook 1.2.3"
+  exit 0
+fi
+echo "playbook 1.2.3"
+"#;
 
 struct Ctx {
     work: Work,
@@ -50,11 +66,21 @@ impl Ctx {
     /// Run `install.sh --no-init` in a fresh home with `envs`. Returns
     /// (exit code, combined output, home, bin dir).
     fn install(&self, name: &str, envs: &[(&str, &str)]) -> (i32, String, PathBuf, PathBuf) {
+        self.install_with(name, &["--no-init"], envs)
+    }
+
+    /// Run `install.sh` with `flags` in a fresh home with `envs`.
+    fn install_with(
+        &self,
+        name: &str,
+        flags: &[&str],
+        envs: &[(&str, &str)],
+    ) -> (i32, String, PathBuf, PathBuf) {
         let home = self.work.dir(&format!("home-{name}"));
         let bindir = self.work.path(&format!("bin-{name}"));
         let mut cmd = Command::new("bash");
         cmd.arg(repo_root().join("install.sh"))
-            .arg("--no-init")
+            .args(flags)
             .env_remove("PLAYBOOK_REQUIRE_ATTESTATION")
             .env_remove("STUB_GH")
             .env_remove("GH_LOG")
@@ -336,34 +362,56 @@ fn without_shasum_or_sha256sum_it_stops_before_any_download() {
 }
 
 #[test]
-fn a_successful_install_places_the_binary_and_wires_path_once() {
+fn a_successful_install_hands_off_to_playbook_install() {
     let c = Ctx::new("res-ok");
-    let (_, out, home, bindir) = c.good("a", &[]);
-    // A second run must not add a second PATH line.
-    let sums = format!("{}  {ASSET}", sha256_hex(GOOD_ASSET.as_bytes()));
-    let second = Command::new("bash")
-        .arg(repo_root().join("install.sh"))
-        .arg("--no-init")
-        .env("PATH", c.path())
-        .env("CLAUDE_HOME", home.join(".claude"))
-        .env("HOME", &home)
-        .env("PLAYBOOK_BIN_DIR", &bindir)
-        .env("SHELL", "/bin/bash")
-        .env("STUB_CODE", "200")
-        .env("STUB_BODY", RELEASE_BODY)
-        .env("STUB_ASSET_BODY", GOOD_ASSET)
-        .env("STUB_SUMS_BODY", sums)
-        .output()
-        .expect("bash spawns");
-    assert!(second.status.success(), "{}", both(&second));
-    let bashrc = fs::read_to_string(home.join(".bashrc")).unwrap_or_default();
-    let lines = bashrc
-        .lines()
-        .filter(|l| l.contains(&bindir.display().to_string()))
-        .count();
-    assert!(bindir.join("playbook").exists());
-    assert_eq!(lines, 1, "{bashrc}");
+    let log = c.work.path("args.log");
+    let log_s = log.display().to_string();
+    let (rc, out, _, bindir) = c.good("a", &[("STUB_ARGS_LOG", &log_s)]);
+    assert_eq!(rc, 0, "{out}");
     assert!(out.contains("Installed playbook 1.2.3"), "{out}");
+    assert!(bindir.join("playbook").exists());
+    let args = fs::read_to_string(&log).unwrap_or_default();
+    assert!(
+        args.starts_with("install --from ")
+            && args.contains(&format!("--bin-dir {}", bindir.display())),
+        "{args}"
+    );
+}
+
+#[test]
+fn the_flags_pass_through_and_the_old_names_map_to_playbook_install() {
+    let c = Ctx::new("res-flags");
+    let log = c.work.path("args.log");
+    let log_s = log.display().to_string();
+    let sums = format!("{}  {ASSET}", sha256_hex(GOOD_ASSET.as_bytes()));
+    let envs = [
+        ("STUB_CODE", "200"),
+        ("STUB_BODY", RELEASE_BODY),
+        ("STUB_ASSET_BODY", GOOD_ASSET),
+        ("STUB_SUMS_BODY", sums.as_str()),
+        ("STUB_ARGS_LOG", log_s.as_str()),
+    ];
+    let (rc, out, ..) = c.install_with(
+        "a",
+        &[
+            "--yes",
+            "--no-init",
+            "--no-migrate",
+            "--system-prompt",
+            "--skip-shell",
+        ],
+        &envs,
+    );
+    assert_eq!(rc, 0, "{out}");
+    assert!(out.contains("--system-prompt is retired"), "{out}");
+    let args = fs::read_to_string(&log).unwrap_or_default();
+    assert!(args.contains(" --yes"), "{args}");
+    assert!(args.contains(" --no-setup"), "{args}");
+    assert!(args.contains(" --no-migrate"), "{args}");
+    assert!(
+        !args.contains("--no-init") && !args.contains("system-prompt"),
+        "{args}"
+    );
 }
 
 fn attest(tag: &str, extra: &[(&str, &str)]) -> (i32, String, String, PathBuf) {

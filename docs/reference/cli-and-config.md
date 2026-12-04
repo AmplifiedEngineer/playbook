@@ -81,9 +81,9 @@ Set a key with `playbook config set <key> <value>` and read it with `playbook co
 
 Configure and support Claude Code from the command line.
 
-playbook installs hooks and a session launcher, shows the Agent Budget Dashboard, and helps with PRs, reviews, worktrees and session handoffs.
+playbook install places the binary, and playbook installs hooks and a session launcher, shows the Agent Budget Dashboard, and helps with PRs, reviews, worktrees and session handoffs.
 
-Subcommands: `adr`, `agents`, `atlassian`, `cc`, `ccd`, `ci`, `code`, `commands`, `commit`, `completions`, `config`, `deps`, `doc`, `doctor`, `effort`, `eval`, `gate`, `gc`, `glossary`, `handoff`, `hooks`, `learn`, `manifest`, `memory`, `migrate`, `mode`, `path`, `plan`, `plugin`, `pr`, `prose`, `review`, `route`, `sanitize`, `segment`, `sessions`, `settings`, `setup`, `skills`, `state`, `statusline`, `sync`, `tools`, `trust`, `uninstall`, `upgrade`, `usage`, `version`, `watch`, `worktree`
+Subcommands: `adr`, `agents`, `atlassian`, `cc`, `ccd`, `ci`, `code`, `commands`, `commit`, `completions`, `config`, `deps`, `doc`, `doctor`, `effort`, `eval`, `gate`, `gc`, `glossary`, `handoff`, `hooks`, `install`, `learn`, `manifest`, `memory`, `migrate`, `mode`, `path`, `plan`, `plugin`, `pr`, `prose`, `review`, `route`, `sanitize`, `segment`, `sessions`, `settings`, `setup`, `skills`, `state`, `statusline`, `sync`, `tools`, `trust`, `uninstall`, `upgrade`, `usage`, `version`, `watch`, `worktree`
 
 ### `playbook adr`
 
@@ -538,7 +538,7 @@ Subcommands: `apply`, `choose`, `list`, `log`, `reset`, `resolve`, `suggest`
 
 Apply the proposed effort patch to playbook's config, after approval
 
-Builds the same patch as `suggest --patch`, shows it, and asks `y/N`. `--yes` approves without asking, and is required when not at a terminal. Writes only playbook's own config: the global tier, a backup of the previous `effort.*` keys under `~/.config/playbook/effort/`, a ledger and a change log. Never goes below an agent's quality floor, never touches the reviewer, the auditor or any agent marked costly to miss, and never exceeds a ceiling. Claude Code's settings are not touched.
+Builds the same patch as `suggest --patch`, shows it, and asks `y/N`. `--yes` approves without asking, and is required when not at a terminal. Writes only playbook's own config: the global tier, a backup of the previous `effort.*` keys under `~/.config/ae/playbook/effort/`, a ledger and a change log. Never goes below an agent's quality floor, never touches the reviewer, the auditor or any agent marked costly to miss, and never exceeds a ceiling. Claude Code's settings are not touched.
 
 Example: `playbook effort apply --range 90d`
 
@@ -784,6 +784,20 @@ Print every hook with its event, matcher and what it does
 
 Lists the hooks setup adds to settings.json, grouped by purpose. Changes nothing.
 
+### `playbook install`
+
+Place a downloaded playbook binary in its directory
+
+The bootstrap downloads the release tarball, checks it against SHA256SUMS and extracts the `playbook` file. `--from` is that file. The command smoke tests it, puts it at `<bin-dir>/playbook` (the old binary is kept as a backup, and nothing changes when the bytes already match), creates the `pb` link, runs `migrate` and offers `playbook setup`. `--yes` runs setup without asking. With no terminal it only prints the command. Exits 0 when the binary is in place, 1 when it is not, and 2 on a usage error.
+
+Example: `playbook install --from ./playbook --bin-dir ~/.local/bin --yes`
+
+- `--from <PATH>`: Extracted playbook binary to install (a file, not the tarball)
+- `--bin-dir <DIR>`: Directory for playbook and the pb link (default: $HOME/.local/bin)
+- `--yes`: Run `playbook setup` without asking
+- `--no-setup`: Do not offer or run `playbook setup`
+- `--no-migrate`: Do not run `playbook migrate`
+
 ### `playbook learn`
 
 Gather the repo facts that `/playbook:learn` reads
@@ -848,13 +862,13 @@ Print the repo's slice of the memory graph as markdown
 Shows the facts in scope, typed edges and the anchor index. When there is nothing to show it prints one `Memory context: none (<reason>)` line and exits 0. A missing default graph is rebuilt from the fact files first.
 
 - `--repo <REPO>`: Repo slug (`owner/name`); defaults to the origin remote's slug
-- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/playbook/data/memory.db`
+- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`
 
 ### `playbook memory export`
 
 Print the memory graph as JSON
 
-The graph lives in `~/.config/playbook/data/memory.db`, rebuilt from the fact files. This prints the document older versions kept in `memory.graph.json`, for tools that read that shape. A missing database is rebuilt first.
+The graph lives in `~/.config/ae/playbook/data/memory.db`, rebuilt from the fact files. This prints the document older versions kept in `memory.graph.json`, for tools that read that shape. A missing database is rebuilt first.
 
 Example: `playbook memory export --json`
 
@@ -864,7 +878,7 @@ Example: `playbook memory export --json`
 
 Rebuild the memory graph from every fact on disk
 
-Memory is rebuilt on its own when a fact is saved, so you only need this after editing fact files by hand. The graph is written to `~/.config/playbook/data/memory.db`; the fact files in `~/.config/playbook/memory/` stay the source of truth, so the database is safe to delete. Prints the same summary as `playbook memory stats`.
+Memory is rebuilt on its own when a fact is saved, so you only need this after editing fact files by hand. The graph is written to `~/.config/ae/playbook/data/memory.db`; the fact files in `~/.config/ae/playbook/memory/` stay the source of truth, so the database is safe to delete. Prints the same summary as `playbook memory stats`.
 
 - `--json`: Print the summary as JSON
 
@@ -954,7 +968,7 @@ Example: `playbook plan brief docs/plan.md WU-1 WU-2 --out /tmp/briefs --verify 
 - `--worktree-base <WORKTREE_BASE>`: Directory holding one worktree per Work Unit, named by its lower case id
 - `--verify <VERIFY>`: Scoped verify command; `{tests}` and `{files}` become the Work Unit's paths
 - `--repo <REPO>`: Repo slug (`owner/name`) for the memory scope; defaults to the origin remote's
-- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/playbook/data/memory.db`
+- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`
 - `--facts-tokens <N>`: Most tokens of code facts to add to each brief; 0 adds none
 
 ### `playbook plan checkpoint`
@@ -1571,7 +1585,7 @@ Example: `playbook settings gen ~/.claude/settings.json seed/shared-settings.jso
 
 Install or repair your local Claude Code setup
 
-Safe to run again: it only touches what is missing or out of date. In a terminal it asks about each optional part (hooks, status line, PATH, the system prompt, the `pb` short name) unless you answer with a flag. Each part has `--x` and `--no-x`. With `--yes`, unanswered parts use their defaults, and every asked part is on: hooks, the status line, PATH, the system prompt and `pb`. The system prompt stays off when `systemPrompt.enabled` is false or an earlier install had none, and `pb` stays off after a stored no. Telemetry is on by default too: the question defaults to yes and `--yes` is a yes, but `--yes` alone never replaces an off switch you set. Without a terminal and without `--yes`, only PATH is on: hooks, the status line, the system prompt, `pb` and telemetry stay off unless you pass their flag. `--only telemetry` (or a bare `--telemetry`) runs just that part; `--only` takes any parts and leaves everything else alone.
+Safe to run again: it only touches what is missing or out of date. In a terminal it asks about each optional part (hooks, status line, the system prompt, the `pb` short name) unless you answer with a flag. Each part has `--x` and `--no-x`. With `--yes`, unanswered parts use their defaults, and every asked part is on: hooks, the status line, the system prompt and `pb`. The system prompt stays off when `systemPrompt.enabled` is false or an earlier install had none, and `pb` stays off after a stored no. Telemetry is on by default too: the question defaults to yes and `--yes` is a yes, but `--yes` alone never replaces an off switch you set. Without a terminal and without `--yes`, no part is turned on unless you pass its flag. `--only telemetry` (or a bare `--telemetry`) runs just that part; `--only` takes any parts and leaves everything else alone.
 
 The security defaults (permissions rules) are never asked about and stay off unless you pass `--security` or set `security.defaults` to true. Without them, `setup` leaves any permissions you already have untouched.
 
@@ -1587,8 +1601,6 @@ Example: `playbook setup --no-hooks --system-prompt`
 - `--no-statusline`: Do not set or change statusLine in settings.json
 - `--security`: Also apply the security defaults (permissions rules). Off unless asked or `security.defaults` is true
 - `--no-security`: Do not apply the security defaults, even when `security.defaults` is true
-- `--path`: Put the playbook binary on PATH for every shell start
-- `--no-path`: Do not edit shell files for PATH
 - `--system-prompt`: Install the playbook system prompt (an existing copy is refreshed either way)
 - `--no-system-prompt`: Do not install the system prompt. It stores `systemPrompt.enabled` false so `pb cc` starts with Claude Code's own
 - `--telemetry`: Answer yes to the telemetry question. Writes the OpenTelemetry variables for the local usage collector into settings.json. Given alone it means `--only telemetry`
@@ -1603,7 +1615,7 @@ Example: `playbook setup --no-hooks --system-prompt`
 - `--no-attribution`: Attribution OFF. Claude Code adds no trailer, generated-by line or session link. Sets `attribution` in settings.json, replacing your own values. Setup applies this when you choose nothing and have not chosen ON before
 - `--codex-hooks`: Register the playbook Bash guards in the hooks.json of Codex (off unless asked)
 - `--no-codex-hooks`: Do not register guards in Codex
-- `--only <PART>`: Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, path, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON
+- `--only <PART>`: Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON
 - `-y, --yes`: Never ask: use the default for every part you did not answer with a flag
 - `--dry-run`: Print what would change for each part and change nothing
 - `--explain <PART>`: Describe a part, or every part when none is named, and change nothing
@@ -1796,13 +1808,13 @@ Example: `playbook trust /Users/me/project`
 
 Remove what playbook installed from this machine
 
-Takes out the hook entries and status line that `playbook setup` wrote into `settings.json`, the launcher block in your shell rc files, and the files playbook placed under `~/.config/playbook`. It stops and removes a collector service that an older setup installed, under the current or the 0.37.0 launchd label. Everything else in `settings.json` and the rc files stays, each changed file is backed up first, and memory, sessions and history are never touched. The `playbook` binary stays unless you pass `--remove-binary`. It changes nothing without `--yes`; `--dry-run` lists what would go.
+Takes out the hook entries and status line that `playbook setup` wrote into `settings.json`, the launcher block in your shell rc files, and the files playbook placed under `~/.config/ae/playbook`. It stops and removes a collector service that an older setup installed, under the current or the 0.37.0 launchd label. Everything else in `settings.json` and the rc files stays, each changed file is backed up first, and memory, sessions and history are never touched. The `playbook` binary stays unless you pass `--remove-binary`. It changes nothing without `--yes`; `--dry-run` lists what would go.
 
 Example: `playbook uninstall --dry-run`
 
 - `--yes`: Go ahead and remove (without it, nothing is changed)
 - `--dry-run`: List what would be removed and change nothing
-- `--remove-binary`: Also remove the `playbook` binary, its backups and the PATH line the installer added
+- `--remove-binary`: Also remove the `playbook` binary, its backups and any PATH block that older setups wrote
 
 ### `playbook upgrade`
 

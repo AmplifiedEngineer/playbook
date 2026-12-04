@@ -137,6 +137,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -180,6 +181,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
 
     let extra_nested_wu_path = home
         .join(".config")
+        .join("ae")
         .join("playbook")
         .join("repos")
         .join("acme")
@@ -194,6 +196,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
     // The current layout has no worktree-id segment.
     let repo_folder = home
         .join(".config")
+        .join("ae")
         .join("playbook")
         .join("repos")
         .join("acme")
@@ -256,6 +259,7 @@ fn classify_returns_wu_when_called_from_a_different_worktree_of_the_same_repo() 
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -273,6 +277,7 @@ fn classify_returns_wu_when_called_from_a_different_worktree_of_the_same_repo() 
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")

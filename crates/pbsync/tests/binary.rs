@@ -48,7 +48,7 @@ fn pbsync(home: &PathBuf, args: &[&str], stdin: &str) -> Output {
 fn enable_status_and_disable_run_end_to_end_without_leaking_the_token() {
     // Arrange
     let home = home();
-    let file = home.join(".config/playbook/data/sync.json");
+    let file = home.join(".config/ae/playbook/data/sync.json");
 
     // Act
     let declined = pbsync(&home, &["enable", "--url", "https://db.turso.io"], "no\n");

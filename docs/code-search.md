@@ -136,7 +136,7 @@ It still searches other text files, such as CSV, as plain text, but they get no 
 
 ## Where the index lives and when it is fresh
 
-One index serves every worktree of a repo, so a new worktree parses only the files that differ. It sits under `~/.config/playbook/data/code/<owner>/<repo>/`, and the index does not write inside your repo. The repo needs an `origin` remote to name that folder.
+One index serves every worktree of a repo, so a new worktree parses only the files that differ. It sits under `~/.config/ae/playbook/data/code/<owner>/<repo>/`, and the index does not write inside your repo. The repo needs an `origin` remote to name that folder.
 
 Search commands run a quick check first. When a file changed after indexing, the command marks its hits `(stale)` and prints a line that tells you to run `playbook code index`. `outline` and `read` use the file on disk every time.
 

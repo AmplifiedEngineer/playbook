@@ -39,7 +39,7 @@ fn gc_report_lists_nothing_and_creates_nothing() {
     assert!(out.status.success(), "{out:?}");
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("session folders") && text.contains("migration leftovers"));
-    assert!(!home.join(".config/playbook/gc").exists());
+    assert!(!home.join(".config/ae/playbook/gc").exists());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn gc_yes_on_an_empty_home_succeeds_and_releases_the_lock() {
 
     assert!(out.status.success(), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("0 tombstoned"));
-    assert!(!home.join(".config/playbook/gc/.lock").exists());
+    assert!(!home.join(".config/ae/playbook/gc/.lock").exists());
 }
 
 /// Epoch seconds the binary reads as "now" in debug builds.
@@ -88,7 +88,7 @@ fn backdate(path: &Path, age_days: u64) {
 fn restore_flag_round_trips_end_to_end() {
     // Arrange
     let home = scratch_home("round-trip");
-    let session = home.join(".config/playbook/runtime/sess-old");
+    let session = home.join(".config/ae/playbook/runtime/sess-old");
     fs::create_dir_all(&session).unwrap();
     fs::write(session.join("state"), "x").unwrap();
     backdate(&session.join("state"), 15);
@@ -97,7 +97,7 @@ fn restore_flag_round_trips_end_to_end() {
     // Act
     let applied = gc_at_fixed_now(&home, &["--yes"]);
     let gone = !session.exists();
-    let index = fs::read_to_string(home.join(".config/playbook/gc/index.jsonl")).unwrap();
+    let index = fs::read_to_string(home.join(".config/ae/playbook/gc/index.jsonl")).unwrap();
     let id = index
         .lines()
         .next()
@@ -118,7 +118,7 @@ fn restore_flag_round_trips_end_to_end() {
 fn report_only_data_survives_yes() {
     // Arrange
     let home = scratch_home("report-only");
-    let root = home.join(".config/playbook");
+    let root = home.join(".config/ae/playbook");
     let kept = [
         root.join("memory/fact.md"),
         root.join("plans/plan.md"),
@@ -143,7 +143,7 @@ fn report_only_data_survives_yes() {
 fn yes_rotates_an_old_collector_log() {
     // Arrange
     let home = scratch_home("rotate-log");
-    let data = home.join(".config/playbook/data");
+    let data = home.join(".config/ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
     let log = data.join("collector.log");
     fs::write(&log, "old lines").unwrap();
@@ -167,7 +167,7 @@ fn yes_rotates_an_old_collector_log() {
 fn sweep_never_follows_symlink_out_of_root() {
     // Arrange
     let home = scratch_home("symlink-escape");
-    let runtime = home.join(".config/playbook/runtime");
+    let runtime = home.join(".config/ae/playbook/runtime");
     let outside = home.join("outside");
     fs::create_dir_all(&runtime).unwrap();
     fs::create_dir_all(&outside).unwrap();
@@ -187,10 +187,10 @@ fn sweep_never_follows_symlink_out_of_root() {
 fn second_gc_process_reports_busy() {
     // Arrange
     let home = scratch_home("busy");
-    let lock = home.join(".config/playbook/gc/.lock");
+    let lock = home.join(".config/ae/playbook/gc/.lock");
     fs::create_dir_all(&lock).unwrap();
     backdate(&lock, 0);
-    let session = home.join(".config/playbook/runtime/idle");
+    let session = home.join(".config/ae/playbook/runtime/idle");
     fs::create_dir_all(&session).unwrap();
     backdate(&session, 30);
 

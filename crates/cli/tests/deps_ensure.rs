@@ -222,7 +222,7 @@ fn builtin_reads_the_brewfile_compiled_into_the_binary() {
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("no Brewfile at"), "{stderr}");
     let embedded = home
-        .join(".config/playbook/embedded")
+        .join(".config/ae/playbook/embedded")
         .join(env!("CARGO_PKG_VERSION"))
         .join("Brewfile");
     assert!(embedded.is_file(), "{} was not written", embedded.display());

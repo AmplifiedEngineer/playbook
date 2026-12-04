@@ -97,7 +97,7 @@ mod retention_tests {
     const NOW: i64 = 1_800_000_000;
 
     fn playbook_runtime(sb: &Sandbox, sid: &str) -> PathBuf {
-        sb.home.join(".config/playbook/runtime").join(sid)
+        sb.home.join(".config/ae/playbook/runtime").join(sid)
     }
 
     /// Serialises the env mutations, since CCD_KEEP and HOME are process-wide.
@@ -193,7 +193,7 @@ mod retention_tests {
         fs::write(playbook_runtime(&sb, "sess0").join("state"), "kept").expect("state");
 
         with_env(&sb.home, Some("2"), || retention::prune(cwd, NOW));
-        let index = fs::read_to_string(sb.home.join(".config/playbook/gc/index.jsonl"))
+        let index = fs::read_to_string(sb.home.join(".config/ae/playbook/gc/index.jsonl"))
             .expect("the move is recorded");
 
         assert!(!exists(&playbook_runtime(&sb, "sess0")));
@@ -205,7 +205,7 @@ mod retention_tests {
         let sb = Sandbox::new("locked");
         let cwd = "/tmp/proj";
         seed(&sb, cwd, 3);
-        let gc_dir = sb.home.join(".config/playbook/gc");
+        let gc_dir = sb.home.join(".config/ae/playbook/gc");
         let now = playbook::common::time::now_secs();
         let clock = playbook::gc::FixedClock(now);
 

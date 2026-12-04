@@ -149,7 +149,7 @@ mod tests {
     }
 
     fn config(home: &Path, json: &str) {
-        let cfg = home.join(".config/playbook");
+        let cfg = home.join(".config/ae/playbook");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("config.json"), json).unwrap();
     }

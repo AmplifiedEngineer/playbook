@@ -38,7 +38,7 @@ Feature work runs in two steps. `/playbook:plan` turns an idea into a checked pl
 
 ## Memory
 
-Playbook keeps a local store of facts in `~/.config/playbook/memory/`, in three scopes: global, per organization and per repo. Sessions recall the facts that match the work. The store is separate from Claude Code's own memory. Playbook does not write Claude Code's `CLAUDE.md` files or auto memory, and it does not commit the store. See the [memory guide](guides/15-memory.md).
+Playbook keeps a local store of facts in `~/.config/ae/playbook/memory/`, in three scopes: global, per organization and per repo. Sessions recall the facts that match the work. The store is separate from Claude Code's own memory. Playbook does not write Claude Code's `CLAUDE.md` files or auto memory, and it does not commit the store. See the [memory guide](guides/15-memory.md).
 
 ## The code index
 

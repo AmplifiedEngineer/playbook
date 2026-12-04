@@ -35,6 +35,7 @@ fn plugin_root(base: &Path, prompt: &str, skill: &str) -> PathBuf {
 
 fn paths(home: &Path, root: &Path, repo: Option<(PathBuf, PathBuf)>) -> InitPaths {
     InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         plugin: playbook::init::run::PluginRun::Skip,
         plugin_root: Some(root.to_path_buf()),
         self_root: Some(root.to_path_buf()),
@@ -54,13 +55,12 @@ fn paths(home: &Path, root: &Path, repo: Option<(PathBuf, PathBuf)>) -> InitPath
         pb_target: None,
         completions: None,
         attribution: playbook::init::attribution::Choice::Skip,
-        path_setup: None,
         repo,
     }
 }
 
 fn prompt_dest(home: &Path) -> PathBuf {
-    home.join(".config/playbook/prompts/SYSTEM_PROMPT.md")
+    home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn a_dev_checkout_is_not_tracked_and_old_versions_are_pruned() {
     let home = base.join("home");
     let root = plugin_root(&base, "p", "s");
     run(&paths(&home, &root, None));
-    let root = home.join(".config/playbook");
+    let root = home.join(".config/ae/playbook");
     let state = || {
         playbook::state::list(&root, playbook::state::MIGRATIONS_SHIPPED)
             .unwrap()
@@ -149,6 +149,7 @@ fn an_edited_statusline_is_kept_and_reported() {
     let root = plugin_root(&base, "p", "s");
     run(&paths(&home, &root, None));
     let dest = home.join(".config/playbook/statusline.sh");
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
     fs::write(&dest, "v1").unwrap();
     playbook::init::migrate::record_shipped(&home, "statusline", &dest);
     fs::write(&dest, "mine").unwrap();
@@ -209,7 +210,7 @@ fn init_adopts_a_config_json_written_after_the_sqlite_import() {
     let base = scratch("late-config");
     let home = base.join("home");
     let root = plugin_root(&base, "p", "shipped");
-    let cfg = home.join(".config/playbook");
+    let cfg = home.join(".config/ae/playbook");
     fs::create_dir_all(&cfg).unwrap();
     // First run creates the store; then an older tool writes a JSON file.
     run(&paths(&home, &root, None));
@@ -236,3 +237,6 @@ fn init_adopts_a_config_json_written_after_the_sqlite_import() {
             .collect::<Vec<_>>()
     );
 }
+
+/// The folder hook commands run from in these tests. A fixed value keeps the expected settings the same on every machine.
+const TEST_HOOK_DIR: &str = "/usr/local/bin";

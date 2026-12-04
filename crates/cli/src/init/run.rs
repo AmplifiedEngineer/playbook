@@ -71,11 +71,10 @@ pub struct InitPaths {
     /// `attribution` keys, or also replace values the user set), or ON
     /// (remove the keys playbook wrote).
     pub attribution: crate::init::attribution::Choice,
-    /// Where the binary lives and the shell to wire it for. `None` skips the
-    /// `path` step.
-    pub path_setup: Option<path::Setup>,
     /// `(repo_root, dest_base)` when init runs inside a repo with a resolvable slug.
     pub repo: Option<(PathBuf, PathBuf)>,
+    /// The folder hook commands run the binary from, as `hook_dir()` finds it.
+    pub hook_dir: String,
 }
 
 /// Whether setup runs the plugin step.
@@ -101,6 +100,19 @@ pub enum StepStatus {
     Skipped,
     /// The step tried and failed.
     Failed,
+}
+
+impl StepStatus {
+    /// The word a step line shows for this status, the same in every flow.
+    pub fn word(self) -> &'static str {
+        use crate::ui::render::{ALREADY_DONE, CHANGED, FAILED, SKIPPED};
+        match self {
+            StepStatus::Wired => CHANGED,
+            StepStatus::AlreadyCorrect => ALREADY_DONE,
+            StepStatus::Skipped => SKIPPED,
+            StepStatus::Failed => FAILED,
+        }
+    }
 }
 
 /// One step's result, ready to render as a report line.
@@ -143,15 +155,9 @@ impl StepReport {
         }
     }
 
-    /// One terse line for a human, e.g. `hooks: wired - ...`.
+    /// One terse line for a human, e.g. `hooks: changed - ...`.
     pub fn render(&self) -> String {
-        let verb = match self.status {
-            StepStatus::Wired => "wired",
-            StepStatus::AlreadyCorrect => "ok",
-            StepStatus::Skipped => "skipped",
-            StepStatus::Failed => "FAILED",
-        };
-        format!("{}: {verb} - {}", self.name, self.detail)
+        crate::ui::render::plain_step(self.name, self.status.word(), &self.detail)
     }
 }
 
@@ -285,7 +291,6 @@ fn run_all(paths: &InitPaths, epoch: u64) -> InitOutcome {
     let telemetry_step = telemetry_step(paths, epoch);
     let short_name_step = short_name_step(paths);
     let completions_step = completions_step(&paths.home, paths.completions.as_ref());
-    let path_step = path_step(&paths.home, paths.path_setup.as_ref());
 
     let trust_step = trust_config_dir_step(&paths.home);
 
@@ -299,7 +304,6 @@ fn run_all(paths: &InitPaths, epoch: u64) -> InitOutcome {
         completions_step,
         policy_guard_step,
         codex_hooks_step(paths, epoch),
-        path_step,
     ];
     steps.extend(migrated.steps);
     steps.push(trust_step);
@@ -348,9 +352,6 @@ fn run_only(paths: &InitPaths, epoch: u64) -> InitOutcome {
     if paths.codex_hooks {
         steps.push(codex_hooks_step(paths, epoch));
     }
-    if paths.path_setup.is_some() {
-        steps.push(path_step(&paths.home, paths.path_setup.as_ref()));
-    }
     InitOutcome {
         steps,
         warnings: Vec::new(),
@@ -390,7 +391,7 @@ pub(crate) fn settings_and_hooks_steps(paths: &InitPaths, epoch: u64) -> (StepRe
         );
     }
     let hooks_step = if paths.hooks {
-        wire_hooks(&settings_path, epoch)
+        wire_hooks(&settings_path, epoch, &paths.hook_dir)
     } else {
         StepReport::skipped("hooks", "not requested; pass --hooks to opt in")
     };
@@ -469,7 +470,7 @@ pub(crate) fn codex_hooks_step(paths: &InitPaths, epoch: u64) -> StepReport {
         );
     }
     let file = codex_hooks::hooks_path(&paths.home);
-    match codex_hooks::wire(&file, epoch) {
+    match codex_hooks::wire(&file, epoch, &paths.hook_dir) {
         Ok(out) if !out.changed => {
             StepReport::already_correct(PART, "the guards are already in ~/.codex/hooks.json")
         }
@@ -503,50 +504,6 @@ pub(crate) fn telemetry_step(paths: &InitPaths, epoch: u64) -> StepReport {
             )
         },
     )
-}
-
-/// Puts the binary's directory on PATH for every shell start. A failure is
-/// reported, never fatal: the binary still runs by absolute path.
-pub(crate) fn path_step(home: &Path, setup: Option<&path::Setup>) -> StepReport {
-    let Some(setup) = setup else {
-        return StepReport::skipped("path", "not requested, or the binary location is unknown");
-    };
-    match path::ensure(home, setup) {
-        Ok(out) if !out.changed.is_empty() => {
-            let files: Vec<String> = out
-                .changed
-                .iter()
-                .map(|f| f.display().to_string())
-                .collect();
-            StepReport::wired(
-                "path",
-                format!(
-                    "added {} to PATH in {}. Open a new terminal to pick it up.",
-                    setup.bin_dir.display(),
-                    files.join(", ")
-                ),
-            )
-        }
-        Ok(out) if !out.skipped.is_empty() => {
-            let (file, why) = &out.skipped[0];
-            StepReport::skipped(
-                "path",
-                format!(
-                    "{}: {why}. Add {} to PATH by hand.",
-                    file.display(),
-                    setup.bin_dir.display()
-                ),
-            )
-        }
-        Ok(_) => StepReport::already_correct(
-            "path",
-            format!(
-                "{} is already on PATH for new shells",
-                setup.bin_dir.display()
-            ),
-        ),
-        Err(err) => StepReport::failed("path", err.to_string()),
-    }
 }
 
 /// Installs the completion files for one shell. A failure is reported,
@@ -605,12 +562,12 @@ pub(crate) fn completions_step(
     StepReport::already_correct("completions", "shell completion is already installed")
 }
 
-/// Marks `~/.config/playbook` as trusted in `~/.claude.json`, so a session
+/// Marks `~/.config/ae/playbook` as trusted in `~/.claude.json`, so a session
 /// started in that folder skips Claude Code's trust dialog. Best-effort: a
 /// missing file or any failure is reported as skipped, never as a failure.
 fn trust_config_dir_step(home: &Path) -> StepReport {
     let claude_json = home.join(".claude.json");
-    let config_dir = home.join(".config").join("playbook");
+    let config_dir = crate::common::paths::playbook_root_from(home);
     let dir = config_dir.to_string_lossy();
     if !claude_json.exists() {
         return StepReport::skipped("trust", "no ~/.claude.json yet; nothing to update");
@@ -1092,10 +1049,20 @@ fn prune_family(dir: &Path, prefix: &str, suffix: &str) {
 /// Step 2: upsert the ported hooks and guards into `settings.json`. Every
 /// `GUARD_SPECS` entry is wired (WU-13), so `wire` wires every hook
 /// and guard unconditionally; WU-14 dropped the `placed_guards` and
+/// The folder hook commands run the binary from: the stable folder that holds
+/// the running binary, as `resolve_bin_dir` finds it on PATH.
+pub fn hook_dir() -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    path::resolve_bin_dir(&path_var, &exe)
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// `claude_home` parameters `wire::wire` used to take, since the gate they
 /// fed had become permanently unreachable.
-fn wire_hooks(settings_path: &Path, epoch: u64) -> StepReport {
-    match wire::wire_at(settings_path, epoch) {
+fn wire_hooks(settings_path: &Path, epoch: u64, hook_dir: &str) -> StepReport {
+    match wire::wire_at(settings_path, epoch, hook_dir) {
         Ok(outcome) if outcome.changed => {
             StepReport::wired("hooks", "wired the ported hooks into settings.json")
         }

@@ -51,13 +51,13 @@ impl Sandbox {
         // Init no longer places statusline.sh. Seed the copy an older install
         // left, recorded the way that install recorded it.
         self.write(
-            ".config/playbook/statusline.sh",
+            ".config/ae/playbook/statusline.sh",
             "#!/bin/bash\necho shipped\n",
         );
         playbook::init::migrate::record_shipped(
             &self.home,
             "statusline",
-            &self.path(".config/playbook/statusline.sh"),
+            &self.path(".config/ae/playbook/statusline.sh"),
         );
         // Setup no longer writes a shell line (ADR 0044). Seed the block an
         // older setup left, so uninstall still has one to remove.
@@ -138,14 +138,14 @@ fn removes_everything_init_placed_and_keeps_the_users_own_content() {
         ".claude/settings.json",
         r#"{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-own"}]}]}}"#,
     );
-    sb.write(".config/playbook/memory/fact.md", "keep me\n");
+    sb.write(".config/ae/playbook/memory/fact.md", "keep me\n");
     sb.write(".claude/backups/old/settings.json", "{}\n");
-    sb.write(".config/playbook/shell/zsh/cc.zsh", "old launcher\n");
+    sb.write(".config/ae/playbook/shell/zsh/cc.zsh", "old launcher\n");
     sb.init();
     let settings_after_init = sb.read(".claude/settings.json");
     let backups_after_init = sb.backups(&sb.path(".claude"), "settings.json.bak.");
     assert!(sb.read(".zshrc").contains("playbook shell-init"));
-    assert!(sb.path(".config/playbook/statusline.sh").is_file());
+    assert!(sb.path(".config/ae/playbook/statusline.sh").is_file());
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
@@ -168,16 +168,16 @@ fn removes_everything_init_placed_and_keeps_the_users_own_content() {
         text(&out)
     );
     for gone in [
-        ".config/playbook/statusline.sh",
-        ".config/playbook/prompts/SYSTEM_PROMPT.md",
-        ".config/playbook/hooks/lib/config-hash.sh",
+        ".config/ae/playbook/statusline.sh",
+        ".config/ae/playbook/prompts/SYSTEM_PROMPT.md",
+        ".config/ae/playbook/hooks/lib/config-hash.sh",
     ] {
         assert!(!sb.path(gone).exists(), "{gone} should be removed");
     }
-    assert!(sb.path(".config/playbook/memory/fact.md").is_file());
+    assert!(sb.path(".config/ae/playbook/memory/fact.md").is_file());
     assert!(sb.path(".claude/backups/old/settings.json").is_file());
     assert_eq!(sb.backups(&sb.home, ".zshrc.bak-"), 1);
-    assert!(!sb.path(".config/playbook/shell").exists());
+    assert!(!sb.path(".config/ae/playbook/shell").exists());
     let backups = sb.backups(&sb.path(".claude"), "settings.json.bak.");
     assert!(
         backups >= backups_after_init,
@@ -224,7 +224,7 @@ fn without_yes_nothing_changes_and_it_exits_nonzero() {
     assert!(text(&out).contains("--yes"), "{}", text(&out));
     assert_eq!(sb.read(".zshrc"), rc_before);
     assert_eq!(sb.read(".claude/settings.json"), settings_before);
-    assert!(sb.path(".config/playbook/statusline.sh").is_file());
+    assert!(sb.path(".config/ae/playbook/statusline.sh").is_file());
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn dry_run_lists_the_plan_and_changes_nothing() {
     let sb = Sandbox::new("dry-run");
     sb.init();
     sb.write("bin/playbook", "#!/bin/sh\n");
-    sb.write(".config/playbook/shell/cc.zsh", "old\n");
+    sb.write(".config/ae/playbook/shell/cc.zsh", "old\n");
     let rc_before = sb.read(".zshrc");
     let settings_before = sb.read(".claude/settings.json");
     let settings_backups = sb.backups(&sb.path(".claude"), "settings.json.bak.");
@@ -244,14 +244,14 @@ fn dry_run_lists_the_plan_and_changes_nothing() {
     assert!(listed.contains("bin/playbook"), "{listed}");
     assert_eq!(sb.read(".zshrc"), rc_before);
     assert!(sb.path("bin/playbook").is_file());
-    assert!(sb.path(".config/playbook/statusline.sh").is_file());
+    assert!(sb.path(".config/ae/playbook/statusline.sh").is_file());
     assert_eq!(sb.backups(&sb.home, ".zshrc.bak-"), 0);
     assert_eq!(sb.read(".claude/settings.json"), settings_before);
     assert_eq!(
         sb.backups(&sb.path(".claude"), "settings.json.bak."),
         settings_backups
     );
-    assert!(sb.path(".config/playbook/shell/cc.zsh").is_file());
+    assert!(sb.path(".config/ae/playbook/shell/cc.zsh").is_file());
 }
 
 #[test]
@@ -287,13 +287,16 @@ fn the_binary_stays_unless_asked_for() {
 fn an_edited_statusline_script_is_kept() {
     let sb = Sandbox::new("edited");
     sb.init();
-    sb.write(".config/playbook/statusline.sh", "#!/bin/bash\necho mine\n");
+    sb.write(
+        ".config/ae/playbook/statusline.sh",
+        "#!/bin/bash\necho mine\n",
+    );
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("kept"), "{}", text(&out));
     assert!(sb
-        .read(".config/playbook/statusline.sh")
+        .read(".config/ae/playbook/statusline.sh")
         .contains("echo mine"));
 }
 
@@ -301,12 +304,15 @@ fn an_edited_statusline_script_is_kept() {
 fn an_edited_system_prompt_is_kept() {
     let sb = Sandbox::new("edited-prompt");
     sb.init();
-    sb.write(".config/playbook/prompts/SYSTEM_PROMPT.md", "my prompt\n");
+    sb.write(
+        ".config/ae/playbook/prompts/SYSTEM_PROMPT.md",
+        "my prompt\n",
+    );
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(
-        sb.read(".config/playbook/prompts/SYSTEM_PROMPT.md"),
+        sb.read(".config/ae/playbook/prompts/SYSTEM_PROMPT.md"),
         "my prompt\n"
     );
 }
@@ -315,16 +321,16 @@ fn an_edited_system_prompt_is_kept() {
 fn files_with_no_placement_record_are_kept() {
     let sb = Sandbox::new("unrecorded");
     sb.write(
-        ".config/playbook/statusline.sh",
+        ".config/ae/playbook/statusline.sh",
         "#!/bin/bash\necho theirs\n",
     );
-    sb.write(".config/playbook/prompts/SYSTEM_PROMPT.md", "theirs\n");
+    sb.write(".config/ae/playbook/prompts/SYSTEM_PROMPT.md", "theirs\n");
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(sb.path(".config/playbook/statusline.sh").is_file());
+    assert!(sb.path(".config/ae/playbook/statusline.sh").is_file());
     assert!(sb
-        .path(".config/playbook/prompts/SYSTEM_PROMPT.md")
+        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
         .is_file());
 }
 
@@ -338,7 +344,7 @@ fn a_custom_status_line_that_runs_the_placed_script_keeps_it() {
     );
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(sb.path(".config/playbook/statusline.sh").is_file());
+    assert!(sb.path(".config/ae/playbook/statusline.sh").is_file());
     assert!(sb.read(".claude/settings.json").contains("--compact"));
 }
 
@@ -435,7 +441,7 @@ fn uninstall_removes_the_codex_guards_and_keeps_the_users_own_hook() {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     let mine = r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-own-hook"}]}]}}"#;
     fs::write(&file, mine).unwrap();
-    playbook::init::codex_hooks::wire(&file, 100).expect("wire");
+    playbook::init::codex_hooks::wire(&file, 100, "/usr/local/bin").expect("wire");
     assert!(fs::read_to_string(&file).unwrap().contains("playbook hook"));
 
     // Act
@@ -632,11 +638,11 @@ fn init_telemetry_then_uninstall_removes_exactly_the_variables_init_wrote() {
 #[test]
 fn uninstall_removes_a_plugin_seen_marker_an_earlier_release_left() {
     let sb = Sandbox::new("plugin-seen");
-    sb.write(".config/playbook/plugin-seen", "1\n");
+    sb.write(".config/ae/playbook/plugin-seen", "1\n");
 
     sb.run(&["uninstall", "--yes"]);
 
-    assert!(!sb.path(".config/playbook/plugin-seen").exists());
+    assert!(!sb.path(".config/ae/playbook/plugin-seen").exists());
 }
 
 #[test]

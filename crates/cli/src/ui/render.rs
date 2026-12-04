@@ -245,8 +245,33 @@ pub fn summary(caps: &Caps, rows: &[SummaryRow], step: Step) -> String {
     out
 }
 
-/// One progress line: symbol, action, detail.
-pub fn progress_line(caps: &Caps, status: Status, name: &str, detail: &str) -> String {
+/// The word that says how a step landed. `playbook setup`, `install`,
+/// `upgrade` and `migrate` print these same four words.
+pub const CHANGED: &str = "changed";
+pub const ALREADY_DONE: &str = "already done";
+pub const SKIPPED: &str = "skipped";
+pub const FAILED: &str = "FAILED";
+
+/// The word for a status: the four step words, or a short name for the rest.
+pub fn step_word(status: Status) -> &'static str {
+    match status {
+        Status::Done => CHANGED,
+        Status::Unchanged => ALREADY_DONE,
+        Status::Skipped => SKIPPED,
+        Status::Failed => FAILED,
+        Status::Planned => "planned",
+        Status::Warn => "warning",
+        Status::Info => "info",
+    }
+}
+
+/// One step as plain text, `name: word - detail`, the same in every flow.
+pub fn plain_step(name: &str, word: &str, detail: &str) -> String {
+    format!("{name}: {word} - {detail}")
+}
+
+/// The mark that leads a progress line for `status`.
+fn mark(caps: &Caps, status: Status) -> String {
     let tone = match status {
         Status::Done => Tone::Green,
         Status::Unchanged => Tone::Dim,
@@ -256,11 +281,26 @@ pub fn progress_line(caps: &Caps, status: Status, name: &str, detail: &str) -> S
         Status::Warn => Tone::Yellow,
         Status::Info => Tone::Dim,
     };
-    let mark = paint(caps, tone, symbol(caps, status));
+    paint(caps, tone, symbol(caps, status))
+}
+
+/// One progress line: symbol, action, detail.
+pub fn progress_line(caps: &Caps, status: Status, name: &str, detail: &str) -> String {
+    let mark = mark(caps, status);
     if name.is_empty() {
         return format!("{mark} {}", sanitize(detail));
     }
     format!("{mark} {}  {}", sanitize(name), sanitize(detail))
+}
+
+/// One setup step line: the mark, then `name: word - detail`, the plain line
+/// the other flows print.
+pub fn step_line(caps: &Caps, status: Status, name: &str, detail: &str) -> String {
+    format!(
+        "{} {}",
+        mark(caps, status),
+        plain_step(&sanitize(name), step_word(status), &sanitize(detail))
+    )
 }
 
 /// How many actions landed each way.
@@ -327,14 +367,14 @@ mod tests {
 
     fn choice() -> Choice {
         Choice {
-            id: "path".into(),
-            title: "Shell PATH".into(),
-            explain: "Puts the playbook binary on PATH so hooks can find it.".into(),
+            id: "completions".into(),
+            title: "Shell completion".into(),
+            explain: "Installs tab completion for playbook and pb in your shell.".into(),
             accept: vec![
-                "Adds to ~/.zshenv: # playbook binary".into(),
-                "Adds to ~/.zshenv: export PATH=\"$HOME/.local/bin:$PATH\"".into(),
+                "Writes ~/.local/share/playbook/completions.zsh".into(),
+                "Adds one marked line to ~/.zshrc".into(),
             ],
-            decline: vec!["Nothing is written. Hooks may not find the binary.".into()],
+            decline: vec!["Nothing is written. Tab completion stays off.".into()],
             recommended: true,
             question: "Add it?".into(),
         }
@@ -343,14 +383,14 @@ mod tests {
     #[test]
     fn step_screen_plain_snapshot() {
         let got = step_screen(&Caps::plain(80), Step { index: 3, total: 7 }, &choice());
-        let want = "\nStep 3 of 7  Shell PATH  (recommended: yes)\n\
+        let want = "\nStep 3 of 7  Shell completion  (recommended: yes)\n\
 ------------------------------------------------------------\n\
-Puts the playbook binary on PATH so hooks can find it.\n\n\
+Installs tab completion for playbook and pb in your shell.\n\n\
 If you accept:\n  \
-+ Adds to ~/.zshenv: # playbook binary\n  \
-+ Adds to ~/.zshenv: export PATH=\"$HOME/.local/bin:$PATH\"\n\n\
++ Writes ~/.local/share/playbook/completions.zsh\n  \
++ Adds one marked line to ~/.zshrc\n\n\
 If you decline:\n  \
-- Nothing is written. Hooks may not find the binary.\n\n";
+- Nothing is written. Tab completion stays off.\n\n";
         assert_eq!(got, want);
     }
 

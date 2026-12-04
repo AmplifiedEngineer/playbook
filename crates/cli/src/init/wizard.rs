@@ -50,10 +50,6 @@ fn extra_lines(id: &str) -> Vec<String> {
             "Sets statusLine.command to `playbook statusline` (model, git branch, PR and cost)."
                 .to_string(),
         ],
-        "path" => vec![
-            "Adds a block that starts with `# playbook binary` and one `export PATH=...` line."
-                .to_string(),
-        ],
         "telemetry" => {
             crate::init::telemetry::plan_lines(&crate::common::home_dir().join(".claude"))
         }
@@ -87,7 +83,6 @@ pub fn decline_line(id: &str) -> &'static str {
         "plugin" => "The plugin is left as it is. Install or update it later with `playbook setup --only plugin`.",
         "hooks" => "No hooks are added. The safety guards, session helpers and usage warm-up do not run.",
         "statusline" => "Your status line stays as it is.",
-        "path" => "Your shell files are not touched. Hooks may not find playbook unless it is already on PATH.",
         "system-prompt" => "No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt.",
         "telemetry" => "No variables are written. `playbook usage` reads transcripts instead.",
         "short-name" => "No `pb` link is added, and an existing one stays. Use `playbook` in full where `pb` is missing.",
@@ -224,7 +219,7 @@ pub fn progress(caps: &Caps, steps: &[StepReport]) -> String {
     for s in steps {
         let st = status_of(s);
         statuses.push(st);
-        out.push_str(&render::progress_line(caps, st, s.name, &s.detail));
+        out.push_str(&render::step_line(caps, st, s.name, &s.detail));
         out.push('\n');
     }
     let counts = Counts::tally(&statuses);
@@ -308,10 +303,10 @@ mod tests {
             StepReport::failed("trust", "cannot write"),
         ];
         let got = progress(&Caps::plain(80), &steps);
-        assert!(got.contains("[ok] hooks  29 entries added\n"));
-        assert!(got.contains("[=] path  already set\n"));
-        assert!(got.contains("[skip] short-name  you chose off\n"));
-        assert!(got.contains("[fail] trust  cannot write\n"));
+        assert!(got.contains("[ok] hooks: changed - 29 entries added\n"));
+        assert!(got.contains("[=] path: already done - already set\n"));
+        assert!(got.contains("[skip] short-name: skipped - you chose off\n"));
+        assert!(got.contains("[fail] trust: FAILED - cannot write\n"));
         assert!(got.contains("1 done, 1 unchanged, 1 skipped, 1 failed"));
         assert!(got.contains("Fix the failed lines"));
     }
@@ -338,7 +333,7 @@ mod tests {
         let c = resolve(&Flags::default(), true, false, &mut |q, d| {
             guided_answer(&guided, q, d)
         });
-        assert!(!c.hooks && !c.statusline && !c.path);
+        assert!(!c.hooks && !c.statusline);
         assert!(!c.system_prompt && !c.short_name);
         assert!(
             !c.telemetry,

@@ -99,7 +99,7 @@ fn default_host() -> Box<dyn Host> {
 
 /// The host of the unit tests: the layout of the program this crate was
 /// extracted from, so tests written against that layout keep their meaning.
-/// Config is a nested JSON document in `<home>/.config/playbook/config.json`.
+/// Config is a nested JSON document in `<home>/.config/ae/playbook/config.json`.
 #[cfg(test)]
 struct TestHost;
 
@@ -138,7 +138,7 @@ impl Host for TestHost {
     }
 
     fn repos_marker(&self) -> Option<&str> {
-        Some("/.config/playbook/repos/")
+        Some("/.config/ae/playbook/repos/")
     }
 
     fn home_dir(&self) -> PathBuf {
@@ -148,7 +148,7 @@ impl Host for TestHost {
     }
 
     fn config_value(&self, key: &str, home: &Path) -> Option<Value> {
-        let text = std::fs::read_to_string(home.join(".config/playbook/config.json")).ok()?;
+        let text = std::fs::read_to_string(home.join(".config/ae/playbook/config.json")).ok()?;
         let mut node: Value = serde_json::from_str(&text).ok()?;
         for part in key.split('.') {
             node = node.get(part)?.clone();

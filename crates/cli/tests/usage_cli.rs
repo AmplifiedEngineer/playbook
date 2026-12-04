@@ -53,7 +53,7 @@ impl Home {
             ),
         )
         .unwrap();
-        let data = home.0.join(".config/playbook/data");
+        let data = home.0.join(".config/ae/playbook/data");
         fs::create_dir_all(&data).unwrap();
         fs::write(data.join("session-accounts.log"), "s2\ttoken:abcd1234\n").unwrap();
         home

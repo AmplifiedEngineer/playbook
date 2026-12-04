@@ -139,6 +139,7 @@ impl V025Home {
 
     fn init(&self) {
         let outcome = run(&InitPaths {
+            hook_dir: TEST_HOOK_DIR.to_string(),
             plugin: playbook::init::run::PluginRun::Skip,
             plugin_root: None,
             self_root: Some(PathBuf::from(env!("PLAYBOOK_REPO_ROOT")).join("seed")),
@@ -158,7 +159,6 @@ impl V025Home {
             pb_target: None,
             completions: None,
             attribution: playbook::init::attribution::Choice::Off { replace: false },
-            path_setup: None,
             repo: None,
         });
         assert!(outcome.ok());
@@ -618,3 +618,6 @@ fn setup_prints_the_release_notes_line_once() {
     assert!(String::from_utf8_lossy(&first.stderr).contains(&notes_line()));
     assert!(!String::from_utf8_lossy(&second.stderr).contains("playbook updated"));
 }
+
+/// The folder hook commands run from in these tests. A fixed value keeps the expected settings the same on every machine.
+const TEST_HOOK_DIR: &str = "/usr/local/bin";

@@ -158,6 +158,14 @@ fn main() {
 
 fn real_main() {
     restore_sigpipe();
+    // Before anything creates the root: a new root beside the old one is a conflict.
+    if let Ok(outcome) =
+        playbook::init::root_move::move_root(&playbook::common::session::home_dir())
+    {
+        if outcome == playbook::init::root_move::RootMove::Conflict {
+            eprintln!("playbook: both ~/.config/playbook and ~/.config/ae/playbook exist; move the old one by hand");
+        }
+    }
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     // The `pbtop` link of the Homebrew formula is the standalone dashboard,
     // without playbook's host, as the separate `pbtop` binary runs.
@@ -749,22 +757,11 @@ fn real_main() {
             } else {
                 init::self_root::resolve_or_embedded(plugin_root.as_deref(), &home)
             };
-            let path_setup = std::env::current_exe()
-                .ok()
-                .filter(|_| choices.path)
-                .map(|exe| init::path::Setup {
-                    bin_dir: init::path::resolve_bin_dir(
-                        &std::env::var_os("PATH").unwrap_or_default(),
-                        &exe,
-                    ),
-                    shell: init::path::PathShell::detect(
-                        &std::env::var("SHELL").unwrap_or_default(),
-                    ),
-                });
             let repo = manifest::check::toplevel().zip(common::paths::repo_scoped_dir(
                 common::paths::RepoScope::Worktree,
             ));
             let paths = InitPaths {
+                hook_dir: playbook::init::run::hook_dir(),
                 plugin: match (choices.plugin, force_plugin) {
                     (false, _) => init::run::PluginRun::Skip,
                     (true, false) => init::run::PluginRun::Guarded,
@@ -788,7 +785,6 @@ fn real_main() {
                     }),
                 home,
                 system_prompt,
-                path_setup,
                 hooks: choices.hooks,
                 statusline: choices.statusline,
                 security: choices.security,
@@ -2715,6 +2711,27 @@ fn real_main() {
                     eprintln!("handoff: {err}");
                     std::process::exit(1);
                 }
+            }
+        }
+        Command::Install {
+            from,
+            bin_dir,
+            yes,
+            no_setup,
+            no_migrate,
+        } => {
+            let home = common::home_dir();
+            let opts = playbook::install::Options {
+                from,
+                bin_dir: bin_dir
+                    .unwrap_or_else(|| home.join(playbook::install::DEFAULT_BIN_SUBDIR)),
+                yes,
+                no_setup,
+                no_migrate,
+            };
+            if let Err(err) = playbook::install::run(&opts, &playbook::install::Env::real(&home)) {
+                eprintln!("install: {err}");
+                std::process::exit(1);
             }
         }
         Command::Upgrade {

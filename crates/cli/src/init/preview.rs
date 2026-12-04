@@ -9,7 +9,6 @@
 use crate::init::attribution::Choice as Attribution;
 use crate::init::catalog;
 use crate::init::choices::Choices;
-use crate::init::path;
 use crate::init::run::{self, InitPaths, StepReport, StepStatus};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -21,12 +20,7 @@ const TRACKED: &[&str] = &[
     ".claude/settings.json",
     ".claude/.settings.base.json",
     ".zshrc",
-    ".zshenv",
     ".bashrc",
-    ".bash_profile",
-    ".bash_login",
-    ".profile",
-    ".config/fish/conf.d/playbook.fish",
 ];
 
 /// The part a top-level settings key belongs to.
@@ -139,7 +133,7 @@ fn added_lines(before: &str, after: &str) -> Vec<String> {
 fn verb(step: &StepReport) -> &'static str {
     match step.status {
         StepStatus::Wired => "would change",
-        StepStatus::AlreadyCorrect => "already up to date",
+        StepStatus::AlreadyCorrect => crate::ui::render::ALREADY_DONE,
         StepStatus::Skipped => "skipped",
         StepStatus::Failed => "would fail",
     }
@@ -182,6 +176,7 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
     };
     let sh = scratch.0.clone();
     let scratch_paths = InitPaths {
+        hook_dir: paths.hook_dir.clone(),
         plugin: run::PluginRun::Skip,
         plugin_root: paths.plugin_root.clone(),
         self_root: paths.self_root.clone(),
@@ -201,10 +196,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
         pb_target: paths.pb_target.clone(),
         attribution: paths.attribution,
         completions: paths.completions,
-        path_setup: paths.path_setup.as_ref().map(|s| path::Setup {
-            bin_dir: s.bin_dir.clone(),
-            shell: s.shell,
-        }),
         repo: None,
     };
     let epoch = crate::common::time::now_epoch_secs();
@@ -223,11 +214,9 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
     let attribution_step = run::attribution_step(&scratch_paths, epoch);
     let short_line =
         crate::init::pb_link::preview(scratch_paths.short_name, scratch_paths.pb_target.as_ref());
-    let path_step = run::path_step(&sh, scratch_paths.path_setup.as_ref());
-    let after_path = rc_snapshot(&sh);
+    let before_completions = rc_snapshot(&sh);
     let completions_step = run::completions_step(&sh, scratch_paths.completions.as_ref());
     let after_completions = rc_snapshot(&sh);
-    let before_rc = rc_snapshot(&paths.home);
 
     let settings_rel = ".claude/settings.json";
     let parse = |p: &Path| -> Value {
@@ -247,7 +236,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
         ("hooks", choices.hooks),
         ("statusline", choices.statusline),
         ("security", choices.security),
-        ("path", choices.path),
         ("system-prompt", choices.system_prompt),
         ("telemetry", choices.telemetry),
         ("short-name", choices.short_name),
@@ -303,16 +291,18 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
             "telemetry" => own_key_lines(&changes, id, &settings_file, &telemetry_step),
             "attribution" => own_key_lines(&changes, id, &settings_file, &attribution_step),
             "short-name" => vec![format!("pb: {short_line}")],
-            "completions" => {
-                completions_lines(paths, &completions_step, &after_path, &after_completions)
-            }
+            "completions" => completions_lines(
+                paths,
+                &completions_step,
+                &before_completions,
+                &after_completions,
+            ),
             "plugin" => vec![format!(
                 "runs: {}",
                 crate::plugin_update::planned_commands(&paths.home)
             )],
             "policy-guard" => vec![policy_guard_line(&paths.home)],
             "codex-hooks" => vec![codex_hooks_line(&paths.home)],
-            "path" => file_lines(&before_rc, &after_path, &path_step),
             _ => vec![system_prompt_line(paths)],
         };
         for line in lines {
@@ -331,7 +321,7 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
     );
     if paths.self_root.is_none() {
         out.push_str(
-            "No plugin or settings template was found. A real run writes embedded copies under ~/.config/playbook/embedded first.\n",
+            "No plugin or settings template was found. A real run writes embedded copies under ~/.config/ae/playbook/embedded first.\n",
         );
     }
     out
@@ -354,7 +344,7 @@ fn policy_guard_line(home: &Path) -> String {
     use crate::hooks::policy_guard::{stored_enabled, ENABLED_KEY};
     match stored_enabled(home) {
         true => format!("{ENABLED_KEY} is already true"),
-        false => format!("stores {ENABLED_KEY} true in ~/.config/playbook"),
+        false => format!("stores {ENABLED_KEY} true in ~/.config/ae/playbook"),
     }
 }
 
@@ -419,7 +409,7 @@ fn completions_lines(
             let rel = file.strip_prefix(&paths.home).ok()?.to_str()?;
             Some(match read(file) {
                 None => format!("{}: add the file", tilde(rel)),
-                Some(have) if have == *text => format!("{}: already up to date", tilde(rel)),
+                Some(have) if have == *text => format!("{}: already done", tilde(rel)),
                 Some(have)
                     if setup.shell == Shell::Zsh && completion::loader_is_ours(have.as_bytes()) =>
                 {
@@ -439,7 +429,7 @@ fn completions_lines(
 }
 
 fn system_prompt_line(paths: &InitPaths) -> String {
-    let rel = ".config/playbook/prompts/SYSTEM_PROMPT.md";
+    let rel = ".config/ae/playbook/prompts/SYSTEM_PROMPT.md";
     let dest = paths.home.join(rel);
     let shown = tilde(rel);
     let source = paths
@@ -450,7 +440,7 @@ fn system_prompt_line(paths: &InitPaths) -> String {
     match (source, read(&dest)) {
         (None, _) => format!("{shown}: skipped, no system prompt found to copy"),
         (Some(_), None) => format!("{shown}: add the file"),
-        (Some(s), Some(d)) if s == d => format!("{shown}: already up to date"),
+        (Some(s), Some(d)) if s == d => format!("{shown}: already done"),
         (Some(_), Some(_)) => {
             format!("{shown}: refresh the file, or keep your copy when you edited it")
         }
@@ -465,7 +455,7 @@ fn always_lines(paths: &InitPaths) -> Vec<String> {
         let text = match part.id {
             "memory-migration" => {
                 if old.is_dir() && !root.join("memory/.migration-complete").exists() {
-                    "~/.claude/memory moves to ~/.config/playbook/memory".to_string()
+                    "~/.claude/memory moves to ~/.config/ae/playbook/memory".to_string()
                 } else {
                     "nothing to move".to_string()
                 }
@@ -478,12 +468,12 @@ fn always_lines(paths: &InitPaths) -> Vec<String> {
                 } else if crate::trust::is_trusted(&json, &dir) {
                     "already trusted".to_string()
                 } else {
-                    "~/.claude.json: mark ~/.config/playbook as trusted".to_string()
+                    "~/.claude.json: mark ~/.config/ae/playbook as trusted".to_string()
                 }
             }
             "config-hash" => {
                 if root.join("hooks/lib/config-hash.sh").is_file() {
-                    "remove ~/.config/playbook/hooks/lib/config-hash.sh".to_string()
+                    "remove ~/.config/ae/playbook/hooks/lib/config-hash.sh".to_string()
                 } else {
                     "nothing to remove".to_string()
                 }

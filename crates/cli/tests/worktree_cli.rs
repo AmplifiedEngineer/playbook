@@ -204,6 +204,7 @@ fn sweep_removes_a_landed_unlocked_wu_convention_worktree() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -250,6 +251,7 @@ fn sweep_dry_run_reports_without_removing_a_landed_unlocked_wu_convention_worktr
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -315,6 +317,7 @@ fn sweep_leaves_an_unlanded_wu_convention_worktree_alone() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -382,6 +385,7 @@ fn sweep_leaves_a_worktree_locked_by_a_live_pid_alone() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -566,6 +570,7 @@ fn sweep_removes_a_worktree_locked_by_a_dead_pid_via_double_force() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -679,6 +684,7 @@ fn build_landed_wu_fixture(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -933,6 +939,7 @@ fn sweep_never_removes_the_worktree_it_is_invoked_from() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -1084,6 +1091,7 @@ fn sweep_aborts_when_git_worktree_list_fails() {
 /// for the `test-owner/test-repo` fixture there).
 fn repo_config_path(home: &Path) -> PathBuf {
     home.join(".config")
+        .join("ae")
         .join("playbook")
         .join("repos")
         .join("acme")
@@ -1229,6 +1237,7 @@ fn remove_refuses_an_unlanded_worktree_and_exits_nonzero() {
         &repo_root,
         &home
             .join(".config")
+            .join("ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -1295,9 +1304,9 @@ fn worktree_sweep_alias_reports_busy() {
     let home = home.canonicalize().expect("home resolves");
     let wu_path = add_detached_worktree(
         &repo_root,
-        &home.join(".config/playbook/repos/acme/widgets/wt-abc123/worktrees/plan-slug/wu-1"),
+        &home.join(".config/ae/playbook/repos/acme/widgets/wt-abc123/worktrees/plan-slug/wu-1"),
     );
-    fs::create_dir_all(home.join(".config/playbook/gc/.lock")).expect("hand made lock");
+    fs::create_dir_all(home.join(".config/ae/playbook/gc/.lock")).expect("hand made lock");
 
     // Act
     let out = run_playbook(&repo_root, &home, &["worktree", "sweep"]);

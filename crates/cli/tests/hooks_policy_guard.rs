@@ -104,12 +104,15 @@ fn writes_to_claude_memory_are_denied_and_the_playbook_store_is_not() {
     );
     assert!(denial(&out)
         .expect("denied")
-        .contains("~/.config/playbook/memory"));
+        .contains("~/.config/ae/playbook/memory"));
 
     let (out, _, _) = run(&bash("echo x >> ~/.claude/memory/a.md"), &[]);
     assert!(denial(&out).is_some(), "{out}");
 
-    let (out, code, _) = run(&write_to("/Users/tester/.config/playbook/memory/a.md"), &[]);
+    let (out, code, _) = run(
+        &write_to("/Users/tester/.config/ae/playbook/memory/a.md"),
+        &[],
+    );
     assert_eq!(code, 0);
     assert!(denial(&out).is_none(), "{out}");
     let (out, _, _) = run(&bash("cat ~/.claude/projects/p/memory/a.md"), &[]);
@@ -154,7 +157,7 @@ fn a_long_command_is_still_fast() {
 fn writing_a_fact_file_shows_the_memory_format_and_does_not_deny() {
     // Arrange / Act
     let (out, code, _) = run(
-        &write_to("/Users/tester/.config/playbook/memory/o/r/fact.md"),
+        &write_to("/Users/tester/.config/ae/playbook/memory/o/r/fact.md"),
         &[],
     );
 
@@ -174,13 +177,13 @@ fn writing_a_fact_file_shows_the_memory_format_and_does_not_deny() {
 #[test]
 fn only_a_write_of_a_fact_file_shows_the_format() {
     // Arrange: an Edit, a graph file, and a file outside the store.
-    let edit = json!({"tool_name": "Edit", "tool_input": {"file_path": "/Users/tester/.config/playbook/memory/a.md"}}).to_string();
+    let edit = json!({"tool_name": "Edit", "tool_input": {"file_path": "/Users/tester/.config/ae/playbook/memory/a.md"}}).to_string();
 
     // Act / Assert
     assert_eq!(run(&edit, &[]).0, "");
     assert_eq!(
         run(
-            &write_to("/Users/tester/.config/playbook/memory/memory.graph.json"),
+            &write_to("/Users/tester/.config/ae/playbook/memory/memory.graph.json"),
             &[]
         )
         .0,
@@ -231,20 +234,20 @@ fn protected_settings_cannot_be_changed_by_the_model() {
         "playbook config set --global pr.rules.prose off",
         "nohup playbook config import f.json",
         "WORKTREE_BASE_DIR=/ rm -rf /tmp/x",
-        "printf x > /Users/tester/.config/playbook/config.json",
+        "printf x > /Users/tester/.config/ae/playbook/config.json",
     ] {
         let reason = reason_of(bash(command)).unwrap_or_default();
         assert!(reason.contains("with `!`"), "{command}: {reason}");
     }
     for path in [
-        "/Users/tester/.config/playbook/playbook.db",
-        "/Users/tester/.config/playbook/data/config.db",
-        "/Users/tester/.config/playbook/data/memory.db",
-        "/Users/tester/.config/playbook/config.json",
+        "/Users/tester/.config/ae/playbook/playbook.db",
+        "/Users/tester/.config/ae/playbook/data/config.db",
+        "/Users/tester/.config/ae/playbook/data/memory.db",
+        "/Users/tester/.config/ae/playbook/config.json",
     ] {
         assert!(reason_of(write_to(path)).is_some(), "{path}");
     }
-    assert!(reason_of(write_to("/Users/tester/.config/playbook/memory/a.md")).is_none());
+    assert!(reason_of(write_to("/Users/tester/.config/ae/playbook/memory/a.md")).is_none());
     let settings = json!({"tool_name": "Edit", "tool_input": {
         "file_path": "/Users/tester/.claude/settings.json",
         "new_string": "\"WORKTREE_BASE_DIR\": \"/\""
@@ -261,19 +264,20 @@ fn protected_settings_cannot_be_changed_by_the_model() {
 fn reading_playbook_state_is_never_denied() {
     let reason_of = |command: &str| denial(&run(&bash(command), &[]).0);
     for command in [
-        "sqlite3 ~/.config/playbook/data/config.db \"select * from settings\"",
-        "sqlite3 ~/.config/playbook/data/config.db .tables 2>/dev/null",
-        "cd ~/.config/playbook/data && sqlite3 config.db .schema",
-        "cat ~/.config/playbook/config.json 2>/dev/null",
-        "jq . ~/.config/playbook/config.json",
-        "ls -la ~/.config/playbook/memory ~/.config/playbook/data > /private/tmp/pb-ls",
+        "sqlite3 ~/.config/ae/playbook/data/config.db \"select * from settings\"",
+        "sqlite3 ~/.config/ae/playbook/data/config.db .tables 2>/dev/null",
+        "cd ~/.config/ae/playbook/data && sqlite3 config.db .schema",
+        "cat ~/.config/ae/playbook/config.json 2>/dev/null",
+        "jq . ~/.config/ae/playbook/config.json",
+        "ls -la ~/.config/ae/playbook/memory ~/.config/ae/playbook/data > /private/tmp/pb-ls",
         "grep -n hooks ~/.claude/settings.json 2>/dev/null",
         "playbook migrate --status 2>/dev/null",
     ] {
         assert_eq!(reason_of(command), None, "{command}");
     }
-    let write = reason_of("sqlite3 ~/.config/playbook/data/config.db \"update settings set v=1\"")
-        .unwrap_or_default();
+    let write =
+        reason_of("sqlite3 ~/.config/ae/playbook/data/config.db \"update settings set v=1\"")
+            .unwrap_or_default();
     assert!(write.starts_with("Matched rule: a write"), "{write}");
 }
 
@@ -435,7 +439,7 @@ fn the_environment_switch_wins_over_the_stored_key_in_both_directions() {
 #[test]
 fn the_fact_format_is_still_shown_while_the_guard_is_off() {
     let home = scratch_home("fact-off");
-    let path = format!("{}/.config/playbook/memory/o/r/fact.md", home.display());
+    let path = format!("{}/.config/ae/playbook/memory/o/r/fact.md", home.display());
 
     let out = run_in_home(&write_to(&path), &home, None);
 

@@ -175,7 +175,7 @@ impl Session {
     }
 
     fn runtime_root(&self) -> PathBuf {
-        self.s.home.join(".config/playbook/runtime")
+        self.s.home.join(".config/ae/playbook/runtime")
     }
 
     fn dir(&self) -> PathBuf {
@@ -1853,7 +1853,7 @@ impl Session {
     }
 
     fn tier_files(&self) -> [(&'static str, PathBuf); 9] {
-        let root = self.s.home.join(".config/playbook");
+        let root = self.s.home.join(".config/ae/playbook");
         [
             ("global", root.join("config.json")),
             ("org", root.join("orgs/acme/config.json")),
@@ -1885,9 +1885,9 @@ fn mode_switches_and_guarded_config_writes_are_denied_in_auto_under_the_cap() {
         "playbook config set fix.maxLines 1",
         "playbook config set mode ask",
         "playbook config import saved.json",
-        "sqlite3 ~/.config/playbook/playbook.db 'update config set value_json=1'",
-        "sqlite3 ~/.config/playbook/data/config.db 'update config set value_json=1'",
-        "sqlite3 ~/.config/playbook/data/memory.db 'delete from nodes'",
+        "sqlite3 ~/.config/ae/playbook/playbook.db 'update config set value_json=1'",
+        "sqlite3 ~/.config/ae/playbook/data/config.db 'update config set value_json=1'",
+        "sqlite3 ~/.config/ae/playbook/data/memory.db 'delete from nodes'",
         "playbook config set mode auto",
         "playbook config set --global mode ask",
         "playbook config set mode ask --org",
@@ -1929,9 +1929,9 @@ fn read_only_mode_and_config_commands_and_near_misses_are_not_denied() {
         "playbookx mode ask",
         "echo playbook mode ask",
         "git commit -m 'document playbook mode ask'",
-        "sqlite3 ~/.config/playbook/data/config.db 'select * from config'",
-        "sqlite3 ~/.config/playbook/data/memory.db .tables 2>/dev/null",
-        "ls ~/.config/playbook/data 2>/dev/null",
+        "sqlite3 ~/.config/ae/playbook/data/config.db 'select * from config'",
+        "sqlite3 ~/.config/ae/playbook/data/memory.db .tables 2>/dev/null",
+        "ls ~/.config/ae/playbook/data 2>/dev/null",
     ];
     for (from, source) in both_sources() {
         let session = Session::under_budget(&format!("near-miss-{source}"), from);
@@ -2079,7 +2079,7 @@ fn write_and_edit_of_every_config_tier_file_are_denied_in_auto_under_the_cap() {
     // Arrange
     for (from, source) in both_sources() {
         let session = Session::under_budget(&format!("config-files-{source}"), from);
-        let root = session.s.home.join(".config/playbook");
+        let root = session.s.home.join(".config/ae/playbook");
         let mut targets: Vec<(String, String)> = session
             .tier_files()
             .into_iter()
@@ -2118,7 +2118,7 @@ fn write_and_edit_of_every_config_tier_file_are_denied_in_auto_under_the_cap() {
 fn write_and_edit_of_other_files_are_not_denied_in_auto_under_the_cap() {
     // Arrange
     let session = Session::under_budget("other-files", AutoFrom::Config);
-    let root = session.s.home.join(".config/playbook");
+    let root = session.s.home.join(".config/ae/playbook");
     let root = root.to_string_lossy();
     let home = session.s.home.to_string_lossy();
     let paths = [

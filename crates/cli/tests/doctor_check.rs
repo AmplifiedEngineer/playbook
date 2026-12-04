@@ -377,7 +377,7 @@ fn l3_warns_on_a_read_only_rc_with_a_permissions_hint() {
 #[test]
 fn l4_passes_when_the_system_prompt_is_placed() {
     let b = Box::new("l4");
-    let dir = b.home().join(".config/playbook/prompts");
+    let dir = b.home().join(".config/ae/playbook/prompts");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("SYSTEM_PROMPT.md"), "x").unwrap();
     assert_eq!(
@@ -417,7 +417,7 @@ fn l4_is_info_when_the_prompt_is_off_or_missing() {
 fn l4_warns_when_the_system_prompt_is_unreadable() {
     use std::os::unix::fs::PermissionsExt;
     let b = Box::new("l4u");
-    let dir = b.home().join(".config/playbook/prompts");
+    let dir = b.home().join(".config/ae/playbook/prompts");
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("SYSTEM_PROMPT.md");
     fs::write(&file, "x").unwrap();
@@ -927,7 +927,7 @@ fn the_sync_row_shows_only_when_sync_is_enabled() {
     let dir = b.stub("bin", "1.2.3", true);
     let pbsync = dir.join("pbsync");
     playbook::testing::write_stub(&pbsync, "#!/bin/sh\n").unwrap();
-    let data = b.home().join(".config/playbook/data");
+    let data = b.home().join(".config/ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
 
     // Act
@@ -950,7 +950,7 @@ fn the_sync_row_shows_only_when_sync_is_enabled() {
 
 fn wire_all(b: &Box) -> PathBuf {
     let path = b.home().join(".claude/settings.json");
-    playbook::init::wire::wire(&path).unwrap();
+    playbook::init::wire::wire(&path, "/usr/local/bin").unwrap();
     path
 }
 
@@ -1378,7 +1378,7 @@ fn hints(rows: &[&Value]) -> String {
 
 /// Records a collector on `port` and settings that point at it.
 fn point_settings_at_collector(b: &Box, port: u16) {
-    let data = b.home().join(".config/playbook/data");
+    let data = b.home().join(".config/ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
     fs::write(
         data.join("collector.json"),
@@ -1702,7 +1702,7 @@ fn a_port_in_settings_that_differs_from_the_collector_warns() {
         r#"{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"1","OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:2"}}"#,
     );
     fs::write(
-        b.home().join(".config/playbook/telemetry-env.json"),
+        b.home().join(".config/ae/playbook/telemetry-env.json"),
         r#"{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:2"}"#,
     )
     .unwrap();
@@ -1722,7 +1722,7 @@ fn a_port_in_settings_that_differs_from_the_collector_warns() {
 fn rows_from_the_last_day_pass() {
     let b = Box::new("tel-rows");
     point_settings_at_collector(&b, free_port());
-    let db = b.home().join(".config/playbook/data/usage.db");
+    let db = b.home().join(".config/ae/playbook/data/usage.db");
     let conn = playbook::usage::db::open_db(&db).unwrap();
     playbook::usage::telemetry_db::migrate_up(&conn).unwrap();
     let now = i64::try_from(
@@ -1761,7 +1761,7 @@ fn rows_from_the_last_day_pass() {
 fn the_config_key_off_is_reported_as_info() {
     let b = Box::new("tel-config-off");
     b.settings("{}");
-    let cfg = b.home().join(".config/playbook");
+    let cfg = b.home().join(".config/ae/playbook");
     fs::create_dir_all(&cfg).unwrap();
     fs::write(cfg.join("config.json"), r#"{"usage":{"telemetry":"off"}}"#).unwrap();
 
@@ -1830,7 +1830,7 @@ fn doctor_shows_the_release_check_and_warns_only_for_a_newer_release() {
     let older = Box::new("update-older");
     for (b, latest) in [(&newer, "999.0.0"), (&older, "0.0.1")] {
         playbook::state::set(
-            &b.home().join(".config/playbook"),
+            &b.home().join(".config/ae/playbook"),
             playbook::update::check::CACHE_KEY,
             &format!(r#"{{"checked_at":1792024626,"latest":"{latest}"}}"#),
         )
@@ -2304,7 +2304,7 @@ mod completion_row {
         // Arrange
         let b = Box::new("compl-layer3-marker");
         let legacy = format!(
-            "source \"$HOME/.config/playbook/shell/zsh/cc.zsh\"  {MARKER}\n{}  {MARKER}\n",
+            "source \"$HOME/.config/ae/playbook/shell/zsh/cc.zsh\"  {MARKER}\n{}  {MARKER}\n",
             playbook::init::rcfile::SOURCE_LINE
         );
         fs::write(zshrc(&b), legacy).unwrap();
@@ -2369,4 +2369,95 @@ fn a_pbtop_at_the_running_version_or_none_adds_no_row() {
 
     assert!(pbtop_rows(&same).is_empty(), "{same:?}");
     assert!(pbtop_rows(&none).is_empty(), "{none:?}");
+}
+
+// Layer 7: the folder each playbook hook command runs from
+
+/// The folder of the binary the doctor runs: its hook_dir() is this folder
+/// when no PATH entry resolves to it, which the scratch PATH never does.
+fn own_binary_dir() -> String {
+    Path::new(env!("CARGO_BIN_EXE_playbook"))
+        .parent()
+        .unwrap()
+        .display()
+        .to_string()
+}
+
+fn hook_folder_settings(cmd: &str) -> String {
+    format!(r#"{{"hooks":{{"PreToolUse":[{}]}}}}"#, hook(cmd))
+}
+
+#[test]
+fn a_full_path_hook_in_this_binarys_folder_passes() {
+    let own = own_binary_dir();
+    let b = Box::new("l7-own");
+    b.settings(&hook_folder_settings(&format!(
+        "{own}/playbook hook policy-guard"
+    )));
+    let rows = b.run(&[], "/bin/zsh", None);
+    let t = text(&layer(&rows, "7"));
+    assert!(!t.contains("WARN"), "{t}");
+    assert!(
+        t.contains(&format!(
+            "PASS playbook hook commands run this binary ({own})"
+        )),
+        "{t}"
+    );
+}
+
+#[test]
+fn a_full_path_hook_in_another_folder_warns_and_names_both_folders() {
+    let own = own_binary_dir();
+    let old = "/opt/old-playbook/bin";
+    let b = Box::new("l7-other");
+    b.settings(&hook_folder_settings(&format!(
+        "{old}/playbook hook policy-guard"
+    )));
+    let rows = b.run(&[], "/bin/zsh", None);
+    let l7 = layer(&rows, "7");
+    let warn = l7
+        .iter()
+        .find(|r| r["level"] == "WARN")
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    let message = warn["message"].as_str().unwrap();
+    assert_eq!(
+        message,
+        format!("the hook runs {old}/playbook but this binary is in {own}")
+    );
+    assert_eq!(
+        warn["hint"],
+        "run `playbook setup` to point hooks at this binary."
+    );
+}
+
+#[test]
+fn a_bare_hook_command_warns_that_it_needs_path() {
+    let b = Box::new("l7-bare");
+    b.settings(&hook_folder_settings("playbook hook policy-guard"));
+    let rows = b.run(&[], "/bin/zsh", None);
+    let l7 = layer(&rows, "7");
+    let warn = l7
+        .iter()
+        .find(|r| r["level"] == "WARN")
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert_eq!(
+        warn["message"],
+        "the hook uses the bare name, which needs PATH"
+    );
+    assert_eq!(
+        warn["hint"],
+        "run `playbook setup` to point hooks at this binary."
+    );
+}
+
+#[test]
+fn a_non_playbook_command_is_ignored_by_the_folder_check() {
+    let b = Box::new("l7-foreign");
+    b.settings(&hook_folder_settings(
+        "/opt/other-tool/bin/tool hook policy-guard",
+    ));
+    let rows = b.run(&[], "/bin/zsh", None);
+    let l7 = layer(&rows, "7");
+    assert!(l7.iter().all(|r| r["level"] != "WARN"), "{rows:?}");
+    assert_eq!(l7.len(), 1, "{rows:?}");
 }

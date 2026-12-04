@@ -8,7 +8,7 @@
 //! Migrates the whole memory store as a single reported step named `memory`:
 //! renames `~/.claude/memory/graph.json` to `memory.graph.json` if the old
 //! filename is still present, then moves the whole `~/.claude/memory` tree to
-//! `$HOME/.config/playbook/memory`, then self-heals a stray `graph.json` left
+//! `$HOME/.config/ae/playbook/memory`, then self-heals a stray `graph.json` left
 //! behind at that new location. The rename is an internal precondition the
 //! move needs (it copies whatever filenames are present, so a move before
 //! the rename would strand the old filename at the new location), not a
@@ -139,7 +139,7 @@ fn rename_legacy_graph_file(claude_home: &Path) -> StepReport {
 }
 
 /// Best-effort self-heal for a stray `graph.json` found at the NEW root
-/// (`<home>/.config/playbook/memory`) after the move above, distinct from
+/// (`<home>/.config/ae/playbook/memory`) after the move above, distinct from
 /// `rename_legacy_graph_file`'s own OLD-root check. A stray new-root file
 /// can arrive by paths the move itself never touches (an interrupted older
 /// build, a manual copy), so this is not redundant with the move's own
@@ -172,7 +172,7 @@ fn rename_legacy_graph_file_at_new_root(home: &Path) {
 }
 
 /// Moves the whole `<claude_home>/memory` tree to
-/// `<home>/.config/playbook/memory`, verifying a fallback copy before the
+/// `<home>/.config/ae/playbook/memory`, verifying a fallback copy before the
 /// sentinel is written and the source deleted.
 fn move_memory_root(home: &Path, claude_home: &Path) -> StepReport {
     let old_root = claude_home.join("memory");
@@ -564,7 +564,7 @@ mod tests {
     }
 
     fn new_root_of(home: &Path) -> PathBuf {
-        home.join(".config").join("playbook").join("memory")
+        crate::common::paths::playbook_root_from(home).join("memory")
     }
 
     #[test]

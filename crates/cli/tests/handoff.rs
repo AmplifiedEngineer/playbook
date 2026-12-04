@@ -76,12 +76,15 @@ impl Env {
     }
 
     fn handoff_dir(&self) -> PathBuf {
-        self.home.join(".config/playbook/runtime/handoff")
+        self.home.join(".config/ae/playbook/runtime/handoff")
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(self.home.join(".config/playbook/runtime/session-start.log"))
-            .unwrap_or_default()
+        fs::read_to_string(
+            self.home
+                .join(".config/ae/playbook/runtime/session-start.log"),
+        )
+        .unwrap_or_default()
     }
 }
 
@@ -194,7 +197,7 @@ fn a_clear_start_injects_the_handoff_archives_it_and_logs_the_start() {
         stdout.contains("INJECT-ME"),
         "the hook must inject it: {stdout}"
     );
-    let index = fs::read_to_string(env.home.join(".config/playbook/gc/index.jsonl")).unwrap();
+    let index = fs::read_to_string(env.home.join(".config/ae/playbook/gc/index.jsonl")).unwrap();
     assert!(index.contains("\"state\":\"done\""), "{index}");
     assert!(
         !fs::read_dir(env.handoff_dir())
@@ -279,7 +282,7 @@ fn status_shows_the_clear_event_and_the_counts() {
 fn a_read_only_runtime_dir_does_not_fail_the_hook() {
     use std::os::unix::fs::PermissionsExt;
     let env = Env::new("ro");
-    let runtime = env.home.join(".config/playbook/runtime");
+    let runtime = env.home.join(".config/ae/playbook/runtime");
     fs::create_dir_all(&runtime).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o500)).unwrap();
 
@@ -715,7 +718,7 @@ fn repo_env(tag: &str) -> Env {
 impl Env {
     fn repo_handoff_dir(&self) -> PathBuf {
         self.home
-            .join(".config/playbook/repos/acme/widgets/handoff")
+            .join(".config/ae/playbook/repos/acme/widgets/handoff")
     }
 }
 

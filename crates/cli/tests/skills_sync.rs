@@ -304,7 +304,7 @@ fn now_secs() -> u64 {
 }
 
 fn root(home: &Path) -> PathBuf {
-    home.join(".config/playbook")
+    home.join(".config/ae/playbook")
 }
 
 fn state_value(home: &Path, key: &str) -> Option<String> {

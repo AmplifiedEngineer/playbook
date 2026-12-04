@@ -125,13 +125,30 @@ fn json(raw: &str) -> Value {
     serde_json::from_str(raw).expect("valid JSON")
 }
 
+/// The folder the golden files name for hook commands. The test binary runs from
+/// its own build folder, so its hook commands are rewritten to this before a compare.
+const GOLDEN_HOOK_DIR: &str = "/usr/local/bin";
+
+fn normalize_hook_dir(raw: &str) -> String {
+    let bin_dir = std::path::Path::new(env!("CARGO_BIN_EXE_playbook"))
+        .parent()
+        .expect("the binary has a folder");
+    raw.replace(
+        &format!("{}/playbook hook ", bin_dir.display()),
+        &format!("{GOLDEN_HOOK_DIR}/playbook hook "),
+    )
+}
+
 #[test]
 fn a_clean_install_matches_the_golden_settings() {
     let sb = Sandbox::new("golden-clean");
     let (settings, base) = golden("init.clean-install.json");
     // Attribution ON writes nothing to a file with no attribution key.
     sb.init("/bin/bash", &["--attribution"]);
-    assert_eq!(json(&sb.read(".claude/settings.json")), json(&settings));
+    assert_eq!(
+        json(&normalize_hook_dir(&sb.read(".claude/settings.json"))),
+        json(&settings)
+    );
     assert_eq!(json(&sb.read(".claude/.settings.base.json")), json(&base));
 }
 
@@ -145,7 +162,10 @@ fn a_contested_key_matches_the_golden_bytes_and_leaves_a_skip_report() {
     );
     // Attribution ON writes nothing to a file with no attribution key.
     sb.init("/bin/bash", &["--attribution"]);
-    assert_eq!(sb.read(".claude/settings.json"), settings);
+    assert_eq!(
+        normalize_hook_dir(&sb.read(".claude/settings.json")),
+        settings
+    );
     assert_eq!(sb.read(".claude/.settings.base.json"), base);
     assert!(sb.count(".claude", "settings-merge-skipped.") >= 1);
 }
@@ -168,13 +188,13 @@ fn a_yes_run_places_settings_guards_and_the_prompt_and_touches_no_rc_file() {
         "the retired guard is wired"
     );
     assert!(sb.path(".claude/.settings.base.json").is_file());
-    assert!(!sb.path(".config/playbook/statusline.sh").exists());
+    assert!(!sb.path(".config/ae/playbook/statusline.sh").exists());
     assert!(!sb.path(".zshrc").exists());
     assert!(!sb.path(".bashrc").exists());
     assert!(!sb.path(".claude/shell").exists());
-    assert!(!sb.path(".config/playbook/shell").exists());
+    assert!(!sb.path(".config/ae/playbook/shell").exists());
     assert!(sb
-        .path(".config/playbook/prompts/SYSTEM_PROMPT.md")
+        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
         .is_file());
 }
 
@@ -276,9 +296,13 @@ fn yes_turns_every_part_on_in_a_scratch_home() {
         "telemetry"
     );
     assert!(settings.contains("\"attribution\""), "attribution OFF");
-    assert!(sb.path(".zshenv").is_file(), "path: {}", text(&out));
+    assert!(
+        !sb.path(".zshenv").exists(),
+        "a PATH block was written: {}",
+        text(&out)
+    );
     assert!(sb
-        .path(".config/playbook/prompts/SYSTEM_PROMPT.md")
+        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
         .is_file());
     assert!(String::from_utf8_lossy(&config.stdout).contains("true (source: global)"));
     assert_eq!(
@@ -306,7 +330,7 @@ fn yes_keeps_the_prompt_off_on_an_earlier_install_and_after_a_no() {
         (&said_no, &second, "systemPrompt.enabled is false"),
     ] {
         assert!(!sb
-            .path(".config/playbook/prompts/SYSTEM_PROMPT.md")
+            .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
             .exists());
         let said = text(out);
         assert!(said.contains(reason), "{said}");
@@ -320,7 +344,7 @@ fn yes_keeps_the_prompt_off_on_an_earlier_install_and_after_a_no() {
 #[test]
 fn no_system_prompt_stores_false_and_only_system_prompt_turns_it_back_on() {
     let sb = Sandbox::new("prompt-no-then-yes");
-    let prompt = ".config/playbook/prompts/SYSTEM_PROMPT.md";
+    let prompt = ".config/ae/playbook/prompts/SYSTEM_PROMPT.md";
 
     let off = sb.init("/bin/bash", &["--no-system-prompt"]);
     let stored_off = sb.config_get("systemPrompt.enabled");
@@ -396,7 +420,7 @@ fn the_system_prompt_flag_places_the_prompt_where_the_launcher_reads_it() {
     )
     .unwrap();
     assert_eq!(
-        sb.read(".config/playbook/prompts/SYSTEM_PROMPT.md"),
+        sb.read(".config/ae/playbook/prompts/SYSTEM_PROMPT.md"),
         shipped
     );
     assert!(!sb.path(".claude/prompts").exists());
@@ -406,7 +430,7 @@ fn the_system_prompt_flag_places_the_prompt_where_the_launcher_reads_it() {
 fn a_run_refreshes_an_installed_prompt_and_an_unattended_one_adds_none() {
     let sb = Sandbox::new("prompt-refresh");
     sb.write(
-        ".config/playbook/prompts/SYSTEM_PROMPT.md",
+        ".config/ae/playbook/prompts/SYSTEM_PROMPT.md",
         "a stale copy\n",
     );
     sb.init("/bin/bash", &[]);
@@ -415,14 +439,14 @@ fn a_run_refreshes_an_installed_prompt_and_an_unattended_one_adds_none() {
     )
     .unwrap();
     assert_eq!(
-        sb.read(".config/playbook/prompts/SYSTEM_PROMPT.md"),
+        sb.read(".config/ae/playbook/prompts/SYSTEM_PROMPT.md"),
         shipped
     );
 
     let fresh = Sandbox::new("prompt-absent");
     fresh.init_raw("/bin/bash", &["--no-telemetry"]);
     assert!(!fresh
-        .path(".config/playbook/prompts/SYSTEM_PROMPT.md")
+        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
         .exists());
 }
 
@@ -451,7 +475,7 @@ fn a_plain_run_twice_is_byte_identical_and_makes_no_new_backups() {
     let again = text(&sb.init("/bin/bash", &[]));
     for step in ["settings", "hooks"] {
         assert!(
-            again.contains(&format!("[=] {step}  ")),
+            again.contains(&format!("[=] {step}: already done - ")),
             "{step} rewrote: {again}"
         );
     }
@@ -466,7 +490,7 @@ fn no_hooks_leaves_every_hook_entry_out_and_says_so() {
     let h = Sandbox::new("no-hooks");
     let out = h.init("/bin/zsh", &["--no-hooks"]);
     let t = text(&out);
-    assert!(t.contains("[skip] hooks  "), "{t}");
+    assert!(t.contains("[skip] hooks: skipped - "), "{t}");
     let settings = h.read(".claude/settings.json");
     assert!(!settings.contains("playbook hook"), "{settings}");
     assert!(

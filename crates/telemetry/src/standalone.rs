@@ -3,7 +3,7 @@
 
 //! The host used when none is installed: `pbtop` as its own program.
 //!
-//! Data is the single file `~/.config/playbook/data/usage.db`, shared with
+//! Data is the single file `~/.config/ae/playbook/data/usage.db`, shared with
 //! playbook. Settings are playbook's own (see `config`), so both tools always
 //! see the same ones.
 

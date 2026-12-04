@@ -452,7 +452,7 @@ const EMBEDDED_RULES: [(&str, &str); 4] = [
 
 /// The root `playbook pr rules` reads: the resolved plugin when it holds every
 /// file the rules need, else the copies compiled into this binary, written
-/// under `~/.config/playbook/embedded/<version>/plugin`.
+/// under `~/.config/ae/playbook/embedded/<version>/plugin`.
 pub fn rules_root(resolved: Option<Resolved>, home: &Path) -> Option<Resolved> {
     resolved
         .filter(|r| {
@@ -788,7 +788,7 @@ mod tests {
         assert_eq!((from_full.root, from_full.source), (full, Source::Cache));
         assert_eq!(from_partial.source, Source::Embedded);
         let from_partial = from_partial.root;
-        assert!(from_partial.starts_with(home.join(".config/playbook/embedded")));
+        assert!(from_partial.starts_with(home.join(".config/ae/playbook/embedded")));
         assert_eq!(from_partial, from_none);
         for (rel, _) in EMBEDDED_RULES {
             assert!(from_none.join(rel).is_file(), "{rel}");

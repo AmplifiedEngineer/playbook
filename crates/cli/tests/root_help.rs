@@ -12,6 +12,7 @@ use std::process::Output;
 const USER: &[&str] = &[
     "setup",
     "hooks",
+    "install",
     "uninstall",
     "upgrade",
     "plugin",

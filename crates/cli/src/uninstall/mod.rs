@@ -5,7 +5,7 @@
 //!
 //! It removes only what playbook placed: the hook entries and status line
 //! `init` wrote into `settings.json`, the managed launcher block in the rc
-//! files, the files `init` copies under `~/.config/playbook`, and the two
+//! files, the files `init` copies under `~/.config/ae/playbook`, and the two
 //! installer scripts in `~/.claude`, a collector service file an older setup left, and the
 //! unedited skill folders `skills sync` wrote. The binary and its rc `PATH`
 //! block go only on request. Memory, the data folder with every database, settings the
@@ -35,7 +35,7 @@ pub struct Report {
     pub errors: Vec<String>,
 }
 
-/// Files `init` copies under `~/.config/playbook`, relative to it, with the
+/// Files `init` copies under `~/.config/ae/playbook`, relative to it, with the
 /// migration key that tracks user edits where one exists.
 const PLACED: &[(&str, Option<&str>)] = &[
     ("statusline.sh", Some("statusline")),
@@ -98,7 +98,7 @@ pub fn run(opts: &Options) -> Report {
         && fs::read_to_string(claude_home.join("settings.json"))
             .is_ok_and(|text| text.contains("playbook/statusline.sh"));
 
-    let config_dir = opts.home.join(".config").join("playbook");
+    let config_dir = crate::common::paths::playbook_root_from(&opts.home);
     for (rel, key) in PLACED {
         let path = config_dir.join(rel);
         if !path.is_file() {
@@ -131,6 +131,7 @@ pub fn run(opts: &Options) -> Report {
             let _ = fs::remove_dir(config_dir.join(rel));
         }
     }
+    remove_root_symlink(&opts.home, &config_dir, verb, opts.dry_run, &mut report);
     remove_claude_home_files(&claude_home, verb, opts.dry_run, &mut report);
     synced_skills_step(opts, &mut report);
 
@@ -139,6 +140,17 @@ pub fn run(opts: &Options) -> Report {
     }
     manual_steps(&opts.home, &mut report);
     report
+}
+
+/// Removes the symlink that `root_move` left at the old root, and only that
+/// symlink: a real folder or a link to somewhere else stays.
+fn remove_root_symlink(home: &Path, root: &Path, verb: &str, dry_run: bool, report: &mut Report) {
+    let legacy = crate::common::paths::legacy_root_from(home);
+    let is_our_link = fs::symlink_metadata(&legacy).is_ok_and(|m| m.file_type().is_symlink())
+        && fs::read_link(&legacy).is_ok_and(|target| target == root);
+    if is_our_link {
+        remove_file(&legacy, verb, dry_run, report);
+    }
 }
 
 /// The skill folders `playbook skills sync` wrote for other agents. Only the

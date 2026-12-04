@@ -57,11 +57,12 @@ fn claude_home_of(home: &Path) -> PathBuf {
 }
 
 fn dest_path(home: &Path) -> PathBuf {
-    home.join(".config/playbook/prompts/SYSTEM_PROMPT.md")
+    home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
 }
 
 fn base_paths(home: &Path, system_prompt: bool) -> InitPaths {
     InitPaths {
+        hook_dir: TEST_HOOK_DIR.to_string(),
         plugin: playbook::init::run::PluginRun::Skip,
         plugin_root: None,
         self_root: Some(self_root()),
@@ -85,7 +86,6 @@ fn base_paths(home: &Path, system_prompt: bool) -> InitPaths {
         pb_target: None,
         completions: None,
         attribution: playbook::init::attribution::Choice::Skip,
-        path_setup: None,
         repo: None,
     }
 }
@@ -188,3 +188,6 @@ fn system_prompt_false_but_existing_stale_copy_is_refreshed() {
         "the stale copy should now match the shipped prompt"
     );
 }
+
+/// The folder hook commands run from in these tests. A fixed value keeps the expected settings the same on every machine.
+const TEST_HOOK_DIR: &str = "/usr/local/bin";

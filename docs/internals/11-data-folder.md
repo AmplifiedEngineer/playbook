@@ -1,6 +1,6 @@
 # Data folder
 
-Every database a playbook tool creates lives in `~/.config/playbook/data`, shared by `playbook`, `pbtop` and `playbook-code`. It is owner only (mode 0700) and is made when the first database opens. `playbook path data` prints it.
+Every database a playbook tool creates lives in `~/.config/ae/playbook/data`, shared by `playbook`, `pbtop` and `playbook-code`. It is owner only (mode 0700) and is made when the first database opens. `playbook path data` prints it.
 
 ## What is in it
 
@@ -15,7 +15,7 @@ Every database a playbook tool creates lives in `~/.config/playbook/data`, share
 | `watch.lock` | The one-instance lock of watch mode, held by the OS while a watch process runs | Yes |
 | `code/<owner>/<repo>/store-v<N>.sqlite3` | The code index of a repo: one store for all its worktrees, with a `<worktree-id>.lock` run lock beside it | Yes: `playbook code index` rebuilds it |
 
-Per-worktree gate files keep worktrees of one repo apart, as the old `repos/<owner>/<repo>/<worktree-id>/` folders did. The code store holds one manifest per worktree and one copy of each distinct file content, so worktrees share the parsing work and the disk, and a query still sees only its own worktree's paths. Memory facts stay Markdown files under `~/.config/playbook/memory` and are the source of truth for `memory.db`. Plans, implement notes and worktree folders stay under `repos/`.
+Per-worktree gate files keep worktrees of one repo apart, as the old `repos/<owner>/<repo>/<worktree-id>/` folders did. The code store holds one manifest per worktree and one copy of each distinct file content, so worktrees share the parsing work and the disk, and a query still sees only its own worktree's paths. Memory facts stay Markdown files under `~/.config/ae/playbook/memory` and are the source of truth for `memory.db`. Plans, implement notes and worktree folders stay under `repos/`.
 
 ## How databases got here
 
@@ -23,10 +23,10 @@ Earlier versions kept these files elsewhere:
 
 | Now | Before |
 |---|---|
-| `data/config.db` | `~/.config/playbook/playbook.db` |
-| `data/memory.db` | `~/.config/playbook/memory/memory.graph.json` |
-| `data/gate/<owner>/<repo>/<worktree-id>.db` | `~/.config/playbook/repos/<owner>/<repo>/<worktree-id>/state.db` |
-| `data/code/<owner>/<repo>/store-v<N>.sqlite3` | `data/code/<owner>/<repo>/<worktree-id>.db`, and before that `~/.config/playbook/repos/<owner>/<repo>/<worktree-id>/code/index.sqlite3` |
+| `data/config.db` | `~/.config/ae/playbook/playbook.db` |
+| `data/memory.db` | `~/.config/ae/playbook/memory/memory.graph.json` |
+| `data/gate/<owner>/<repo>/<worktree-id>.db` | `~/.config/ae/playbook/repos/<owner>/<repo>/<worktree-id>/state.db` |
+| `data/code/<owner>/<repo>/store-v<N>.sqlite3` | `data/code/<owner>/<repo>/<worktree-id>.db`, and before that `~/.config/ae/playbook/repos/<owner>/<repo>/<worktree-id>/code/index.sqlite3` |
 
 The first command that needs a database moves the old file. The move never deletes data found nowhere else:
 
@@ -68,7 +68,7 @@ Version 6 of `usage.db` added the `request_id` column to `usage_events` (empty b
 
 ## Cache folder
 
-Files that can be fetched again live in `~/.config/playbook/cache`, next to the data folder and not in it. `pbtop` keeps `litellm-prices.json` there, a trimmed copy of LiteLLM's price list that it downloads at most once a day, and `litellm-prices.stamp`, the time of the last attempt. Both are safe to delete: the next run prices from the list built into the program and downloads again. `usage.priceRefresh` set to `off` stops the download. `playbook uninstall` and `playbook gc` leave the folder alone, as it holds two small files that one daily download replaces.
+Files that can be fetched again live in `~/.config/ae/playbook/cache`, next to the data folder and not in it. `pbtop` keeps `litellm-prices.json` there, a trimmed copy of LiteLLM's price list that it downloads at most once a day, and `litellm-prices.stamp`, the time of the last attempt. Both are safe to delete: the next run prices from the list built into the program and downloads again. `usage.priceRefresh` set to `off` stops the download. `playbook uninstall` and `playbook gc` leave the folder alone, as it holds two small files that one daily download replaces.
 
 ## Look at it
 
@@ -86,7 +86,7 @@ A third row, `sync`, appears only when `sync.json` in the same folder turns usag
 
 ## Repo folders
 
-Files that are not databases live under `~/.config/playbook/repos/<owner>/<repo>/`, where `<owner>/<repo>` comes from the `origin` remote. The folder is the same from every checkout and every worktree of the repo, so anyone can work the path out with `git remote get-url origin`.
+Files that are not databases live under `~/.config/ae/playbook/repos/<owner>/<repo>/`, where `<owner>/<repo>` comes from the `origin` remote. The folder is the same from every checkout and every worktree of the repo, so anyone can work the path out with `git remote get-url origin`.
 
 | Folder | Holds | Printed by |
 |---|---|---|

@@ -88,7 +88,11 @@ fn rebuild_of_a_generated_corpus_pins_the_similarity_edges() {
         playbook::testing::run_id()
     ));
     let _ = fs::remove_dir_all(&home);
-    let mem = home.join(".config").join("playbook").join("memory");
+    let mem = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&mem).unwrap();
     write_corpus(&mem);
 

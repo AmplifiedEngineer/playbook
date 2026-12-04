@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn an_invalid_theme_value_in_the_config_file_falls_back_to_the_default_theme() {
         let home = scratch_home("unknown-theme");
-        let file = home.join(".config/playbook/config.json");
+        let file = home.join(".config/ae/playbook/config.json");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, r#"{"usage.theme": "solarized"}"#).unwrap();
         let (value, _, ignored) = resolve_valid("usage.theme", &home, None).unwrap();
