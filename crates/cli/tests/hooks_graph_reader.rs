@@ -30,7 +30,13 @@ fn scratch_home(tag: &str) -> PathBuf {
         "playbook-wu5-{}-{tag}-{n}",
         playbook::testing::run_id()
     ));
-    fs::create_dir_all(home.join(".config").join("ae").join("playbook").join("memory")).unwrap();
+    fs::create_dir_all(
+        home.join(".config")
+            .join("ae")
+            .join("playbook")
+            .join("memory"),
+    )
+    .unwrap();
     // The hook relativises the edited path with `git rev-parse --show-toplevel`,
     // so it needs a real repo. Giving each scratch home its own removes the
     // dependency on THIS tree being a checkout, which is what made all eight

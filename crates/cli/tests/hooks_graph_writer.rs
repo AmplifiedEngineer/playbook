@@ -32,7 +32,13 @@ fn scratch_home(tag: &str) -> PathBuf {
         "playbook-wu5-{}-{tag}-{n}",
         playbook::testing::run_id()
     ));
-    fs::create_dir_all(home.join(".config").join("ae").join("playbook").join("memory")).unwrap();
+    fs::create_dir_all(
+        home.join(".config")
+            .join("ae")
+            .join("playbook")
+            .join("memory"),
+    )
+    .unwrap();
     home
 }
 
@@ -1194,7 +1200,11 @@ fn permission_checks_are_enforced(dir: &Path) -> bool {
 fn memory_rebuild_subcommand_fails_loud_when_a_subdirectory_cannot_be_read() {
     // Arrange
     let home = scratch_home("unreadable-subdir-cli");
-    let mem_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let mem_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     write_fact(
         &home,
         "seed.md",
@@ -1248,7 +1258,11 @@ fn memory_rebuild_subcommand_fails_loud_when_a_subdirectory_cannot_be_read() {
 fn hook_rebuild_path_stays_silent_on_stdout_but_reports_unreadable_subdirectory_on_stderr() {
     // Arrange
     let home = scratch_home("unreadable-subdir-hook");
-    let mem_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let mem_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     write_fact(
         &home,
         "seed.md",

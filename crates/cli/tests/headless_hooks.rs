@@ -50,7 +50,11 @@ fn world(tag: &str) -> World {
         "origin",
         "https://github.com/acme/widgets.git",
     ]);
-    let mem = home.join(".config").join("ae").join("playbook").join("memory");
+    let mem = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&mem).unwrap();
     let graph = format!(
         r#"{{"nodes":[{{"id":"g1","name":"{MEMORY_FACT}","description":"stripes","scope":"global","type":"user","pinned":true}}],"edges":[]}}"#

@@ -109,7 +109,10 @@ fn writes_to_claude_memory_are_denied_and_the_playbook_store_is_not() {
     let (out, _, _) = run(&bash("echo x >> ~/.claude/memory/a.md"), &[]);
     assert!(denial(&out).is_some(), "{out}");
 
-    let (out, code, _) = run(&write_to("/Users/tester/.config/ae/playbook/memory/a.md"), &[]);
+    let (out, code, _) = run(
+        &write_to("/Users/tester/.config/ae/playbook/memory/a.md"),
+        &[],
+    );
     assert_eq!(code, 0);
     assert!(denial(&out).is_none(), "{out}");
     let (out, _, _) = run(&bash("cat ~/.claude/projects/p/memory/a.md"), &[]);
@@ -272,8 +275,9 @@ fn reading_playbook_state_is_never_denied() {
     ] {
         assert_eq!(reason_of(command), None, "{command}");
     }
-    let write = reason_of("sqlite3 ~/.config/ae/playbook/data/config.db \"update settings set v=1\"")
-        .unwrap_or_default();
+    let write =
+        reason_of("sqlite3 ~/.config/ae/playbook/data/config.db \"update settings set v=1\"")
+            .unwrap_or_default();
     assert!(write.starts_with("Matched rule: a write"), "{write}");
 }
 

@@ -37,7 +37,10 @@ fn mem_dir_of(claude_home: &Path) -> PathBuf {
 }
 
 fn new_root_of(home: &Path) -> PathBuf {
-    home.join(".config").join("ae").join("playbook").join("memory")
+    home.join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory")
 }
 
 #[test]

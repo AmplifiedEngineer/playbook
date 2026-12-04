@@ -80,8 +80,11 @@ impl Env {
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(self.home.join(".config/ae/playbook/runtime/session-start.log"))
-            .unwrap_or_default()
+        fs::read_to_string(
+            self.home
+                .join(".config/ae/playbook/runtime/session-start.log"),
+        )
+        .unwrap_or_default()
     }
 }
 

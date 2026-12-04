@@ -165,7 +165,11 @@ fn session_init_injects_the_graph_backed_slice() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-graph");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -212,7 +216,11 @@ fn session_init_caps_the_ranked_memory_block() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-cap");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     let padding = "x".repeat(140);
     let nodes: Vec<String> = (1..=120)
@@ -266,7 +274,11 @@ fn session_init_falls_back_to_a_native_graph_read() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-native");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -327,11 +339,19 @@ fn session_init_native_fallback_malformed_graph_emits_no_memory_block() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-malformed");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     // The graph lives in memory.db now; a file that is not a database is the
     // unreadable case.
-    let data_dir = home.join(".config").join("ae").join("playbook").join("data");
+    let data_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("data");
     fs::create_dir_all(&data_dir).unwrap();
     fs::write(data_dir.join("memory.db"), "{not valid json").unwrap();
 
@@ -364,7 +384,11 @@ fn session_init_native_fallback_empty_graph_emits_no_memory_block() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-no-nodes");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(&memory_dir, r#"{"edges":[]}"#);
 
@@ -475,7 +499,11 @@ fn session_init_outside_a_git_repo_emits_no_memory_block() {
     fs::create_dir_all(&non_repo_dir).unwrap();
 
     let home = work.join("home-graph");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -552,7 +580,13 @@ fn session_init_surfaces_a_failed_migration_on_stderr_not_stdout() {
     let locked_dir = legacy_mem_dir.join("no-access");
     fs::create_dir_all(&locked_dir).unwrap();
     fs::write(locked_dir.join("secret.md"), "secret content").unwrap();
-    fs::create_dir_all(home.join(".config").join("ae").join("playbook").join("memory")).unwrap();
+    fs::create_dir_all(
+        home.join(".config")
+            .join("ae")
+            .join("playbook")
+            .join("memory"),
+    )
+    .unwrap();
 
     if !permission_checks_are_enforced(&locked_dir) {
         eprintln!(
@@ -607,7 +641,11 @@ fn session_init_injects_a_pinned_fact_independent_of_general_memory_slice() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-pinned");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -648,7 +686,11 @@ fn session_init_injects_a_promoted_fact_independent_of_general_memory_slice() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-promoted");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -694,7 +736,11 @@ fn a_pinned_fact_from_a_different_repo_does_not_inject() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-pinned-other-repo");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -727,7 +773,11 @@ fn a_global_promoted_fact_injects_regardless_of_repo() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-promoted-global");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -767,7 +817,11 @@ fn an_org_scoped_promoted_fact_injects_for_a_sibling_repo_under_the_same_owner()
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-promoted-org");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -807,7 +861,11 @@ fn an_org_scoped_promoted_fact_does_not_leak_to_a_different_owner() {
     init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
 
     let home = work.join("home-promoted-org-other-owner");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(
         &memory_dir,
@@ -1524,11 +1582,19 @@ fn runtime_and_cc_state_migration_leaves_old_root_untouched() {
     fs::create_dir_all(&old_cc_state).unwrap();
     fs::write(old_cc_state.join("legacy-project"), "old-hash-content").unwrap();
 
-    let new_runtime_root = home.join(".config").join("ae").join("playbook").join("runtime");
+    let new_runtime_root = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("runtime");
     fs::create_dir_all(&new_runtime_root).unwrap();
     fs::write(new_runtime_root.join("sentinel"), "new-root-marker").unwrap();
 
-    let new_cc_state = home.join(".config").join("ae").join("playbook").join("cc-state");
+    let new_cc_state = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("cc-state");
     fs::create_dir_all(&new_cc_state).unwrap();
     fs::write(new_cc_state.join("other-project"), "new-hash-content").unwrap();
 
@@ -2337,7 +2403,11 @@ fn ranked_world(tag: &str, graph: &str, signals: Option<&str>) -> (PathBuf, Path
     let repo_dir = work.join("repo");
     init_repo_with_origin(&repo_dir, "git@github.com:acme/widget.git");
     let home = work.join("home");
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     playbook::testing::write_graph_fixture(&memory_dir, graph);
     if let Some(signals) = signals {
@@ -2412,7 +2482,11 @@ fn session_init_never_writes_to_the_memory_store() {
     );
     let signals = r#"{"nodes":{"acme/widget/pinned-fact":{"hits":2}}}"#;
     let (repo_dir, home) = ranked_world("rank-readonly", &graph, Some(signals));
-    let memory_dir = home.join(".config").join("ae").join("playbook").join("memory");
+    let memory_dir = home
+        .join(".config")
+        .join("ae")
+        .join("playbook")
+        .join("memory");
     // The ranking reads these two files; the one-off migration marker that
     // session start has always written is outside this check.
     let snapshot = |dir: &Path| -> Vec<Vec<u8>> {

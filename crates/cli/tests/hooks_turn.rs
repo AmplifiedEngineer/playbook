@@ -936,7 +936,10 @@ mod memory_capture {
     /// `$HOME/.config/ae/playbook/memory`, matching how the hooks derive the shared
     /// memory root.
     fn memory_dir_for(home: &Path) -> PathBuf {
-        home.join(".config").join("ae").join("playbook").join("memory")
+        home.join(".config")
+            .join("ae")
+            .join("playbook")
+            .join("memory")
     }
 
     /// The graph database beside the memory folder `mem_dir`: its file time is
