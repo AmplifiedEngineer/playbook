@@ -297,6 +297,14 @@ jiff-static 0.2.38
   Licence: Unlicense OR MIT
   Copyright: Andrew Gallant
 
+jiff-tzdb 0.1.9
+  Licence: Unlicense OR MIT
+  Copyright: Andrew Gallant
+
+jiff-tzdb-platform 0.1.3
+  Licence: Unlicense OR MIT
+  Copyright: Andrew Gallant
+
 js-sys 0.3.106
   Licence: MIT OR Apache-2.0
   Copyright: The wasm-bindgen Developers

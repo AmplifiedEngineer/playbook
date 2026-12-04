@@ -10,7 +10,8 @@
 
 use crate::account_store::err;
 use crate::tz::Zone;
-use chrono::{NaiveDate, NaiveDateTime};
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::Offset;
 use playbook_store::{
     named_params, Connection, OptionalExtension, Transaction, TransactionBehavior,
 };
@@ -48,14 +49,15 @@ const TABLES: [(&str, &str); 2] = [
 /// `zone`, as epoch seconds.
 pub fn parse_time(text: &str, zone: Zone) -> Result<i64, String> {
     let text = text.trim();
-    let naive = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S")
-        .or_else(|_| NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M"))
-        .or_else(|_| {
-            NaiveDate::parse_from_str(text, "%Y-%m-%d")
-                .map(|d| d.and_hms_opt(0, 0, 0).unwrap_or_default())
-        })
-        .map_err(|_| format!("cannot read the time {text:?}; use 2026-11-01T00:00"))?;
-    let guess = naive.and_utc().timestamp();
+    let unreadable = || format!("cannot read the time {text:?}; use 2026-11-01T00:00");
+    let wall = DateTime::strptime("%Y-%m-%dT%H:%M:%S", text)
+        .or_else(|_| DateTime::strptime("%Y-%m-%dT%H:%M", text))
+        .or_else(|_| Date::strptime("%Y-%m-%d", text).map(|d| d.to_datetime(Time::midnight())))
+        .map_err(|_| unreadable())?;
+    let guess = Offset::UTC
+        .to_timestamp(wall)
+        .map_err(|_| unreadable())?
+        .as_second();
     Ok(guess - zone.offset_at(guess - zone.offset_at(guess)))
 }
 
