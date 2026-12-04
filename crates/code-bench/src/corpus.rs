@@ -4,7 +4,8 @@
 //! The corpus manifest and the fetcher. The manifest pins every repo by
 //! commit and every tool by version. The fetcher clones through an injected
 //! transport, retries with backoff through an injected sleeper, caches by
-//! commit, rejects CRLF checkouts and never fetches submodules.
+//! commit, rejects checkouts that change line endings and never fetches
+//! submodules.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -27,7 +28,6 @@ pub const MAX_FETCH_ATTEMPTS: u32 = 3;
 pub const BACKOFF_BASE: Duration = Duration::from_secs(2);
 
 const COMMIT_HEX_LEN: usize = 40;
-const NUL_PROBE_BYTES: usize = 8 * 1024;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CorpusError {
@@ -43,7 +43,7 @@ pub enum CorpusError {
         attempts: u32,
         last: String,
     },
-    #[error("repo {repo} has CRLF line endings in {path}")]
+    #[error("repo {repo} changed the line endings of {path} at checkout")]
     Crlf { repo: String, path: String },
     #[error("io error: {0}")]
     Io(String),
@@ -245,25 +245,30 @@ pub fn fetch(
     })
 }
 
-/// The first text file under `root` that holds a CRLF pair, outside `.git`.
+/// The first tracked file under `root` whose working-tree line endings differ
+/// from the committed ones. A file committed with CRLF is upstream content and
+/// passes. `git ls-files --eol` reports `i/<index eol> w/<worktree eol>`.
 fn find_crlf(root: &Path) -> Result<Option<String>, CorpusError> {
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let path = entry?.path();
-            if path.file_name().is_some_and(|n| n == ".git") {
-                continue;
-            }
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            let data = fs::read(&path)?;
-            let probe = &data[..data.len().min(NUL_PROBE_BYTES)];
-            if !probe.contains(&0) && data.windows(2).any(|w| w == b"\r\n") {
-                let rel = path.strip_prefix(root).unwrap_or(&path);
-                return Ok(Some(rel.display().to_string()));
-            }
+    let out = Command::new("git")
+        .args(["ls-files", "-z", "--eol"])
+        .current_dir(root)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()?;
+    if !out.status.success() {
+        let reason = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(CorpusError::Io(reason));
+    }
+    for record in out.stdout.split(|byte| *byte == b'\0') {
+        let text = String::from_utf8_lossy(record);
+        let Some((eol, path)) = text.split_once('\t') else {
+            continue;
+        };
+        let mut columns = eol.split_whitespace();
+        let index = columns.next().unwrap_or_default();
+        let worktree = columns.next().unwrap_or_default();
+        if worktree.contains("crlf") && !index.contains("crlf") {
+            return Ok(Some(path.to_string()));
         }
     }
     Ok(None)
@@ -319,7 +324,35 @@ mod tests {
             for (name, body) in &self.files {
                 fs::write(dest.join(name), body).map_err(|e| e.to_string())?;
             }
+            git(dest, &["init", "--quiet"]);
+            git(dest, &["add", "."]);
+            git(dest, &["commit", "--quiet", "-m", "checkout"]);
             Ok(())
+        }
+    }
+
+    /// Commits `files` in a new repo and returns its path and HEAD commit.
+    fn committed_repo(tag: &str, files: &[(&str, &[u8])]) -> (PathBuf, String) {
+        let dir = scratch_dir(tag);
+        fs::create_dir_all(&dir).unwrap();
+        for (name, body) in files {
+            fs::write(dir.join(name), body).unwrap();
+        }
+        git(&dir, &["init", "--quiet"]);
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "--quiet", "-m", "upstream"]);
+        let commit = git(&dir, &["rev-parse", "HEAD"]);
+        (dir, commit)
+    }
+
+    /// Clones through git, then rewrites a tracked file with CRLF endings, as a
+    /// checkout with line-ending conversion would.
+    struct ConvertingCheckout;
+
+    impl Transport for ConvertingCheckout {
+        fn clone_at(&self, url: &str, commit: &str, dest: &Path) -> Result<(), String> {
+            GitTransport.clone_at(url, commit, dest)?;
+            fs::write(dest.join("w.txt"), b"a\r\nb\r\n").map_err(|e| e.to_string())
         }
     }
 
@@ -413,15 +446,26 @@ mod tests {
     }
 
     #[test]
-    fn crlf_checkout_fails_and_is_not_cached() {
-        let cache = scratch_dir("fetch-crlf");
-        let transport = Counting {
-            files: vec![("w.txt", b"a\r\nb\r\n")],
-            ..Counting::ok()
-        };
-        let err = fetch(&repo(), &cache, &transport, &Recording::default()).unwrap_err();
+    fn committed_crlf_is_upstream_content_and_fetches() {
+        let cache = scratch_dir("fetch-crlf-upstream");
+        let (upstream, commit) = committed_repo("crlf-upstream", &[("w.txt", b"a\r\nb\r\n")]);
+        let mut pinned = repo();
+        pinned.url = upstream.to_str().unwrap().to_string();
+        pinned.commit = commit;
+        let dir = fetch(&pinned, &cache, &GitTransport, &Recording::default()).unwrap();
+        assert!(dir.join("w.txt").is_file());
+    }
+
+    #[test]
+    fn crlf_added_by_checkout_fails_and_is_not_cached() {
+        let cache = scratch_dir("fetch-crlf-convert");
+        let (upstream, commit) = committed_repo("crlf-convert", &[("w.txt", b"a\nb\n")]);
+        let mut pinned = repo();
+        pinned.url = upstream.to_str().unwrap().to_string();
+        pinned.commit = commit.clone();
+        let err = fetch(&pinned, &cache, &ConvertingCheckout, &Recording::default()).unwrap_err();
         assert!(matches!(err, CorpusError::Crlf { ref path, .. } if path == "w.txt"));
-        assert!(!cache.join(SHA).exists());
+        assert!(!cache.join(commit).exists());
     }
 
     #[test]

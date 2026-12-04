@@ -13,9 +13,9 @@
           "precision_bps": 7500,
           "recall_bps": 10000,
           "correct": 6,
-          "bytes": 3790,
-          "tokens": 1910,
-          "bytes_per_correct": 632
+          "bytes": 3808,
+          "tokens": 1922,
+          "bytes_per_correct": 635
         },
         {
           "kind": "refs",
@@ -24,9 +24,9 @@
           "precision_bps": 5833,
           "recall_bps": 10000,
           "correct": 7,
-          "bytes": 2310,
-          "tokens": 1235,
-          "bytes_per_correct": 330
+          "bytes": 2319,
+          "tokens": 1241,
+          "bytes_per_correct": 331
         }
       ]
     },
@@ -41,9 +41,9 @@
           "precision_bps": 7500,
           "recall_bps": 10000,
           "correct": 6,
-          "bytes": 3838,
-          "tokens": 1930,
-          "bytes_per_correct": 640
+          "bytes": 3856,
+          "tokens": 1942,
+          "bytes_per_correct": 643
         },
         {
           "kind": "refs",
@@ -52,9 +52,9 @@
           "precision_bps": 8750,
           "recall_bps": 10000,
           "correct": 7,
-          "bytes": 1963,
-          "tokens": 995,
-          "bytes_per_correct": 280
+          "bytes": 1972,
+          "tokens": 1001,
+          "bytes_per_correct": 282
         }
       ]
     },
@@ -69,9 +69,9 @@
           "precision_bps": 10000,
           "recall_bps": 10000,
           "correct": 5,
-          "bytes": 2715,
-          "tokens": 1359,
-          "bytes_per_correct": 543
+          "bytes": 2730,
+          "tokens": 1369,
+          "bytes_per_correct": 546
         },
         {
           "kind": "refs",
@@ -80,9 +80,9 @@
           "precision_bps": 7778,
           "recall_bps": 10000,
           "correct": 7,
-          "bytes": 2002,
-          "tokens": 1042,
-          "bytes_per_correct": 286
+          "bytes": 2011,
+          "tokens": 1048,
+          "bytes_per_correct": 287
         }
       ]
     },
@@ -97,9 +97,9 @@
           "precision_bps": 10000,
           "recall_bps": 10000,
           "correct": 5,
-          "bytes": 2633,
-          "tokens": 1336,
-          "bytes_per_correct": 527
+          "bytes": 2648,
+          "tokens": 1346,
+          "bytes_per_correct": 530
         },
         {
           "kind": "refs",
@@ -108,9 +108,9 @@
           "precision_bps": 7778,
           "recall_bps": 10000,
           "correct": 7,
-          "bytes": 2029,
-          "tokens": 1052,
-          "bytes_per_correct": 290
+          "bytes": 2038,
+          "tokens": 1058,
+          "bytes_per_correct": 291
         }
       ]
     },
@@ -125,9 +125,9 @@
           "precision_bps": 7500,
           "recall_bps": 10000,
           "correct": 6,
-          "bytes": 3715,
-          "tokens": 1888,
-          "bytes_per_correct": 619
+          "bytes": 3733,
+          "tokens": 1900,
+          "bytes_per_correct": 622
         },
         {
           "kind": "refs",
@@ -136,9 +136,9 @@
           "precision_bps": 7000,
           "recall_bps": 10000,
           "correct": 7,
-          "bytes": 2288,
-          "tokens": 1198,
-          "bytes_per_correct": 327
+          "bytes": 2297,
+          "tokens": 1204,
+          "bytes_per_correct": 328
         }
       ]
     }
