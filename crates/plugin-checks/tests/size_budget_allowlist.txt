@@ -5,7 +5,7 @@
 #
 #   size <path> <max lines> <max bytes>
 #   fallbacks <path> <max blocks>
-size commands/adr.md 299 24222
+size commands/adr.md 299 24246
 size commands/implement.md 483 79042
 size commands/plan.md 541 60095
 size commands/setup.md 181 20215

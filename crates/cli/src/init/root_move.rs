@@ -74,8 +74,20 @@ fn move_locked(old: &Path, new: &Path) -> io::Result<RootMove> {
         return Ok(RootMove::Conflict);
     }
     fs::rename(old, new)?;
-    std::os::unix::fs::symlink(new, old)?;
+    link_old_to_new(old, new)?;
     Ok(RootMove::Moved)
+}
+
+/// Leaves a symlink at the old path on Unix. Windows needs elevated rights to
+/// create a symlink, so the old path is left empty there.
+#[cfg(unix)]
+fn link_old_to_new(old: &Path, new: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(new, old)
+}
+
+#[cfg(not(unix))]
+fn link_old_to_new(_old: &Path, _new: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
