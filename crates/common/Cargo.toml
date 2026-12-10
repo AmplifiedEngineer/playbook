@@ -15,7 +15,7 @@ path = "src/lib.rs"
 
 [dependencies]
 playbook-store = { path = "../store" }
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 sha2 = "=0.11.0"
 
 [target.'cfg(unix)'.dependencies]
