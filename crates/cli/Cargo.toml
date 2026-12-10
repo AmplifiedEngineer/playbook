@@ -30,7 +30,7 @@ playbook-store = { path = "../store" }
 playbook-telemetry = { path = "../telemetry" }
 regex = "=1.13.1"
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 sha2 = "=0.11.0"
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 
