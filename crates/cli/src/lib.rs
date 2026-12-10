@@ -2153,7 +2153,7 @@ pub enum CommitCommand {
         #[arg(long, requires = "json")]
         args_stdin: bool,
     },
-    /// Commit, rebase when behind, and push
+    /// Commit, rebase an unpushed branch when behind, and push
     ///
     /// Reads the message from stdin, or from `--message-file`. With `-A`,
     /// `-m` or `--json` it drafts the message with a small model (Haiku),

@@ -134,12 +134,12 @@ Commit, rebase and push. Intent: commit-run. If the session's tool map lists it,
 
 1. Write the message to a file in the scratchpad through a quoted heredoc.
 2. Commit with `git commit [--amend] [--signoff] [--gpg-sign] --file <file>`. Add `--signoff` unless `--no-signoff` was passed, the `commit.signOff` setting is `false` (read it when the tool map lists config-get; the default is `true`), the message already has a `Signed-off-by` line, or an executable `prepare-commit-msg` or `commit-msg` hook writes one itself (a hook that only checks for the trailer does not count). Add `--gpg-sign` whenever `git config --get user.signingkey` prints a key. If the commit fails (a hook), stop and push nothing.
-3. Rebase when behind: take `origin/main`, else `origin/master` (whichever `git rev-parse --verify` finds). Run `git fetch origin <name> --quiet`; if `git rev-list --count HEAD..<base>` is above 0, run `git rebase <base> --quiet`. If neither ref exists, skip items 3 and 4 and push. If the rebase cannot start or hits a conflict, run `git rebase --abort` if one is in progress, and say "Run 'git rebase <base>' manually."
+3. Rebase when behind, only on a branch that is not on origin yet: take `origin/main`, else `origin/master` (whichever `git rev-parse --verify` finds). Run `git fetch origin <name> --quiet`; if `git rev-list --count HEAD..<base>` is above 0, run `git rebase <base> --quiet` when `git ls-remote --exit-code --heads origin <branch>` exits 2. When the branch is already on origin, skip the rebase and say "Branch is <n> commits behind <base>. To rebase, run 'git rebase <base>' and push with --force-with-lease by hand." If neither ref exists, skip items 3 and 4 and push. If the rebase cannot start or hits a conflict, run `git rebase --abort` if one is in progress, and say "Run 'git rebase <base>' manually."
 4. If `git rev-list --merges <base>..HEAD` lists anything, stop: "ERROR: <n> merge commit(s) on this branch. Run 'git rebase <base>' to remove them."
 5. Push with `git push origin HEAD:refs/heads/<branch>`:
    - Auto mode, and `git ls-remote --exit-code --heads origin <branch>` exits 2 (no remote branch): push plainly.
-   - Auto mode after an amend or a rebase in this run: push nothing and report "PARKED: pushing '<branch>' would need a force, and auto mode never forces. The commit is local only."
-   - Ask mode after an amend or a rebase in this run: add `--force-with-lease`.
+   - Auto mode after an amend of a branch already on origin: push nothing and report "PARKED: pushing '<branch>' would need a force, and auto mode never forces. The commit is local only."
+   - Ask mode after an amend of a branch already on origin: add `--force-with-lease`.
    - Otherwise push plainly. A rejected plain push is never retried as a force: report "Run 'git pull --rebase origin <branch>', resolve any conflict by hand, then push again."
 6. Print `Pushed: <git log -1 --oneline> -> origin/<branch>`.
 

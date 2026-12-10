@@ -377,7 +377,7 @@ pub fn run_inline(
     };
     let pushed = verdict == "PUSHED" || verdict == "CONFLICT";
     let rebased = log.contains("Rebasing") && !log.contains("Rebase conflict");
-    let forced = pushed && !auto && (parsed.amend || rebased);
+    let forced = pushed && log.contains(run::FORCED_LINE);
     // After a refusal the HEAD commit is not ours, so it is not reported.
     let (commit, message) = if pushed {
         (sha, message.lines().next().unwrap_or("").to_string())

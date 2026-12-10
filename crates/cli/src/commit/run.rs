@@ -2,18 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `playbook commit run`: commit the staged changes, rebase onto the base
-//! when behind, and push.
+//! when behind and the branch is not on origin yet, and push.
 //!
-//! A rejected plain push is never retried as a force, on any branch. The lease
-//! of a `--force-with-lease` run right after a failed push compares against a
-//! ref that push already refreshed, so it matches and the force succeeds
-//! anyway. A force-with-lease is used only when this run itself amended or
-//! rebased, where the lease is checked against a ref this run fetched. In auto
-//! mode nothing is ever forced.
+//! A branch already on origin is never rebased, because that would rewrite
+//! published history. A rejected plain push is never retried as a force, on
+//! any branch. The lease of a `--force-with-lease` run right after a failed
+//! push compares against a ref that push already refreshed, so it matches and
+//! the force succeeds anyway. A force-with-lease is used only to push an amend
+//! of a published branch, where the lease is checked against the last known
+//! `origin/<branch>`. In auto mode nothing is ever forced.
 
 use super::{current_branch, git_in, git_in_long, git_success, git_text};
 use crate::common::re::static_regex;
 use std::path::Path;
+
+/// The log line that says this run pushed with a force.
+pub const FORCED_LINE: &str = "Pushed with --force-with-lease.";
+/// `git ls-remote --exit-code` status when no ref matched.
+const LS_REMOTE_NO_MATCH: i32 = 2;
 
 /// Flags of one run.
 #[derive(Debug, Clone, Copy, Default)]
@@ -216,8 +222,8 @@ fn scope_findings(
     }
 }
 
-/// Commit, rebase when behind, push. `Ok` is the text to print, `Err` the
-/// text for stderr (the exit is 1).
+/// Commit, rebase an unpushed branch when behind, push. `Ok` is the text to
+/// print, `Err` the text for stderr (the exit is 1).
 pub fn run(
     dir: &Path,
     message_file: &Path,
@@ -271,7 +277,13 @@ pub fn run(
     }
     log.push(show(&out));
 
-    let mut rebased = false;
+    // An ls-remote that fails for another reason counts as published, so an
+    // unknown state never leads to a rebase.
+    let published = !git_in_long(
+        dir,
+        &["ls-remote", "--exit-code", "--heads", "origin", &branch],
+    )
+    .is_some_and(|o| o.status.code() == Some(LS_REMOTE_NO_MATCH));
     if let Some(base) = base_ref(dir) {
         if branch != "main" && branch != "master" {
             let short = base.trim_start_matches("origin/");
@@ -279,15 +291,17 @@ pub fn run(
             let behind: u32 = git_text(dir, &["rev-list", "--count", &format!("HEAD..{base}")])
                 .and_then(|n| n.parse().ok())
                 .unwrap_or(0);
-            if behind > 0 {
+            if behind > 0 && published {
+                log.push(format!(
+                    "Branch is {behind} commits behind {base}. It is already on origin, so this run did not rebase it. To rebase, run 'git rebase {base}' and push with --force-with-lease by hand."
+                ));
+            } else if behind > 0 {
                 log.push(format!(
                     "Branch is {behind} commits behind {base}. Rebasing..."
                 ));
-                if git_in_long(dir, &["rebase", base, "--quiet"])
+                if !git_in_long(dir, &["rebase", base, "--quiet"])
                     .is_some_and(|o| o.status.success())
                 {
-                    rebased = true;
-                } else {
                     log.push(format!(
                         "Rebase conflict. Aborting rebase. Run 'git rebase {base}' manually."
                     ));
@@ -313,13 +327,8 @@ pub fn run(
         a.push(&refspec);
         git_in_long(dir, &a).ok_or_else(|| "could not run git push (or it timed out)".to_string())
     };
-    let remote_absent = opts.auto
-        && git_in_long(
-            dir,
-            &["ls-remote", "--exit-code", "--heads", "origin", &branch],
-        )
-        .is_some_and(|o| o.status.code() == Some(2));
-    if opts.auto && remote_absent {
+    let needs_force = opts.amend && published;
+    if opts.auto && !published {
         let o = push(&[])?;
         log.push(show(&o));
         if !o.status.success() {
@@ -328,17 +337,18 @@ pub fn run(
             ));
             return Err(log.join("\n"));
         }
-    } else if opts.auto && (opts.amend || rebased) {
+    } else if opts.auto && needs_force {
         log.push(format!(
             "PARKED: pushing '{branch}' would need a force, and auto mode never forces. The commit is local only. Push it by hand when you have checked the remote."
         ));
         return Err(log.join("\n"));
-    } else if opts.amend || rebased {
+    } else if needs_force {
         let o = push(&["--force-with-lease"])?;
         log.push(show(&o));
         if !o.status.success() {
             return Err(log.join("\n"));
         }
+        log.push(FORCED_LINE.to_string());
     } else {
         let o = push(&[])?;
         log.push(show(&o));

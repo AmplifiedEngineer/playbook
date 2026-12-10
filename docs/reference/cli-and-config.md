@@ -354,7 +354,7 @@ Example: `playbook commit prepare -A`
 
 ### `playbook commit run`
 
-Commit, rebase when behind, and push
+Commit, rebase an unpushed branch when behind, and push
 
 Reads the message from stdin, or from `--message-file`. With `-A`, `-m` or `--json` it drafts the message with a small model (Haiku), or from the staged file names when `commit.aiMessage` is false, the model fails or a staged file looks like a secret, unless `-m` gives one, and refuses the default branch. Adds a sign-off per `commit.signOff` and signs when `user.signingkey` is set. A rejected push is never forced. Exits 1 on any failure.
 

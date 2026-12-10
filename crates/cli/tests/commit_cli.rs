@@ -328,12 +328,8 @@ fn run_stops_when_the_commit_fails_and_pushes_nothing() {
     );
 }
 
-#[test]
-fn run_rebases_when_behind_and_pushes_with_a_lease() {
-    let r = Repo::new("rebase");
-    // First push of feat, then main moves on.
-    r.stage("b.txt", "b\n");
-    assert!(r.pb(&["commit", "run"], "feat: b\n").status.success());
+/// Pushes a new commit to `main` from a second clone.
+fn move_main(r: &Repo) {
     let other = r.root.join("other");
     git(
         &r.root,
@@ -343,8 +339,42 @@ fn run_rebases_when_behind_and_pushes_with_a_lease() {
     git(&other, &["add", "."]);
     git(&other, &["commit", "-q", "-m", "main moves"]);
     git(&other, &["push", "-q", "origin", "main"]);
+}
+
+#[test]
+fn run_leaves_a_published_branch_unrebased_and_pushes_plainly() {
+    let r = Repo::new("rebase-published");
+    r.stage("b.txt", "b\n");
+    assert!(r.pb(&["commit", "run"], "feat: b\n").status.success());
+    let published = r.remote_head("feat");
+    move_main(&r);
     r.stage("c.txt", "c\n");
+
     let o = r.pb(&["commit", "run"], "feat: c\n");
+
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(
+        out(&o).contains("1 commits behind origin/main"),
+        "{}",
+        out(&o)
+    );
+    assert!(!out(&o).contains("Rebasing"), "{}", out(&o));
+    assert_eq!(r.remote_head("feat"), git(&r.work, &["rev-parse", "HEAD"]));
+    assert_eq!(git(&r.work, &["rev-parse", "HEAD~1"]), published);
+    assert!(!git(&r.work, &["log", "--format=%s"]).contains("main moves"));
+}
+
+#[test]
+fn run_rebases_a_branch_that_is_not_on_origin_yet() {
+    let r = Repo::new("rebase-local");
+    fs::write(r.work.join("b.txt"), "b\n").unwrap();
+    git(&r.work, &["add", "."]);
+    git(&r.work, &["commit", "-q", "-m", "feat: b"]);
+    move_main(&r);
+    r.stage("c.txt", "c\n");
+
+    let o = r.pb(&["commit", "run"], "feat: c\n");
+
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     assert!(
         out(&o).contains("commits behind origin/main. Rebasing"),
@@ -748,23 +778,17 @@ fn run_all_refuses_the_default_branch() {
 }
 
 #[test]
-fn run_all_rebases_when_behind_and_pushes() {
+fn run_all_leaves_a_published_branch_unrebased_and_pushes() {
     let r = Repo::new("all-rebase");
     put(&r, "b.txt", "b\n");
     assert!(r.pb(&["commit", "run", "-A"], "").status.success());
-    let other = r.root.join("other");
-    git(
-        &r.root,
-        &["clone", "-q", r.origin.to_str().unwrap(), "other"],
-    );
-    fs::write(other.join("m.txt"), "m\n").unwrap();
-    git(&other, &["add", "."]);
-    git(&other, &["commit", "-q", "-m", "main moves"]);
-    git(&other, &["push", "-q", "origin", "main"]);
+    move_main(&r);
     put(&r, "c.txt", "c\n");
+
     let o = r.pb(&["commit", "run", "-A"], "");
+
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
-    assert!(out(&o).contains("Rebasing"), "{}", out(&o));
+    assert!(!out(&o).contains("Rebasing"), "{}", out(&o));
     assert_eq!(r.remote_head("feat"), git(&r.work, &["rev-parse", "HEAD"]));
 }
 
@@ -930,6 +954,35 @@ fn run_inline_long_flags_stage_and_amend_like_the_short_ones() {
     assert_eq!(v["forced"], true);
     assert_ne!(git(&r.work, &["rev-parse", "HEAD"]), first);
     assert_eq!(git(&r.work, &["rev-list", "--count", "main..HEAD"]), "1");
+}
+
+#[test]
+fn run_inline_reports_no_force_for_an_amend_before_the_first_push() {
+    let r = Repo::new("inline-amend-local");
+    fs::write(r.work.join("a2.txt"), "a\n").unwrap();
+    git(&r.work, &["add", "."]);
+    git(&r.work, &["commit", "-q", "-m", "docs: a"]);
+    put(&r, "docs/b.md", "b\n");
+
+    let v = inline(&r, &r.work, "--all --amend");
+
+    assert_eq!(v["verdict"], "PUSHED", "{v}");
+    assert_eq!(v["forced"], false, "{v}");
+}
+
+#[test]
+fn run_inline_reports_no_force_for_a_published_branch_behind_main() {
+    let r = Repo::new("inline-behind");
+    put(&r, "docs/a.md", "a\n");
+    assert_eq!(inline(&r, &r.work, "--all")["verdict"], "PUSHED");
+    move_main(&r);
+    put(&r, "docs/b.md", "b\n");
+
+    let v = inline(&r, &r.work, "--all");
+
+    assert_eq!(v["verdict"], "PUSHED", "{v}");
+    assert_eq!(v["rebased"], false, "{v}");
+    assert_eq!(v["forced"], false, "{v}");
 }
 
 #[test]
