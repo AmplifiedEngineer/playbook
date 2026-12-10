@@ -3,8 +3,9 @@
 
 //! The drafting commit behind `playbook commit run -A` and the hidden legacy
 //! `playbook commit all`: stage, draft a conventional message with a small
-//! model (or from the staged files when it is off or fails), then commit, rebase when behind and push through the
-//! same code as the message-file path of `commit run`.
+//! model (or from the staged files when it is off or fails), then commit,
+//! rebase an unpushed branch when behind and push through the same code as
+//! the message-file path of `commit run`.
 
 use super::model::{self, MessageRunner};
 use super::typecheck::{kind_of, Kind};
@@ -165,8 +166,8 @@ fn compose(
     }
 }
 
-/// Stage everything, commit, rebase when behind and push. `Ok` is the text to
-/// print, `Err` the text for stderr. `ai` is the model that drafts the
+/// Stage everything, commit, rebase an unpushed branch when behind and push.
+/// `Ok` is the text to print, `Err` the text for stderr. `ai` is the model that drafts the
 /// message, or `None` for the file name draft.
 pub fn run(
     dir: &Path,
@@ -377,7 +378,7 @@ pub fn run_inline(
     };
     let pushed = verdict == "PUSHED" || verdict == "CONFLICT";
     let rebased = log.contains("Rebasing") && !log.contains("Rebase conflict");
-    let forced = pushed && !auto && (parsed.amend || rebased);
+    let forced = pushed && log.lines().any(|line| line == run::FORCED_LINE);
     // After a refusal the HEAD commit is not ours, so it is not reported.
     let (commit, message) = if pushed {
         (sha, message.lines().next().unwrap_or("").to_string())

@@ -421,7 +421,7 @@ fn is_get_api(args: &[&str]) -> bool {
 
 /// The `playbook` commands the commit and pull request skills run, and the
 /// read-only status and config reads. `commit run` must carry `--auto`:
-/// without it the command may force push after an amend or a rebase.
+/// without it the command may force push after an amend of a published branch.
 fn is_playbook_step(args: &[&str]) -> bool {
     match args {
         ["commit", "run", rest @ ..] => rest.contains(&"--auto"),
