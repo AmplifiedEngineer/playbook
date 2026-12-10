@@ -354,7 +354,7 @@ fn run_leaves_a_published_branch_unrebased_and_pushes_plainly() {
 
     assert!(o.status.success(), "{}{}", out(&o), err(&o));
     assert!(
-        out(&o).contains("1 commits behind origin/main"),
+        out(&o).contains("It is already on origin, so this run did not rebase it."),
         "{}",
         out(&o)
     );
@@ -381,8 +381,72 @@ fn run_rebases_a_branch_that_is_not_on_origin_yet() {
         "{}",
         out(&o)
     );
+    assert!(
+        !out(&o).contains("Pushed with --force-with-lease."),
+        "{}",
+        out(&o)
+    );
     assert_eq!(r.remote_head("feat"), git(&r.work, &["rev-parse", "HEAD"]));
     assert!(git(&r.work, &["log", "--format=%s"]).contains("main moves"));
+}
+
+#[test]
+fn run_rebases_a_branch_whose_name_only_ends_another_branch_on_origin() {
+    let r = Repo::new("rebase-suffix");
+    git(
+        &r.work,
+        &["push", "-q", "origin", "main:refs/heads/someone/feat"],
+    );
+    fs::write(r.work.join("b.txt"), "b\n").unwrap();
+    git(&r.work, &["add", "."]);
+    git(&r.work, &["commit", "-q", "-m", "feat: b"]);
+    move_main(&r);
+    r.stage("c.txt", "c\n");
+
+    let o = r.pb(&["commit", "run"], "feat: c\n");
+
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(out(&o).contains("Rebasing"), "{}", out(&o));
+}
+
+#[test]
+fn run_never_rebases_when_origin_cannot_be_reached() {
+    let r = Repo::new("rebase-unreachable");
+    fs::write(r.work.join("b.txt"), "b\n").unwrap();
+    git(&r.work, &["add", "."]);
+    git(&r.work, &["commit", "-q", "-m", "feat: b"]);
+    move_main(&r);
+    git(&r.work, &["fetch", "-q", "origin", "main"]);
+    let gone = r.root.join("gone.git");
+    git(
+        &r.work,
+        &["remote", "set-url", "origin", gone.to_str().unwrap()],
+    );
+    r.stage("c.txt", "c\n");
+
+    let o = r.pb(&["commit", "run"], "feat: c\n");
+
+    assert!(!out(&o).contains("Rebasing"), "{}{}", out(&o), err(&o));
+    assert!(!err(&o).contains("Rebasing"), "{}{}", out(&o), err(&o));
+}
+
+#[test]
+fn auto_mode_pushes_a_published_branch_behind_main_without_parking() {
+    let r = Repo::new("auto-behind");
+    r.stage("b.txt", "b\n");
+    assert!(r
+        .pb(&["commit", "run", "--auto"], "feat: b\n")
+        .status
+        .success());
+    move_main(&r);
+    r.stage("c.txt", "c\n");
+
+    let o = r.pb(&["commit", "run", "--auto"], "feat: c\n");
+
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    assert!(!out(&o).contains("Rebasing"), "{}", out(&o));
+    assert!(!out(&o).contains("PARKED"), "{}", out(&o));
+    assert_eq!(r.remote_head("feat"), git(&r.work, &["rev-parse", "HEAD"]));
 }
 
 #[test]

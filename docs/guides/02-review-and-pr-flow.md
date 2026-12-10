@@ -14,7 +14,7 @@ Four commands take a ready branch to a merged PR: `/playbook:commit`, `/playbook
 /playbook:commit --no-signoff  # no Signed-off-by on this commit
 ```
 
-With `-A` and no message, the command is one call to `playbook commit run -A`. It stages everything, has a small model (Haiku) draft a conventional message from the staged diff, commits, rebases if you are behind and pushes. The model gets the branch name, the last five commit subjects, the staged file list and up to 24,000 bytes of the staged diff. The command refuses a message that breaks the commit rules and drops a body that breaks them. The file name rules are the fallback when `commit.aiMessage` is `false`, when the call fails, or when a staged file looks like a secret (it sends nothing then). They pick the type from the files: only docs gives `docs`, only tests `test`, only workflow files `ci`, only lock files `chore(deps)`, a new source file `feat`, and any other change `fix`. The scope is the shared top level area, and it is left out when the files span areas. A fallback prints a `NOTE=` line. The PR title and body carry the meaning. Run it yourself too:
+With `-A` and no message, the command is one call to `playbook commit run -A`. It stages everything, has a small model (Haiku) draft a conventional message from the staged diff, commits, rebases if you are behind and the branch is not on origin yet, and pushes. The model gets the branch name, the last five commit subjects, the staged file list and up to 24,000 bytes of the staged diff. The command refuses a message that breaks the commit rules and drops a body that breaks them. The file name rules are the fallback when `commit.aiMessage` is `false`, when the call fails, or when a staged file looks like a secret (it sends nothing then). They pick the type from the files: only docs gives `docs`, only tests `test`, only workflow files `ci`, only lock files `chore(deps)`, a new source file `feat`, and any other change `fix`. The scope is the shared top level area, and it is left out when the files span areas. A fallback prints a `NOTE=` line. The PR title and body carry the meaning. Run it yourself too:
 
 ```bash
 playbook commit run -A              # stage everything, draft the message, commit, push
@@ -24,7 +24,7 @@ playbook commit run -A --no-signoff # no Signed-off-by on this commit
 
 It prints `NO_STAGED_CHANGES` and stops when there is nothing to commit. It refuses the default branch and never forces a push.
 
-Flags combine (`-Au`). After a rebase or amend it pushes with `--force-with-lease`. Hooks run normally: if one fails, fix the issue and commit again.
+Flags combine (`-Au`). It uses `--force-with-lease` only to push an amend of a branch already on origin, in ask mode. Hooks run normally: if one fails, fix the issue and commit again.
 
 ## Create a pull request
 

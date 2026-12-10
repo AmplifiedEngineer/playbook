@@ -72,7 +72,7 @@ If you are on the default branch, create a branch named `fix/<short-slug>` first
 
 In auto mode never force-push. If the push is rejected, stop and report it in the final output.
 
-- If mode is ask, `/playbook:commit` can use `--force-with-lease` after its own rebase. Say so in the final report.
+- If mode is ask, `/playbook:commit` uses `--force-with-lease` only when it amends a branch already on origin. Say so in the final report.
 
 ## Step 6: Open the pull request
 

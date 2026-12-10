@@ -222,6 +222,15 @@ fn scope_findings(
     }
 }
 
+/// Whether `branch` exists on origin. Any answer other than "no such ref"
+/// counts as yes, so an unknown state never leads to a rebase. The full ref
+/// is passed because a short pattern also matches `refs/heads/<x>/<branch>`.
+fn on_origin(dir: &Path, branch: &str) -> bool {
+    let full_ref = format!("refs/heads/{branch}");
+    !git_in_long(dir, &["ls-remote", "--exit-code", "origin", &full_ref])
+        .is_some_and(|o| o.status.code() == Some(LS_REMOTE_NO_MATCH))
+}
+
 /// Commit, rebase an unpushed branch when behind, push. `Ok` is the text to
 /// print, `Err` the text for stderr (the exit is 1).
 pub fn run(
@@ -277,13 +286,7 @@ pub fn run(
     }
     log.push(show(&out));
 
-    // An ls-remote that fails for another reason counts as published, so an
-    // unknown state never leads to a rebase.
-    let published = !git_in_long(
-        dir,
-        &["ls-remote", "--exit-code", "--heads", "origin", &branch],
-    )
-    .is_some_and(|o| o.status.code() == Some(LS_REMOTE_NO_MATCH));
+    let published = on_origin(dir, &branch);
     if let Some(base) = base_ref(dir) {
         if branch != "main" && branch != "master" {
             let short = base.trim_start_matches("origin/");
