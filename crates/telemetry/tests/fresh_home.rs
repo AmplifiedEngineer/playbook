@@ -90,3 +90,24 @@ fn an_old_database_is_moved_once_and_announced_once() {
 fn rusqlite_free_db(path: &PathBuf) -> std::fs::File {
     std::fs::File::create(path).expect("create old db")
 }
+
+#[cfg(unix)]
+#[test]
+fn the_first_run_moves_the_old_root_to_the_new_one() {
+    // Arrange
+    let home = fresh_home("root-move");
+    let old = home.join(".config/playbook");
+    std::fs::create_dir_all(old.join("data")).unwrap();
+    std::fs::write(old.join("keep"), b"data").unwrap();
+
+    // Act
+    let out = run(&home, &["status"]);
+
+    // Assert
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        std::fs::read(home.join(".ae/playbook/keep")).unwrap(),
+        b"data"
+    );
+    assert_eq!(std::fs::read_link(&old).unwrap(), home.join(".ae/playbook"));
+}

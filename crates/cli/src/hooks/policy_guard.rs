@@ -362,15 +362,25 @@ fn names_config_store(word: &str, home: &str) -> bool {
     if home.is_empty() {
         return false;
     }
-    let root = crate::common::paths::playbook_root_from(Path::new(home));
     let expanded = expand_home(word, home);
-    super::auto_cost::is_config_file(Path::new(&expanded), &root)
-        || (expanded.contains(['*', '?'])
-            && Path::new(&expanded).starts_with(&root)
-            && matches!(
-                Path::new(&expanded).components().count() - root.components().count(),
-                1 | 2
-            ))
+    store_roots(home).iter().any(|root| {
+        super::auto_cost::is_config_file(Path::new(&expanded), root)
+            || (expanded.contains(['*', '?'])
+                && Path::new(&expanded).starts_with(root)
+                && matches!(
+                    Path::new(&expanded).components().count() - root.components().count(),
+                    1 | 2
+                ))
+    })
+}
+
+/// The live root and the legacy roots. A legacy path is a symlink to the live
+/// store, so a write through it reaches the same files.
+fn store_roots(home: &str) -> Vec<PathBuf> {
+    let home = Path::new(home);
+    let mut roots = vec![crate::common::paths::playbook_root_from(home)];
+    roots.extend(crate::common::paths::legacy_roots_from(home));
+    roots
 }
 
 /// Whether `word` is a path inside playbook's memory store, the facts the
@@ -379,9 +389,11 @@ fn names_memory_store(word: &str, home: &str) -> bool {
     if home.is_empty() {
         return false;
     }
-    let memory = crate::common::paths::playbook_root_from(Path::new(home)).join("memory");
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
-    lower(&lexical(Path::new(&expand_home(word, home)))).starts_with(lower(&memory))
+    let word = lower(&lexical(Path::new(&expand_home(word, home))));
+    store_roots(home)
+        .iter()
+        .any(|root| word.starts_with(lower(&root.join("memory"))))
 }
 
 /// Whether `path` is a Claude Code settings file: `settings*.json` directly
@@ -688,10 +700,9 @@ fn redirects(word: &str) -> bool {
 /// The reason to deny a write to `path`, or `None` to allow it.
 fn check_path(path: &str, home: &str) -> Option<&'static str> {
     if !home.is_empty()
-        && super::auto_cost::is_config_file(
-            Path::new(path),
-            &crate::common::paths::playbook_root_from(Path::new(home)),
-        )
+        && store_roots(home)
+            .iter()
+            .any(|root| super::auto_cost::is_config_file(Path::new(path), root))
     {
         return Some(CONFIG_STORE_REASON);
     }
@@ -955,6 +966,32 @@ mod tests {
             assert_eq!(check_path(&path, HOME), Some(CONFIG_STORE_REASON), "{path}");
         }
         assert_eq!(check_path(&format!("{root}/memory/a.md"), HOME), None);
+    }
+
+    #[test]
+    fn writes_through_a_legacy_root_are_denied() {
+        for root in [
+            "/Users/me/.config/ae/playbook",
+            "/Users/me/.config/playbook",
+        ] {
+            assert_eq!(
+                check_path(&format!("{root}/config.json"), HOME),
+                Some(CONFIG_STORE_REASON),
+                "{root}"
+            );
+            assert_eq!(
+                check_path(&format!("{root}/memory/a.md"), HOME),
+                None,
+                "{root}"
+            );
+            assert_eq!(
+                deny(&format!("echo x > {root}/config.json")),
+                Some(CONFIG_STORE_REASON),
+                "{root}"
+            );
+            assert!(names_memory_store(&format!("{root}/memory/a.md"), HOME));
+            assert!(names_config_store(&format!("{root}/config.json"), HOME));
+        }
     }
 
     /// A scratch `.claude` folder holding `body` as settings.json.

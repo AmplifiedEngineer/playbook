@@ -16,7 +16,7 @@ use std::os::unix::fs::symlink;
 fn the_first_run_moves_the_root_and_the_second_run_leaves_it() {
     // Arrange
     let home = isolated::fresh_home();
-    let ae_config = home.join(".config/ae/playbook");
+    let ae_config = playbook::common::paths::ae_config_root_from(&home);
     let legacy = home.join(".config/playbook");
     fs::create_dir_all(&ae_config).unwrap();
     fs::write(ae_config.join("keep"), b"data").unwrap();

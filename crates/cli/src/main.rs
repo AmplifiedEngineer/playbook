@@ -159,8 +159,9 @@ fn main() {
 fn real_main() {
     restore_sigpipe();
     // Before anything creates the root: a new root beside the old one is a conflict.
-    let moved = playbook::init::root_move::move_root(&playbook::common::session::home_dir());
-    if let Some(line) = playbook::init::root_move::notice(&moved) {
+    let home = playbook::common::session::home_dir();
+    let moved = playbook::init::root_move::move_root(&home);
+    if let Some(line) = playbook::init::root_move::notice(&home, &moved) {
         eprintln!("{line}");
     }
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();

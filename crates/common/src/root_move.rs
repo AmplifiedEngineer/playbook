@@ -1,18 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Moves playbook's root from `~/.config/playbook` to `~/.ae/playbook`
-//! (ADR 0063).
+//! Moves playbook's root to `~/.ae/playbook` from either legacy
+//! root: `~/.config/ae/playbook` or `~/.config/playbook`.
 //!
 //! The move is one rename of the whole folder, so the data stays where it is
-//! and nothing is copied or deleted. A symlink at the old path points to the
-//! new root, so older launchers, shell rc lines and Claude Code settings that
-//! still name the old path keep working. The move runs first in every
-//! invocation. It does nothing once the old path is a symlink or is absent.
-//! When two real folders exist it moves nothing and reports the conflict.
+//! and nothing is copied or deleted. A symlink at the moved path points to the
+//! new root, and any other legacy symlink that led to the old folder is
+//! repointed, so older launchers, shell rc lines and Claude Code settings that
+//! still name an old path keep working. The move runs first in every
+//! invocation. It does nothing once the legacy paths are symlinks or absent.
+//! Two real folders are a conflict: nothing moves and the caller reports it. A
+//! legacy symlink to some other folder (a `ForeignLink`) with no real folder
+//! to move leaves the new root empty and is reported. When a step fails after
+//! the rename, the symlinks are undone and the folder is renamed back.
 
-use playbook_common::atomic::{acquire_dir_lock, ensure_private_dir, remove_stale_lock_dir};
-use playbook_common::paths::{legacy_roots_from, playbook_root_from};
+use crate::atomic::{acquire_dir_lock, ensure_private_dir, remove_stale_lock_dir};
+use crate::paths::{legacy_roots_from, playbook_root_from};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -32,7 +36,7 @@ const LOCK_STALE_AGE: Duration = Duration::from_secs(60);
 pub enum RootMove {
     /// The old folder was renamed to the new root and a symlink was left.
     Moved,
-    /// The old path was already a symlink, or no old folder exists.
+    /// No real legacy folder exists to move, or another process holds the lock.
     NothingToDo,
     /// Two real folders exist. Nothing was moved. `existing` is the first real
     /// legacy folder, `other` the second one or the new root.
@@ -51,7 +55,8 @@ pub fn move_root(home: &Path) -> io::Result<RootMove> {
 
 /// The stderr line for a move outcome the user must know about, or `None`
 /// when the move went fine or had nothing to do.
-pub fn notice(result: &io::Result<RootMove>) -> Option<String> {
+pub fn notice(home: &Path, result: &io::Result<RootMove>) -> Option<String> {
+    let root = playbook_root_from(home);
     match result {
         Ok(RootMove::Conflict { existing, other }) => Some(format!(
             "playbook: {} and {} both exist; move one of them by hand",
@@ -59,11 +64,13 @@ pub fn notice(result: &io::Result<RootMove>) -> Option<String> {
             other.display()
         )),
         Ok(RootMove::ForeignLink { link }) => Some(format!(
-            "playbook: {} leads to another folder, so ~/.ae/playbook starts empty",
-            link.display()
+            "playbook: {} leads to another folder, so {} starts empty",
+            link.display(),
+            root.display()
         )),
         Err(err) => Some(format!(
-            "playbook: cannot move the root to ~/.ae/playbook: {err}"
+            "playbook: cannot move the root to {}: {err}",
+            root.display()
         )),
         Ok(RootMove::Moved | RootMove::NothingToDo) => None,
     }
@@ -122,8 +129,8 @@ fn move_locked(fs_ops: &dyn FsOps, legacy: &[PathBuf], new: &Path) -> io::Result
 /// What a half-done move changed, so a failure can put it back.
 #[derive(Default)]
 struct Undo {
-    /// Symlinks this run created.
-    created: Vec<PathBuf>,
+    /// The symlink this run left at the moved folder's old path.
+    created: Option<PathBuf>,
     /// Legacy symlinks this run is repointing, with their original targets.
     repointed: Vec<(PathBuf, PathBuf)>,
 }
@@ -140,7 +147,7 @@ impl Undo {
         cause: io::Error,
     ) -> io::Error {
         let mut failures = Vec::new();
-        for path in &self.created {
+        if let Some(path) = &self.created {
             if let Err(err) = fs_ops.remove_file(path) {
                 failures.push(err.to_string());
             }
@@ -182,9 +189,10 @@ fn relink(
     undo: &mut Undo,
 ) -> io::Result<()> {
     fs_ops.symlink(new, source)?;
-    undo.created.push(source.to_path_buf());
+    undo.created = Some(source.to_path_buf());
     for other in legacy.iter().filter(|path| *path != source) {
-        if points_at(other, source) {
+        // Without symlink support the repoint would delete the link and create nothing.
+        if cfg!(unix) && points_at(other, source) {
             undo.repointed.push((other.clone(), fs::read_link(other)?));
             fs_ops.remove_file(other)?;
             fs_ops.symlink(new, other)?;
@@ -280,7 +288,7 @@ impl FsOps for RealFs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use playbook_common::paths::{ae_config_root_from, legacy_root_from};
+    use crate::paths::{ae_config_root_from, legacy_root_from};
 
     fn scratch(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("root-move-{tag}-{}", std::process::id()));
@@ -341,26 +349,6 @@ mod tests {
         // Assert
         assert_eq!(outcome, RootMove::NothingToDo);
         assert!(!playbook_root_from(&home).exists());
-        let _ = fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn both_folders_present_is_a_conflict_and_nothing_moves() {
-        // Arrange
-        let home = scratch("conflict");
-        let old = legacy_root_from(&home);
-        let new = playbook_root_from(&home);
-        fs::create_dir_all(&old).unwrap();
-        fs::create_dir_all(&new).unwrap();
-        fs::write(old.join("keep"), b"old").unwrap();
-
-        // Act
-        let outcome = move_root(&home).unwrap();
-
-        // Assert
-        assert!(matches!(outcome, RootMove::Conflict { .. }));
-        assert_eq!(fs::read(old.join("keep")).unwrap(), b"old");
-        assert!(fs::symlink_metadata(&old).unwrap().file_type().is_dir());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -429,7 +417,7 @@ mod tests {
             "outline-v045",
             |h| write_db(&legacy_root_from(h)),
             &[legacy_root_from],
-            &[ae_config_root_from],
+            &[|h| ae_config_root_from(h).parent().unwrap().to_path_buf()],
         );
     }
 
@@ -649,37 +637,39 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[derive(Clone, Copy, PartialEq)]
+    #[derive(Clone, Copy, PartialEq, Debug)]
     enum Op {
         Rename,
         Symlink,
     }
 
-    /// Real filesystem calls, except the `nth` call (1-based) of `op` fails.
+    /// Real filesystem calls, except the listed `(op, nth)` calls (1-based) fail.
     #[cfg(unix)]
     struct FailingFs {
-        op: Op,
-        nth: usize,
-        calls: std::cell::Cell<usize>,
+        failing: Vec<(Op, usize)>,
+        calls: std::cell::RefCell<Vec<(Op, usize)>>,
     }
 
     #[cfg(unix)]
     impl FailingFs {
         fn new(op: Op, nth: usize) -> Self {
             Self {
-                op,
-                nth,
-                calls: std::cell::Cell::new(0),
+                failing: vec![(op, nth)],
+                calls: std::cell::RefCell::new(Vec::new()),
             }
         }
 
+        fn and(mut self, op: Op, nth: usize) -> Self {
+            self.failing.push((op, nth));
+            self
+        }
+
         fn check(&self, op: Op) -> io::Result<()> {
-            if op != self.op {
-                return Ok(());
-            }
-            self.calls.set(self.calls.get() + 1);
-            if self.calls.get() == self.nth {
-                return Err(io::Error::other("injected failure"));
+            let mut calls = self.calls.borrow_mut();
+            let nth = calls.iter().filter(|(o, _)| *o == op).count() + 1;
+            calls.push((op, nth));
+            if self.failing.contains(&(op, nth)) {
+                return Err(io::Error::other(format!("injected {op:?} failure {nth}")));
             }
             Ok(())
         }
@@ -779,5 +769,74 @@ mod tests {
         );
         assert_lock_absent(&home);
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_rollback_names_both_failures() {
+        // Arrange
+        let home = scratch("fail-rollback");
+        write_db(&legacy_root_from(&home));
+        let failing = FailingFs::new(Op::Symlink, 1).and(Op::Rename, 2);
+
+        // Act
+        let outcome = move_root_waiting(&failing, &home, 2, Duration::from_millis(1));
+
+        // Assert
+        let message = outcome.unwrap_err().to_string();
+        assert!(message.contains("injected Symlink failure 1"), "{message}");
+        assert!(message.contains("injected Rename failure 2"), "{message}");
+        assert!(message.contains("rollback failed"), "{message}");
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn notice_names_the_paths_of_a_conflict() {
+        // Arrange
+        let home = Path::new("/h");
+        let result = Ok(conflict(Path::new("/h/a"), Path::new("/h/b")));
+
+        // Act
+        let line = notice(home, &result).unwrap();
+
+        // Assert
+        assert!(line.contains("/h/a") && line.contains("/h/b"), "{line}");
+    }
+
+    #[test]
+    fn notice_names_the_foreign_link_and_the_new_root() {
+        // Arrange
+        let home = Path::new("/h");
+        let result = Ok(RootMove::ForeignLink {
+            link: PathBuf::from("/h/.config/playbook"),
+        });
+
+        // Act
+        let line = notice(home, &result).unwrap();
+
+        // Assert
+        assert!(line.contains("/h/.config/playbook"), "{line}");
+        assert!(line.contains("/h/.ae/playbook"), "{line}");
+    }
+
+    #[test]
+    fn notice_includes_the_error() {
+        // Arrange
+        let result = Err(io::Error::other("disk on fire"));
+
+        // Act
+        let line = notice(Path::new("/h"), &result).unwrap();
+
+        // Assert
+        assert!(line.contains("disk on fire"), "{line}");
+        assert!(line.contains("/h/.ae/playbook"), "{line}");
+    }
+
+    #[test]
+    fn notice_is_silent_for_moved_and_nothing_to_do() {
+        // Arrange / Act / Assert
+        for outcome in [RootMove::Moved, RootMove::NothingToDo] {
+            assert_eq!(notice(Path::new("/h"), &Ok(outcome)), None);
+        }
     }
 }

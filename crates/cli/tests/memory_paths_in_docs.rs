@@ -49,7 +49,7 @@ fn scanned_files() -> Vec<PathBuf> {
 
 /// Whether `line` of the shipped file `rel` names a stale memory graph path.
 fn is_stale(rel: &Path, line: &str) -> bool {
-    if line.contains(".ae/playbook/memory.db") {
+    if line.contains(".ae/playbook/memory.db") || line.contains("config/ae/playbook/memory.db") {
         return true;
     }
     if !line.contains("memory.graph.json") {

@@ -28,7 +28,7 @@ const SHELL_FILES: [&str; 5] = [
     ".zprofile",
     ".config/fish/config.fish",
 ];
-const OWN_DIRS: [&str; 2] = [".config/", ".ae/"];
+const OWN_DIRS: [&str; 1] = [".ae/"];
 const FAILED_STATUS: i32 = 1;
 const USAGE_STATUS: i32 = 2;
 
