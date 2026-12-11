@@ -761,7 +761,7 @@ mod legacy_roots {
     }
 
     #[test]
-    fn both_legacy_symlinks_go_and_the_folder_next_to_them_stays() {
+    fn both_legacy_symlinks_go_and_the_folder_next_to_them_stays_while_the_data_folder_is_kept() {
         // Arrange
         let sb = with_links("only-playbook");
 
@@ -773,10 +773,12 @@ mod legacy_roots {
         assert!(!exists(&sb.path(".config/ae/playbook")));
         assert!(!exists(&sb.path(".config/playbook")));
         assert!(sb.path(".config/ae/automata").is_dir());
+        assert!(sb.path(".ae/playbook/data").is_dir());
+        assert!(!sb.path(".ae/playbook/prompts").exists());
     }
 
     #[test]
-    fn a_shared_ae_folder_keeps_its_other_content() {
+    fn a_shared_ae_folder_keeps_its_other_content_and_the_data_folder() {
         // Arrange
         let sb = with_links("shared-parent");
         sb.write(".ae/other", "keep\n");
@@ -787,6 +789,24 @@ mod legacy_roots {
         // Assert
         assert!(out.status.success(), "{}", text(&out));
         assert!(sb.path(".ae/other").is_file());
+        assert!(sb.path(".ae/playbook/data").is_dir());
+    }
+
+    #[test]
+    fn an_emptied_config_ae_folder_goes_with_its_link() {
+        // Arrange
+        let sb = Sandbox::new("empty-config-ae");
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        fs::create_dir_all(sb.path(".config/ae")).unwrap();
+        symlink(sb.path(".ae/playbook"), sb.path(".config/ae/playbook")).unwrap();
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(!exists(&sb.path(".config/ae")));
+        assert!(text(&out).contains(&format!("{}", sb.path(".config/ae").display())));
     }
 
     #[test]
