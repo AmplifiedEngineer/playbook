@@ -288,7 +288,7 @@ fn a_missing_conversation_falls_back_to_a_fresh_session() {
 #[test]
 fn skip_permissions_and_the_system_prompt_lead_the_command_line() {
     let e = env("flags");
-    let prompt = e.home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = e.home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md");
     fs::create_dir_all(prompt.parent().unwrap()).unwrap();
     fs::write(&prompt, "p").unwrap();
     let out = e.launch_with(&["--skip-permissions", "--"], &["fresh"], &[]);
@@ -303,7 +303,7 @@ fn skip_permissions_and_the_system_prompt_lead_the_command_line() {
 }
 
 fn install_prompt(e: &Env) -> PathBuf {
-    let prompt = e.home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = e.home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md");
     fs::create_dir_all(prompt.parent().unwrap()).unwrap();
     fs::write(&prompt, "p").unwrap();
     prompt
@@ -375,7 +375,7 @@ fn a_missing_prompt_file_adds_no_system_prompt_flag() {
 #[test]
 fn a_user_system_prompt_flag_means_playbook_adds_no_prompt() {
     let e = env("userprompt");
-    let prompt = e.home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = e.home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md");
     fs::create_dir_all(prompt.parent().unwrap()).unwrap();
     fs::write(&prompt, "p").unwrap();
     for flag in ["--system-prompt=x", "--system-prompt-file=/x"] {
@@ -977,7 +977,7 @@ fn record_collector(e: &Env) -> u16 {
         .local_addr()
         .unwrap()
         .port();
-    let data = e.home.join(".config/ae/playbook/data");
+    let data = e.home.join(".ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
     fs::write(
         data.join("collector.json"),
@@ -1097,7 +1097,7 @@ fn a_cc_session_with_no_telemetry_setting_is_pointed_at_the_running_collector() 
 fn pb_cc_loads_the_system_prompt_by_default_and_not_when_it_is_off() {
     // Arrange
     let e = env("pb-prompt");
-    let prompt = e.home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = e.home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md");
     fs::create_dir_all(prompt.parent().unwrap()).unwrap();
     fs::write(&prompt, "prompt\n").unwrap();
     let pb = e.root.join("pbbin/pb");

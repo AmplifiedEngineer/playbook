@@ -83,7 +83,7 @@ fn setup_ran(base: &Path) -> bool {
 fn env_in(base: &Path, path_var: &str, confirm: fn(&str) -> Reply) -> Env {
     Env {
         home: base.join("home"),
-        root: base.join("home/.config/ae/playbook"),
+        root: base.join("home/.ae/playbook"),
         path_var: OsString::from(path_var),
         say: say_to_list,
         warn: warn_to_list,

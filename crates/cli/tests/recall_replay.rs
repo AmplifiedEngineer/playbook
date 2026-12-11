@@ -6,7 +6,7 @@
 //! lookup work: every prompt is checked against five bars, each in its own
 //! test so a failure names the bar it broke.
 //!
-//! Tests only touch a scratch `HOME`, never the real `~/.config/ae/playbook`.
+//! Tests only touch a scratch `HOME`, never the real `~/.ae/playbook`.
 
 use serde_json::{json, Value};
 use std::fs;
@@ -135,8 +135,7 @@ const CASES: [Case; 11] = [
 // --- Scratch HOME ------------------------------------------------------------
 
 fn memory_dir(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Moves playbook's root from `~/.config/playbook` to `~/.config/ae/playbook`
+//! Moves playbook's root from `~/.config/playbook` to `~/.ae/playbook`
 //! (ADR 0063).
 //!
 //! The move is one rename of the whole folder, so the data stays where it is
@@ -19,7 +19,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Lock folder that keeps two processes from moving the root at once. It sits
-/// next to the new root, in `~/.config/ae`.
+/// next to the new root, in `~/.ae`.
 const LOCK_NAME: &str = "root-move.lock";
 /// How often a process retries the lock, and how long it waits between tries.
 const LOCK_RETRIES: u32 = 50;
@@ -38,7 +38,7 @@ pub enum RootMove {
     Conflict,
 }
 
-/// Moves `home/.config/playbook` to `home/.config/ae/playbook` and leaves a
+/// Moves `home/.config/playbook` to `home/.ae/playbook` and leaves a
 /// symlink at the old path. Safe to call on every run.
 pub fn move_root(home: &Path) -> io::Result<RootMove> {
     let old = legacy_root_from(home);

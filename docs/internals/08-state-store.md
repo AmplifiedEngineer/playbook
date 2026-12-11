@@ -21,13 +21,13 @@ playbook state list migrations/
 playbook state list --json
 ```
 
-`playbook config export` and `import` cover config only. To copy state to another machine, copy `~/.config/ae/playbook/data/config.db`.
+`playbook config export` and `import` cover config only. To copy state to another machine, copy `~/.ae/playbook/data/config.db`.
 
 ## The one-time import
 
 The first time the store opens, playbook reads the old files and moves them into the `state` table:
 
-- `~/.config/ae/playbook/migrations.state` (lines `applied <id>` and `shipped <key> <hash>`)
+- `~/.ae/playbook/migrations.state` (lines `applied <id>` and `shipped <key> <hash>`)
 - every `worktree-sweep-marker-*` file
 
 The import is one transaction. After it commits, each old file is renamed to `<name>.migrated`, and a renamed marker is not imported again. The `.migrated` files are kept; delete them by hand once the new store works. If any file cannot be read, nothing is imported or renamed, and the next run tries again. The `state-files-to-sqlite` migration ensures it happened; `playbook setup` reports how many files it moved.

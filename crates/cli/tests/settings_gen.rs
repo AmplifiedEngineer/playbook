@@ -368,7 +368,7 @@ fn hooks_reduced_to_safety_guards_only_functional_hooks_dropped() {
     );
 }
 
-/// A hook command naming the ADR 0012 `$HOME/.config/ae/playbook/...` path,
+/// A hook command naming the ADR 0012 `$HOME/.ae/playbook/...` path,
 /// alongside the pre-ADR-0012 `~/.claude/...` form.
 const SRC_HOOKS_NEW_AND_OLD_PATHS: &str = r#"{
   "env": {},
@@ -377,7 +377,7 @@ const SRC_HOOKS_NEW_AND_OLD_PATHS: &str = r#"{
       { "matcher": "Bash", "hooks": [
         { "type": "command", "command": "playbook hook rm-workspace-guard" },
         { "type": "command", "command": "~/.claude/hooks/no-dash-guard.sh" },
-        { "type": "command", "command": "bash $HOME/.config/ae/playbook/hooks/lib/config-hash.sh" }
+        { "type": "command", "command": "bash $HOME/.ae/playbook/hooks/lib/config-hash.sh" }
       ] }
     ]
   }

@@ -60,7 +60,7 @@ fn paths(home: &Path, root: &Path, repo: Option<(PathBuf, PathBuf)>) -> InitPath
 }
 
 fn prompt_dest(home: &Path) -> PathBuf {
-    home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
+    home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md")
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn a_dev_checkout_is_not_tracked_and_old_versions_are_pruned() {
     let home = base.join("home");
     let root = plugin_root(&base, "p", "s");
     run(&paths(&home, &root, None));
-    let root = home.join(".config/ae/playbook");
+    let root = home.join(".ae/playbook");
     let state = || {
         playbook::state::list(&root, playbook::state::MIGRATIONS_SHIPPED)
             .unwrap()
@@ -210,7 +210,7 @@ fn init_adopts_a_config_json_written_after_the_sqlite_import() {
     let base = scratch("late-config");
     let home = base.join("home");
     let root = plugin_root(&base, "p", "shipped");
-    let cfg = home.join(".config/ae/playbook");
+    let cfg = home.join(".ae/playbook");
     fs::create_dir_all(&cfg).unwrap();
     // First run creates the store; then an older tool writes a JSON file.
     run(&paths(&home, &root, None));

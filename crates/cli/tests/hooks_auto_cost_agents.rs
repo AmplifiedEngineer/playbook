@@ -105,7 +105,7 @@ impl Tree {
     fn dir(&self) -> PathBuf {
         self.s
             .home
-            .join(".config/ae/playbook/runtime")
+            .join(".ae/playbook/runtime")
             .join(&self.sid)
     }
 

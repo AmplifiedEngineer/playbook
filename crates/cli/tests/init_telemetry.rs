@@ -370,7 +370,7 @@ fn a_dry_run_over_an_off_switch_changes_no_file() {
     assert_eq!(after, before);
     assert!(!sb
         .home
-        .join(".config/ae/playbook/telemetry-env.json")
+        .join(".ae/playbook/telemetry-env.json")
         .exists());
 }
 
@@ -424,7 +424,7 @@ fn assert_no_managed_settings() {
 
 impl Sandbox {
     fn write_collector(&self, port: u16, token: &str) {
-        let dir = self.home.join(".config/ae/playbook/data");
+        let dir = self.home.join(".ae/playbook/data");
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("collector.json"),

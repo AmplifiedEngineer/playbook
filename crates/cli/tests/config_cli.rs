@@ -7,7 +7,7 @@
 //! test uses a scratch directory standing in for `$HOME`, and either a real
 //! scratch git repo with a configured `origin` remote or a plain non-git
 //! scratch directory, matching whichever the scenario needs; none touch the
-//! developer's real `~/.config/ae/playbook` or `~/.claude`.
+//! developer's real `~/.ae/playbook` or `~/.claude`.
 
 use serde_json::Value;
 use std::fs;
@@ -96,7 +96,7 @@ fn stderr_of(out: &Output) -> String {
 
 /// Everything stored, as `config export` prints it.
 fn stored(home: &Path) -> Value {
-    playbook::config::store::export(&home.join(".config").join("ae").join("playbook"))
+    playbook::config::store::export(&home.join(".ae").join("playbook"))
         .expect("the store should be readable")
 }
 
@@ -108,15 +108,13 @@ fn empty(home: &Path, field: &str) -> bool {
 }
 
 fn global_config_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("config.json")
 }
 
 fn repo_config_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("repos")
         .join("test-owner")
@@ -212,7 +210,7 @@ fn a_stale_repo_tier_update_key_is_not_reported_as_the_value() {
     let repo = seeded_repo("get-update-key");
     let home = scratch_dir("get-update-key-home");
     playbook::config::store::put(
-        &home.join(".config").join("ae").join("playbook"),
+        &home.join(".ae").join("playbook"),
         playbook::config::write::Tier::Repo,
         Some("test-owner/test-repo"),
         "upgrade.mode",
@@ -613,7 +611,7 @@ fn setting_a_budget_checks_only_that_budget_against_the_ceiling() {
     // Arrange: a ceiling of 30 stored before the check existed, below the
     // default main budget of 200
     let home = scratch_dir("cap-order-own-key");
-    let root = home.join(".config").join("ae").join("playbook");
+    let root = home.join(".ae").join("playbook");
     playbook::config::store::put(
         &root,
         playbook::config::write::Tier::Global,
@@ -1005,8 +1003,7 @@ fn set_of_a_shared_global_key_refreshes_the_sync_files() {
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
     let data = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data");
     let values: Value =
@@ -1028,8 +1025,7 @@ fn set_of_a_local_key_writes_no_sync_files() {
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
     let data = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data");
     assert!(!data.join("config-values.json").exists());
@@ -1041,8 +1037,7 @@ fn set_still_succeeds_with_a_warning_when_the_sync_files_cannot_be_written() {
     let cwd = scratch_dir("sync-warn-cwd");
     let home = scratch_dir("sync-warn-home");
     let data = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data");
     fs::create_dir_all(data.join("sync-keys.json")).unwrap();
@@ -1066,8 +1061,7 @@ fn sync_files_command_writes_both_files_and_fails_clearly_when_blocked() {
     let cwd = scratch_dir("sync-cmd-cwd");
     let home = scratch_dir("sync-cmd-home");
     let data = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data");
 
@@ -1138,7 +1132,7 @@ fn a_stored_retired_value_does_not_break_list() {
         // Arrange
         let repo = seeded_repo("retired-list");
         let home = scratch_dir("retired-list-home");
-        let root = home.join(".config").join("ae").join("playbook");
+        let root = home.join(".ae").join("playbook");
         playbook::config::store::put(
             &root,
             playbook::config::write::Tier::Global,

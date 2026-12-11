@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Behavioural tests for the `rebuild-memory-graph` hook, the sole writer
-//! of `~/.config/ae/playbook/data/memory.db`. Exercised black-box, through the
+//! of `~/.ae/playbook/data/memory.db`. Exercised black-box, through the
 //! compiled `playbook` binary, the same way
 //! the retired shell test exercises the python original.
 //! Every assertion in that shell script has a corresponding case below,
@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A fresh scratch directory, with `.config/ae/playbook/memory` already created, unique
+/// A fresh scratch directory, with `.ae/playbook/memory` already created, unique
 /// per call so parallel test threads never collide.
 fn scratch_home(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -33,8 +33,7 @@ fn scratch_home(tag: &str) -> PathBuf {
         playbook::testing::run_id()
     ));
     fs::create_dir_all(
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("memory"),
     )
@@ -42,12 +41,11 @@ fn scratch_home(tag: &str) -> PathBuf {
     home
 }
 
-/// Write `content` to `<home>/.config/ae/playbook/memory/<relpath>`, creating parent
+/// Write `content` to `<home>/.ae/playbook/memory/<relpath>`, creating parent
 /// directories as needed.
 fn write_fact(home: &Path, relpath: &str, content: &str) {
     let full = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join(relpath);
@@ -57,8 +55,7 @@ fn write_fact(home: &Path, relpath: &str, content: &str) {
 
 /// The database the hook writes the graph to.
 fn graph_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("data")
         .join("memory.db")
@@ -66,8 +63,7 @@ fn graph_path(home: &Path) -> PathBuf {
 
 /// The legacy `memory.graph.json` file of an older playbook.
 fn legacy_json_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json")
@@ -75,7 +71,7 @@ fn legacy_json_path(home: &Path) -> PathBuf {
 
 /// The graph in `memory.db`, as the JSON document older versions kept in a file.
 fn read_graph(home: &Path) -> Value {
-    let root = home.join(".config").join("ae").join("playbook");
+    let root = home.join(".ae").join("playbook");
     let content = playbook::hooks::rebuild_memory_graph::export_json(&root)
         .expect("memory.db should be readable")
         .expect("memory.db should exist");
@@ -96,11 +92,10 @@ fn run_playbook(home: &Path, args: &[&str], hook_input: &str) -> Output {
 }
 
 /// Run the rebuild-memory-graph hook with a synthetic `tool_input.file_path`
-/// under `<home>/.config/ae/playbook/memory/<relpath>`.
+/// under `<home>/.ae/playbook/memory/<relpath>`.
 fn run_rebuild_for(home: &Path, relpath: &str) -> Output {
     let file_path = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join(relpath);
@@ -1201,8 +1196,7 @@ fn memory_rebuild_subcommand_fails_loud_when_a_subdirectory_cannot_be_read() {
     // Arrange
     let home = scratch_home("unreadable-subdir-cli");
     let mem_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     write_fact(
@@ -1259,8 +1253,7 @@ fn hook_rebuild_path_stays_silent_on_stdout_but_reports_unreadable_subdirectory_
     // Arrange
     let home = scratch_home("unreadable-subdir-hook");
     let mem_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     write_fact(
@@ -1744,8 +1737,7 @@ fn rebuild_succeeds_when_the_lock_directory_is_already_held() {
         "---\nname: fact-under-lock\ntype: reference\n---\n\nBody text.\n",
     );
     let lock_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json.lock");
@@ -2201,7 +2193,7 @@ fn a_second_rebuild_replaces_the_rows_and_does_not_add_to_them() {
     let home = scratch_home("memdb-twice");
     write_fact(&home, "global/a-fact.md", PINNED_FACT);
     run_rebuild_for(&home, "global/a-fact.md");
-    fs::remove_file(home.join(".config/ae/playbook/memory/global/a-fact.md")).unwrap();
+    fs::remove_file(home.join(".ae/playbook/memory/global/a-fact.md")).unwrap();
     write_fact(
         &home,
         "global/b-fact.md",

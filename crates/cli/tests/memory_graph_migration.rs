@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Moving a `memory.graph.json` from an older playbook into
-//! `~/.config/ae/playbook/data/memory.db`: only an old file, no graph, both, a
+//! `~/.ae/playbook/data/memory.db`: only an old file, no graph, both, a
 //! corrupt old file, a corrupt database, a busy lock and concurrent readers.
 //! Each test gets its own scratch `HOME` and runs the compiled binary.
 
@@ -23,8 +23,7 @@ fn scratch_home(tag: &str) -> PathBuf {
         playbook::testing::run_id()
     ));
     fs::create_dir_all(
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("memory"),
     )
@@ -34,8 +33,7 @@ fn scratch_home(tag: &str) -> PathBuf {
 
 fn write_fact(home: &Path, relpath: &str, content: &str) {
     let full = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join(relpath);
@@ -44,16 +42,14 @@ fn write_fact(home: &Path, relpath: &str, content: &str) {
 }
 
 fn legacy_json_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json")
 }
 
 fn memory_db(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("data")
         .join("memory.db")
@@ -74,8 +70,7 @@ fn run_playbook(home: &Path, args: &[&str], hook_input: &str) -> Output {
 
 fn run_rebuild_for(home: &Path, relpath: &str) -> Output {
     let file_path = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join(relpath);
@@ -84,7 +79,7 @@ fn run_rebuild_for(home: &Path, relpath: &str) -> Output {
 }
 
 fn read_graph(home: &Path) -> Value {
-    let root = home.join(".config").join("ae").join("playbook");
+    let root = home.join(".ae").join("playbook");
     let content = playbook::hooks::rebuild_memory_graph::export_json(&root)
         .expect("memory.db should be readable")
         .expect("memory.db should exist");

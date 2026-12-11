@@ -166,8 +166,7 @@ fn session_init_injects_the_graph_backed_slice() {
 
     let home = work.join("home-graph");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -217,8 +216,7 @@ fn session_init_caps_the_ranked_memory_block() {
 
     let home = work.join("home-cap");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -275,8 +273,7 @@ fn session_init_falls_back_to_a_native_graph_read() {
 
     let home = work.join("home-native");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -340,16 +337,14 @@ fn session_init_native_fallback_malformed_graph_emits_no_memory_block() {
 
     let home = work.join("home-malformed");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
     // The graph lives in memory.db now; a file that is not a database is the
     // unreadable case.
     let data_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data");
     fs::create_dir_all(&data_dir).unwrap();
@@ -385,8 +380,7 @@ fn session_init_native_fallback_empty_graph_emits_no_memory_block() {
 
     let home = work.join("home-no-nodes");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -413,7 +407,7 @@ fn session_init_native_fallback_empty_graph_emits_no_memory_block() {
 #[test]
 fn session_init_migrates_legacy_home_memory_root_before_recall() {
     // Arrange: memory still sitting at the pre-ADR-0012 ~/.claude/memory
-    // location, nothing yet under ~/.config/ae/playbook/memory.
+    // location, nothing yet under ~/.ae/playbook/memory.
     let work = scratch_dir("legacy-root");
     let repo_slug = "acme/widget";
     let repo_dir = work.join("repo");
@@ -447,8 +441,7 @@ fn session_init_migrates_legacy_home_memory_root_before_recall() {
         "the hook should migrate ~/.claude/memory before reading it, so the fact still surfaces: {context}"
     );
     let new_graph = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("data")
         .join("memory.db");
@@ -500,8 +493,7 @@ fn session_init_outside_a_git_repo_emits_no_memory_block() {
 
     let home = work.join("home-graph");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -533,7 +525,7 @@ fn session_init_outside_a_git_repo_emits_no_memory_block() {
     // A SessionStart outside any repo must not consume the sweep window
     // either: `git_toplevel()` reads empty there, so `maybe_sweep_worktrees`
     // must have returned before ever reaching the marker.
-    let playbook_dir = home.join(".config").join("ae").join("playbook");
+    let playbook_dir = home.join(".ae").join("playbook");
     let wrote_a_sweep_marker = playbook_dir.join("data").join("config.db").exists()
         && !playbook::state::list(&playbook_dir, playbook::state::SWEEP_PREFIX)
             .unwrap_or_default()
@@ -581,8 +573,7 @@ fn session_init_surfaces_a_failed_migration_on_stderr_not_stdout() {
     fs::create_dir_all(&locked_dir).unwrap();
     fs::write(locked_dir.join("secret.md"), "secret content").unwrap();
     fs::create_dir_all(
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("memory"),
     )
@@ -642,8 +633,7 @@ fn session_init_injects_a_pinned_fact_independent_of_general_memory_slice() {
 
     let home = work.join("home-pinned");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -687,8 +677,7 @@ fn session_init_injects_a_promoted_fact_independent_of_general_memory_slice() {
 
     let home = work.join("home-promoted");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -737,8 +726,7 @@ fn a_pinned_fact_from_a_different_repo_does_not_inject() {
 
     let home = work.join("home-pinned-other-repo");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -774,8 +762,7 @@ fn a_global_promoted_fact_injects_regardless_of_repo() {
 
     let home = work.join("home-promoted-global");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -818,8 +805,7 @@ fn an_org_scoped_promoted_fact_injects_for_a_sibling_repo_under_the_same_owner()
 
     let home = work.join("home-promoted-org");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -862,8 +848,7 @@ fn an_org_scoped_promoted_fact_does_not_leak_to_a_different_owner() {
 
     let home = work.join("home-promoted-org-other-owner");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -917,8 +902,7 @@ fn write_handoff(home: &Path, cwd: &Path, contents: &str) -> PathBuf {
 fn write_handoff_suffixed(home: &Path, cwd: &Path, contents: &str, suffix: &str) -> PathBuf {
     let slug = project_slug(&cwd.to_string_lossy());
     let dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("handoff");
@@ -1269,8 +1253,7 @@ fn session_init_zeroes_exactly_the_six_counter_files() {
     let home = scratch_dir("zero-counters");
     let session_id = "sid-zero";
     let session_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -1336,8 +1319,7 @@ fn the_code_hint_fires_at_the_first_grep_after_session_init() {
     let home = scratch_dir("hint-after-init");
     let session_id = "sid-hint";
     let session_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -1420,8 +1402,7 @@ fn session_init_drift_warning_fires_only_on_resume() {
     let repo_dir = scratch_dir("drift-resume-repo");
     let session_id = "sid-resume";
     let session_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -1492,8 +1473,7 @@ fn session_init_resume_with_matching_hash_emits_no_drift_warning() {
     let repo_dir = scratch_dir("drift-resume-match-repo");
     let session_id = "sid-resume-match";
     let session_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -1583,16 +1563,14 @@ fn runtime_and_cc_state_migration_leaves_old_root_untouched() {
     fs::write(old_cc_state.join("legacy-project"), "old-hash-content").unwrap();
 
     let new_runtime_root = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime");
     fs::create_dir_all(&new_runtime_root).unwrap();
     fs::write(new_runtime_root.join("sentinel"), "new-root-marker").unwrap();
 
     let new_cc_state = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("cc-state");
     fs::create_dir_all(&new_cc_state).unwrap();
@@ -1647,8 +1625,7 @@ fn runtime_and_cc_state_migration_leaves_old_root_untouched() {
 
 fn seeded_session_dir(home: &Path, session_id: &str) -> PathBuf {
     let dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -1658,8 +1635,7 @@ fn seeded_session_dir(home: &Path, session_id: &str) -> PathBuf {
 
 /// The `sessions.db` under `home`.
 fn sessions_db(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("data")
         .join("sessions.db")
@@ -1809,8 +1785,7 @@ fn session_clean_exit_queues_auto_learn_flag_with_expected_shape() {
     // Assert
     assert_eq!(outcome.exit_code, 0, "hook should exit 0");
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -1849,8 +1824,7 @@ fn session_clean_exit_queues_correctly_when_the_lock_is_already_held() {
     init_repo_with_origin(&repo_dir, "https://github.com/acme/widget.git");
     let slug = slugify(&git_toplevel(&repo_dir));
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -1906,8 +1880,7 @@ fn session_clean_exit_at_default_threshold_queues_a_flag() {
     // Assert
     assert_eq!(outcome.exit_code, 0, "hook should exit 0");
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -1943,8 +1916,7 @@ fn session_clean_exit_below_threshold_queues_no_flag() {
     // Assert
     assert_eq!(outcome.exit_code, 0, "hook should exit 0");
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -1978,8 +1950,7 @@ fn session_clean_exit_padded_min_edits_env_var_still_parses() {
     // Assert
     assert_eq!(outcome.exit_code, 0, "hook should exit 0");
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -2015,8 +1986,7 @@ fn session_clean_exit_auto_learn_nudge_disabled_skips_queue() {
     // Assert
     assert_eq!(outcome.exit_code, 0, "hook should exit 0");
     let to_learn_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join("to-learn");
@@ -2044,8 +2014,7 @@ fn build_sweepable_wu_worktree(repo_dir: &Path, home: &Path, owner: &str, repo: 
     run_git(repo_dir, &["update-ref", "refs/remotes/origin/main", &head]);
 
     let wu_path = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("repos")
         .join(owner)
@@ -2113,7 +2082,7 @@ fn session_init_sweeps_worktrees_when_no_marker_exists() {
 }
 
 fn sweep_marker(home: &Path, repo: &Path) -> Option<i64> {
-    let root = home.join(".config").join("ae").join("playbook");
+    let root = home.join(".ae").join("playbook");
     playbook::state::get(&root, &worktree_sweep_marker_key(repo))
         .ok()
         .flatten()
@@ -2121,7 +2090,7 @@ fn sweep_marker(home: &Path, repo: &Path) -> Option<i64> {
 }
 
 fn set_sweep_marker(home: &Path, repo: &Path, epoch: i64) {
-    let root = home.join(".config").join("ae").join("playbook");
+    let root = home.join(".ae").join("playbook");
     playbook::state::set(&root, &worktree_sweep_marker_key(repo), &epoch.to_string()).unwrap();
 }
 
@@ -2404,8 +2373,7 @@ fn ranked_world(tag: &str, graph: &str, signals: Option<&str>) -> (PathBuf, Path
     init_repo_with_origin(&repo_dir, "git@github.com:acme/widget.git");
     let home = work.join("home");
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     fs::create_dir_all(&memory_dir).unwrap();
@@ -2483,8 +2451,7 @@ fn session_init_never_writes_to_the_memory_store() {
     let signals = r#"{"nodes":{"acme/widget/pinned-fact":{"hits":2}}}"#;
     let (repo_dir, home) = ranked_world("rank-readonly", &graph, Some(signals));
     let memory_dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory");
     // The ranking reads these two files; the one-off migration marker that
@@ -2543,7 +2510,7 @@ fn a_resume_clears_the_auto_cost_state_but_a_compaction_keeps_it() {
     let repo_dir = scratch_dir("resume-repo");
     let home = scratch_dir("resume-home");
     init_repo_with_origin(&repo_dir, "https://github.com/acme/widgets.git");
-    let session = home.join(".config/ae/playbook/runtime/sid-resume");
+    let session = home.join(".ae/playbook/runtime/sid-resume");
     let markers = [
         "auto-cost.json",
         "warned",
@@ -2764,8 +2731,7 @@ impl Host {
 
     fn runtime_dir(&self, id: &str) -> PathBuf {
         self.home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("runtime")
             .join(id)

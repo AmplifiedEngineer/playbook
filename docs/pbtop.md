@@ -197,7 +197,7 @@ Claude Code hides the names of skills from non-official plugins ("plugin skills 
 
 ## The store
 
-Both tools keep their data in one file: `~/.config/ae/playbook/data/usage.db`. It holds the events read from transcripts, one row per assistant message, with the model, the effort, the repo, the branch, the account, the token counts and the cost. It also holds tool calls, the telemetry tables, the machine row and the tables that [usage sync](guides/17-sync.md) fills.
+Both tools keep their data in one file: `~/.ae/playbook/data/usage.db`. It holds the events read from transcripts, one row per assistant message, with the model, the effort, the repo, the branch, the account, the token counts and the cost. It also holds tool calls, the telemetry tables, the machine row and the tables that [usage sync](guides/17-sync.md) fills.
 
 The file has a schema version, stamped when it opens. `SCHEMA_VERSION` in `crates/telemetry/src/db.rs` is the current one, and an older build refuses a database that a newer one stamped. Events stay after Claude Code prunes its old sessions. To wipe the history, press `X`. It asks first, and the next read starts over from the transcripts.
 

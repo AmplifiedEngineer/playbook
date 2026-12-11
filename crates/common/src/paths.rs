@@ -9,7 +9,12 @@ use crate::session::home_dir;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// `$HOME/.config/ae/playbook`, the root for every directory playbook itself
+const AE_DIR: &str = ".ae";
+const PLAYBOOK_DIR: &str = "playbook";
+const CONFIG_DIR: &str = ".config";
+const AE_CONFIG_DIR: &str = "ae";
+
+/// `$HOME/.ae/playbook`, the root for every directory playbook itself
 /// owns. Reuses `session::home_dir()`'s documented symlink/env-var caveat.
 pub fn playbook_root() -> PathBuf {
     playbook_root_from(&home_dir())
@@ -18,29 +23,40 @@ pub fn playbook_root() -> PathBuf {
 /// Core of `playbook_root`, taking `home` explicitly so tests, and `init`'s
 /// own home-parameterised modules, can resolve it without the real `$HOME`.
 pub fn playbook_root_from(home: &Path) -> PathBuf {
-    home.join(".config").join("ae").join("playbook")
+    home.join(AE_DIR).join(PLAYBOOK_DIR)
+}
+
+/// `$HOME/.config/ae/playbook`, the root playbook used before `~/.ae`. It moves
+/// to `playbook_root_from`.
+pub fn ae_config_root_from(home: &Path) -> PathBuf {
+    home.join(CONFIG_DIR).join(AE_CONFIG_DIR).join(PLAYBOOK_DIR)
 }
 
 /// `$HOME/.config/playbook`, the root earlier versions used. It moves to
 /// `playbook_root_from`, and a symlink left at this path keeps old launchers
 /// and rc lines working.
 pub fn legacy_root_from(home: &Path) -> PathBuf {
-    home.join(".config").join("playbook")
+    home.join(CONFIG_DIR).join(PLAYBOOK_DIR)
 }
 
-/// `$HOME/.config/ae/playbook/memory`: saved memory facts. The graph built from
+/// Earlier roots, newest first, that migrate into `playbook_root_from`.
+pub fn legacy_roots_from(home: &Path) -> Vec<PathBuf> {
+    vec![ae_config_root_from(home), legacy_root_from(home)]
+}
+
+/// `$HOME/.ae/playbook/memory`: saved memory facts. The graph built from
 /// them is `data/memory.db`.
 pub fn memory_dir() -> PathBuf {
     playbook_root().join("memory")
 }
 
-/// `$HOME/.config/ae/playbook/runtime`: per-session state (`session_dir`'s
+/// `$HOME/.ae/playbook/runtime`: per-session state (`session_dir`'s
 /// parent).
 pub fn runtime_root() -> PathBuf {
     playbook_root().join("runtime")
 }
 
-/// `$HOME/.config/ae/playbook/cc-state`: per-project config-drift baselines.
+/// `$HOME/.ae/playbook/cc-state`: per-project config-drift baselines.
 pub fn cc_state_dir() -> PathBuf {
     playbook_root().join("cc-state")
 }
@@ -193,15 +209,33 @@ mod tests {
     use std::process::Output;
 
     #[test]
-    fn playbook_root_is_config_playbook_under_home() {
+    fn playbook_root_is_ae_playbook_under_home() {
         // Arrange
-        let home = Path::new("/scratch-home-for-test");
+        let home = Path::new("/h");
 
         // Act
         let got = playbook_root_from(home);
 
         // Assert
-        assert_eq!(got, home.join(".config").join("ae").join("playbook"));
+        assert_eq!(got, PathBuf::from("/h/.ae/playbook"));
+    }
+
+    #[test]
+    fn legacy_roots_list_the_two_earlier_roots_newest_first() {
+        // Arrange
+        let home = Path::new("/h");
+
+        // Act
+        let got = legacy_roots_from(home);
+
+        // Assert
+        assert_eq!(
+            got,
+            vec![
+                PathBuf::from("/h/.config/ae/playbook"),
+                PathBuf::from("/h/.config/playbook"),
+            ]
+        );
     }
 
     #[test]

@@ -562,7 +562,7 @@ pub(crate) fn completions_step(
     StepReport::already_correct("completions", "shell completion is already installed")
 }
 
-/// Marks `~/.config/ae/playbook` as trusted in `~/.claude.json`, so a session
+/// Marks `~/.ae/playbook` as trusted in `~/.claude.json`, so a session
 /// started in that folder skips Claude Code's trust dialog. Best-effort: a
 /// missing file or any failure is reported as skipped, never as a failure.
 fn trust_config_dir_step(home: &Path) -> StepReport {

@@ -209,7 +209,7 @@ fn a_merged_branch_with_its_own_commits_is_removed_and_logged() {
     age(&wt, 1);
     let out = sweep(&f);
     assert!(!wt.exists(), "merged and idle over an hour: reaped: {out}");
-    let log = fs::read_to_string(f.home.join(".config/ae/playbook/worktree-sweep.log")).unwrap();
+    let log = fs::read_to_string(f.home.join(".ae/playbook/worktree-sweep.log")).unwrap();
     assert!(
         log.contains("agent-merged") && log.contains("removed"),
         "{log}"
@@ -233,7 +233,7 @@ fn removing_a_worktree_removes_its_databases_from_the_data_folder() {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let data = f.home.join(".config/ae/playbook/data");
+    let data = f.home.join(".ae/playbook/data");
     let db = |kind: &str, name: &str| {
         data.join(kind)
             .join("acme/widgets")
@@ -277,7 +277,7 @@ fn worktree_remove_takes_its_databases_and_an_id_shared_with_a_live_worktree_kee
         .collect();
     let file = f
         .home
-        .join(".config/ae/playbook/data/gate/acme/widgets")
+        .join(".ae/playbook/data/gate/acme/widgets")
         .join(format!("{id}.db"));
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, "x").unwrap();
@@ -392,7 +392,7 @@ fn run_playbook(f: &Fixture, cwd: &Path, args: &[&str]) {
 fn store_rows(f: &Fixture) -> Vec<String> {
     let store = f
         .home
-        .join(".config/ae/playbook/data/code/acme/widgets/store-v4.sqlite3");
+        .join(".ae/playbook/data/code/acme/widgets/store-v4.sqlite3");
     let conn = playbook_store::Connection::open(store).expect("store");
     let mut stmt = conn
         .prepare("SELECT key FROM worktrees ORDER BY key")
@@ -416,7 +416,7 @@ fn removing_a_worktree_drops_its_store_row_and_lock_and_keeps_the_sibling() {
     run_playbook(&f, &wt, &["code", "index"]);
     run_playbook(&f, &f.repo, &["code", "index"]);
     assert_eq!(store_rows(&f).len(), 2);
-    let data_dir = f.home.join(".config/ae/playbook/data/code/acme/widgets");
+    let data_dir = f.home.join(".ae/playbook/data/code/acme/widgets");
     let locks_before = fs::read_dir(&data_dir)
         .unwrap()
         .filter_map(Result::ok)
@@ -433,7 +433,7 @@ fn removing_a_worktree_drops_its_store_row_and_lock_and_keeps_the_sibling() {
     assert!(!wt.exists(), "{out}");
     let left = store_rows(&f);
     assert_eq!(left.len(), 1, "{left:?}");
-    let dir = f.home.join(".config/ae/playbook/data/code/acme/widgets");
+    let dir = f.home.join(".ae/playbook/data/code/acme/widgets");
     let locks: Vec<String> = fs::read_dir(&dir)
         .unwrap()
         .filter_map(Result::ok)

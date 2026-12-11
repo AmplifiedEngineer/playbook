@@ -377,7 +377,7 @@ fn l3_warns_on_a_read_only_rc_with_a_permissions_hint() {
 #[test]
 fn l4_passes_when_the_system_prompt_is_placed() {
     let b = Box::new("l4");
-    let dir = b.home().join(".config/ae/playbook/prompts");
+    let dir = b.home().join(".ae/playbook/prompts");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("SYSTEM_PROMPT.md"), "x").unwrap();
     assert_eq!(
@@ -417,7 +417,7 @@ fn l4_is_info_when_the_prompt_is_off_or_missing() {
 fn l4_warns_when_the_system_prompt_is_unreadable() {
     use std::os::unix::fs::PermissionsExt;
     let b = Box::new("l4u");
-    let dir = b.home().join(".config/ae/playbook/prompts");
+    let dir = b.home().join(".ae/playbook/prompts");
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("SYSTEM_PROMPT.md");
     fs::write(&file, "x").unwrap();
@@ -927,7 +927,7 @@ fn the_sync_row_shows_only_when_sync_is_enabled() {
     let dir = b.stub("bin", "1.2.3", true);
     let pbsync = dir.join("pbsync");
     playbook::testing::write_stub(&pbsync, "#!/bin/sh\n").unwrap();
-    let data = b.home().join(".config/ae/playbook/data");
+    let data = b.home().join(".ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
 
     // Act
@@ -1378,7 +1378,7 @@ fn hints(rows: &[&Value]) -> String {
 
 /// Records a collector on `port` and settings that point at it.
 fn point_settings_at_collector(b: &Box, port: u16) {
-    let data = b.home().join(".config/ae/playbook/data");
+    let data = b.home().join(".ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
     fs::write(
         data.join("collector.json"),
@@ -1702,7 +1702,7 @@ fn a_port_in_settings_that_differs_from_the_collector_warns() {
         r#"{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"1","OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:2"}}"#,
     );
     fs::write(
-        b.home().join(".config/ae/playbook/telemetry-env.json"),
+        b.home().join(".ae/playbook/telemetry-env.json"),
         r#"{"OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:2"}"#,
     )
     .unwrap();
@@ -1722,7 +1722,7 @@ fn a_port_in_settings_that_differs_from_the_collector_warns() {
 fn rows_from_the_last_day_pass() {
     let b = Box::new("tel-rows");
     point_settings_at_collector(&b, free_port());
-    let db = b.home().join(".config/ae/playbook/data/usage.db");
+    let db = b.home().join(".ae/playbook/data/usage.db");
     let conn = playbook::usage::db::open_db(&db).unwrap();
     playbook::usage::telemetry_db::migrate_up(&conn).unwrap();
     let now = i64::try_from(
@@ -1761,7 +1761,7 @@ fn rows_from_the_last_day_pass() {
 fn the_config_key_off_is_reported_as_info() {
     let b = Box::new("tel-config-off");
     b.settings("{}");
-    let cfg = b.home().join(".config/ae/playbook");
+    let cfg = b.home().join(".ae/playbook");
     fs::create_dir_all(&cfg).unwrap();
     fs::write(cfg.join("config.json"), r#"{"usage":{"telemetry":"off"}}"#).unwrap();
 
@@ -1830,7 +1830,7 @@ fn doctor_shows_the_release_check_and_warns_only_for_a_newer_release() {
     let older = Box::new("update-older");
     for (b, latest) in [(&newer, "999.0.0"), (&older, "0.0.1")] {
         playbook::state::set(
-            &b.home().join(".config/ae/playbook"),
+            &b.home().join(".ae/playbook"),
             playbook::update::check::CACHE_KEY,
             &format!(r#"{{"checked_at":1792024626,"latest":"{latest}"}}"#),
         )
@@ -2304,7 +2304,7 @@ mod completion_row {
         // Arrange
         let b = Box::new("compl-layer3-marker");
         let legacy = format!(
-            "source \"$HOME/.config/ae/playbook/shell/zsh/cc.zsh\"  {MARKER}\n{}  {MARKER}\n",
+            "source \"$HOME/.ae/playbook/shell/zsh/cc.zsh\"  {MARKER}\n{}  {MARKER}\n",
             playbook::init::rcfile::SOURCE_LINE
         );
         fs::write(zshrc(&b), legacy).unwrap();

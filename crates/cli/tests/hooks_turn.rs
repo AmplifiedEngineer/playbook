@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// A fresh, empty directory to use as `$HOME` for one test, so no test ever
-/// touches the real `~/.config/ae/playbook/runtime`.
+/// touches the real `~/.ae/playbook/runtime`.
 fn scratch_home(tag: &str) -> PathBuf {
     let n = SCRATCH_COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
@@ -88,11 +88,10 @@ fn run_hook_capturing_stderr(name: &str, home: &Path, stdin: &str) -> (String, S
     )
 }
 
-/// `$HOME/.config/ae/playbook/runtime/<session_id>`, matching how the hooks
+/// `$HOME/.ae/playbook/runtime/<session_id>`, matching how the hooks
 /// derive their per-session state directory.
 fn session_dir_for(home: &Path, session_id: &str) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id)
@@ -636,8 +635,7 @@ mod precompact_warn {
     use super::*;
 
     fn compactions_log(home: &Path) -> PathBuf {
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("runtime")
             .join("compactions.log")
@@ -933,11 +931,10 @@ mod memory_capture {
         format!(r#"{{"session_id":"{SID}"}}"#)
     }
 
-    /// `$HOME/.config/ae/playbook/memory`, matching how the hooks derive the shared
+    /// `$HOME/.ae/playbook/memory`, matching how the hooks derive the shared
     /// memory root.
     fn memory_dir_for(home: &Path) -> PathBuf {
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("memory")
     }
@@ -1722,12 +1719,11 @@ mod memory_capture {
     }
 
     /// Writes a handoff file the way `commands/handoff.md` does:
-    /// `<slug>-<suffix>.md` under `~/.config/ae/playbook/runtime/handoff`.
+    /// `<slug>-<suffix>.md` under `~/.ae/playbook/runtime/handoff`.
     fn write_handoff(home: &Path, cwd: &Path) -> PathBuf {
         let slug = project_slug(&cwd.to_string_lossy());
         let dir = home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("runtime")
             .join("handoff");

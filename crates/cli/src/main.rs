@@ -163,7 +163,7 @@ fn real_main() {
         playbook::init::root_move::move_root(&playbook::common::session::home_dir())
     {
         if outcome == playbook::init::root_move::RootMove::Conflict {
-            eprintln!("playbook: both ~/.config/playbook and ~/.config/ae/playbook exist; move the old one by hand");
+            eprintln!("playbook: both ~/.config/playbook and ~/.ae/playbook exist; move the old one by hand");
         }
     }
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();

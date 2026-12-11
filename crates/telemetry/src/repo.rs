@@ -124,7 +124,7 @@ mod tests {
             ("/w/org/ward/.git/review-worktrees/12-a/worker", "ward"),
             ("/w/org/ward/.git", "ward"),
             (
-                "/h/.config/ae/playbook/repos/pe/playbook/wt-1/src",
+                "/h/.ae/playbook/repos/pe/playbook/wt-1/src",
                 "playbook",
             ),
             ("/w/org/x/.claude/worktrees/enterprise-hardening/wu-1", "x"),

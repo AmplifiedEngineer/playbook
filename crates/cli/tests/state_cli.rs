@@ -18,7 +18,7 @@ fn home(tag: &str) -> PathBuf {
         playbook::testing::run_id()
     ));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join(".config/ae/playbook")).unwrap();
+    fs::create_dir_all(dir.join(".ae/playbook")).unwrap();
     fs::create_dir_all(dir.join(".claude")).unwrap();
     dir
 }
@@ -49,7 +49,7 @@ fn list_is_empty_on_a_fresh_home_and_filters_by_prefix() {
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "");
 
-    let root = h.join(".config/ae/playbook");
+    let root = h.join(".ae/playbook");
     playbook::state::set(&root, "a/1", "x").unwrap();
     playbook::state::set(&root, "b/1", "y").unwrap();
     let out = run(&h, &["state", "list", "a/"]);
@@ -62,7 +62,7 @@ fn list_is_empty_on_a_fresh_home_and_filters_by_prefix() {
 #[test]
 fn init_imports_the_old_files_once_and_keeps_them_renamed() {
     let h = home("import");
-    let root = h.join(".config/ae/playbook");
+    let root = h.join(".ae/playbook");
     fs::write(
         root.join("migrations.state"),
         "applied 0001-old\nshipped system-prompt abc123\n",

@@ -46,8 +46,7 @@ impl Lab {
         let dir = self
             .scratch
             .home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook");
         fs::create_dir_all(&dir).expect("config dir");
         fs::write(dir.join("config.json"), json).expect("config file");

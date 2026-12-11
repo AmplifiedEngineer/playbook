@@ -380,7 +380,7 @@ fn layer4(env: &Env) -> Row {
         .hint("to load the playbook prompt, run: playbook setup --only system-prompt")
     } else if file.is_file() && std::fs::File::open(&file).is_err() {
         Row::new("4", Level::Warn, "system prompt file is not readable")
-            .hint("fix the file permissions on ~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md")
+            .hint("fix the file permissions on ~/.ae/playbook/prompts/SYSTEM_PROMPT.md")
     } else if file.is_file() {
         Row::new("4", Level::Pass, "`pb cc` loads the playbook system prompt")
     } else {

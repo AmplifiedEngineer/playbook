@@ -57,8 +57,8 @@ Each row is checked only while the guard is on. Source: `crates/cli/src/hooks/po
 | Skipping git hooks | `--no-verify` (or a long abbreviation of at least 8 characters) on `git commit`, `push`, `merge`, `rebase`, `cherry-pick` or `am`, and `-n` on `git commit`, also inside a cluster such as `-an` | The same commands without the flag, and `-n` on `git push`, which means dry run |
 | Turning signing off | `--no-gpg-sign` on `git commit`, `tag`, `merge`, `rebase`, `cherry-pick`, `revert` or `am`, and `git -c commit.gpgsign=false` or `-c tag.gpgsign=false` (also `no`, `off`, `0` or empty) | Signed commits and tags |
 | A hand-run `gh pr create` | `gh pr create`, also with `-R` or `--repo` before it | `playbook pr create`, `/playbook:pr-create` (which runs `playbook pr create`), `gh pr view`, `gh pr edit` and every other `gh` command |
-| Memory outside playbook's store | A write to `~/.claude/memory/` or `~/.claude/projects/<project>/memory/`: a redirect into it, or `tee`, `cp`, `mv`, `rm`, `touch`, `mkdir`, `ln`, `install`, `rsync`, `dd`, `sed -i` or `perl -i` naming it | Reading those folders, and playbook's own store at `~/.config/ae/playbook/memory/` (see the next row for how it may be written) |
-| Config database, config files and the memory store | A write to `config.db`, `playbook.db`, `memory.db`, `config.json` or the playbook `data` folder (a redirect, a writer program, an interpreter, `sed -i`, `cp`, `install`, `rsync`, `dd`, `mv`, `ln` or `sqlite3` with anything but a read), and a redirect, `tee`, `sed -i`, `mv`, `ln`, `cp`, `install`, `rsync` or `dd` into `~/.config/ae/playbook/memory/` | Reading them (`cat`, `ls`, `jq`, `sqlite3` with a `SELECT`), copying them out, `rm`, which the rm guard judges, and writing a fact with the Write tool |
+| Memory outside playbook's store | A write to `~/.claude/memory/` or `~/.claude/projects/<project>/memory/`: a redirect into it, or `tee`, `cp`, `mv`, `rm`, `touch`, `mkdir`, `ln`, `install`, `rsync`, `dd`, `sed -i` or `perl -i` naming it | Reading those folders, and playbook's own store at `~/.ae/playbook/memory/` (see the next row for how it may be written) |
+| Config database, config files and the memory store | A write to `config.db`, `playbook.db`, `memory.db`, `config.json` or the playbook `data` folder (a redirect, a writer program, an interpreter, `sed -i`, `cp`, `install`, `rsync`, `dd`, `mv`, `ln` or `sqlite3` with anything but a read), and a redirect, `tee`, `sed -i`, `mv`, `ln`, `cp`, `install`, `rsync` or `dd` into `~/.ae/playbook/memory/` | Reading them (`cat`, `ls`, `jq`, `sqlite3` with a `SELECT`), copying them out, `rm`, which the rm guard judges, and writing a fact with the Write tool |
 | Protected config keys | `playbook config set` on `hooks.policyGuard.*`, `hooks.proseLint.*`, `pr.rules`, `pr.rules.*` or `pr.ticketPatterns`, and every `config import`, `config unset` and `config edit`. Matching ignores case. | `config get`, `config list`, `config export`, `config check`, and `config set` on any other key |
 | Worktree base assignment | An inline `WORKTREE_BASE_DIR=` assignment | Setting it in your own shell or in `settings.json` |
 | Claude Code settings files | A redirect, `tee`, `sed -i`, `perl -pi`, `cp`, `mv`, `install`, `rsync`, `ln`, `dd`, `rm`, `truncate` or an interpreter one-liner (`python`, `python3`, `node`, `deno`, `bun`, `ruby`, `perl`, `php`, `osascript` with a write call) aimed at a `settings.json` or `settings.local.json` in a `.claude` folder, user or project, also through a symlink or after `cd` into the folder | Reading the file, and `playbook setup`, `uninstall`, `config set` and `doctor`, which change settings for you |
@@ -71,7 +71,7 @@ The denial for an uninstall, and for a settings write, tells the model to ask yo
 | Rule | Denied | Allowed |
 | :- | :- | :- |
 | Claude Code settings files | Any Edit or Write on a file named `settings.json` or `settings.local.json` whose folder is `.claude`, in your home or in any project, also through a symlink (a dotfiles setup that links `~/.claude/settings.json` elsewhere is covered) | Every other file, and reading |
-| Claude Code's own memory | A write under `~/.claude/memory/` or `~/.claude/projects/<project>/memory/` | `~/.config/ae/playbook/memory/`, where a fact file also shows the fact format |
+| Claude Code's own memory | A write under `~/.claude/memory/` or `~/.claude/projects/<project>/memory/` | `~/.ae/playbook/memory/`, where a fact file also shows the fact format |
 | Playbook config files | A write to `config.json`, `playbook.db`, `data/config.db`, `data/memory.db` (and their `-wal` and `-shm` files) in the playbook folder, `orgs/<org>/config.json` and `repos/<owner>/<repo>/.config/config.json` | The memory facts under `memory/` |
 
 ## What it does not do
@@ -105,7 +105,7 @@ Claude Code settings files (settings.json and settings.local.json, user or proje
 A write to Claude Code's memory:
 
 ```text
-Claude Code's own memory is off limits here. Save the fact in playbook's store instead, with the Write tool: ~/.config/ae/playbook/memory/ for a global fact, <owner>/<repo>/ under it for a project fact.
+Claude Code's own memory is off limits here. Save the fact in playbook's store instead, with the Write tool: ~/.ae/playbook/memory/ for a global fact, <owner>/<repo>/ under it for a project fact.
 ```
 
 A protected config key starts with `Matched rule: ...` and names the rule that matched.
