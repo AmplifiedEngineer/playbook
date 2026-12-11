@@ -249,11 +249,7 @@ fn it_reads_only_and_a_missing_store_is_an_error_that_creates_nothing() {
     assert!(text.contains("read only"));
     assert!(text.contains("Nothing was written"));
     assert_eq!(fs::read(env.db()).unwrap(), before, "the store changed");
-    for untouched in [
-        ".claude",
-        ".ae/playbook/memory",
-        ".ae/playbook/config.json",
-    ] {
+    for untouched in [".claude", ".ae/playbook/memory", ".ae/playbook/config.json"] {
         assert!(
             !env.home.join(untouched).exists(),
             "{untouched} was created"

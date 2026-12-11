@@ -120,10 +120,7 @@ fn learn_preflight_names_the_repo_from_the_origin_when_gh_is_unavailable() {
     assert!(t.contains("Commits: 2"), "{t}");
     assert!(t.contains("gh:   UNAVAILABLE (PRs skipped)"), "{t}");
     assert!(t.contains("acli: absent"), "{t}");
-    assert!(
-        t.contains("/.ae/playbook/memory/acme/widgets"),
-        "{t}"
-    );
+    assert!(t.contains("/.ae/playbook/memory/acme/widgets"), "{t}");
     assert!(
         t.contains("      2 ABC") && t.contains("      1 XYZ"),
         "{t}"

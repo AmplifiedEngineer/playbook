@@ -50,10 +50,7 @@ impl Sandbox {
         assert!(out.status.success(), "init failed: {}", text(&out));
         // Init no longer places statusline.sh. Seed the copy an older install
         // left, recorded the way that install recorded it.
-        self.write(
-            ".ae/playbook/statusline.sh",
-            "#!/bin/bash\necho shipped\n",
-        );
+        self.write(".ae/playbook/statusline.sh", "#!/bin/bash\necho shipped\n");
         playbook::init::migrate::record_shipped(
             &self.home,
             "statusline",
@@ -287,27 +284,19 @@ fn the_binary_stays_unless_asked_for() {
 fn an_edited_statusline_script_is_kept() {
     let sb = Sandbox::new("edited");
     sb.init();
-    sb.write(
-        ".ae/playbook/statusline.sh",
-        "#!/bin/bash\necho mine\n",
-    );
+    sb.write(".ae/playbook/statusline.sh", "#!/bin/bash\necho mine\n");
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("kept"), "{}", text(&out));
-    assert!(sb
-        .read(".ae/playbook/statusline.sh")
-        .contains("echo mine"));
+    assert!(sb.read(".ae/playbook/statusline.sh").contains("echo mine"));
 }
 
 #[test]
 fn an_edited_system_prompt_is_kept() {
     let sb = Sandbox::new("edited-prompt");
     sb.init();
-    sb.write(
-        ".ae/playbook/prompts/SYSTEM_PROMPT.md",
-        "my prompt\n",
-    );
+    sb.write(".ae/playbook/prompts/SYSTEM_PROMPT.md", "my prompt\n");
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
@@ -320,18 +309,13 @@ fn an_edited_system_prompt_is_kept() {
 #[test]
 fn files_with_no_placement_record_are_kept() {
     let sb = Sandbox::new("unrecorded");
-    sb.write(
-        ".ae/playbook/statusline.sh",
-        "#!/bin/bash\necho theirs\n",
-    );
+    sb.write(".ae/playbook/statusline.sh", "#!/bin/bash\necho theirs\n");
     sb.write(".ae/playbook/prompts/SYSTEM_PROMPT.md", "theirs\n");
 
     let out = sb.run(&["uninstall", "--yes"]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(sb.path(".ae/playbook/statusline.sh").is_file());
-    assert!(sb
-        .path(".ae/playbook/prompts/SYSTEM_PROMPT.md")
-        .is_file());
+    assert!(sb.path(".ae/playbook/prompts/SYSTEM_PROMPT.md").is_file());
 }
 
 #[test]

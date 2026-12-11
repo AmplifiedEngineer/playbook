@@ -80,11 +80,8 @@ impl Env {
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(
-            self.home
-                .join(".ae/playbook/runtime/session-start.log"),
-        )
-        .unwrap_or_default()
+        fs::read_to_string(self.home.join(".ae/playbook/runtime/session-start.log"))
+            .unwrap_or_default()
     }
 }
 
@@ -717,8 +714,7 @@ fn repo_env(tag: &str) -> Env {
 
 impl Env {
     fn repo_handoff_dir(&self) -> PathBuf {
-        self.home
-            .join(".ae/playbook/repos/acme/widgets/handoff")
+        self.home.join(".ae/playbook/repos/acme/widgets/handoff")
     }
 }
 

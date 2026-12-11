@@ -135,9 +135,7 @@ const CASES: [Case; 11] = [
 // --- Scratch HOME ------------------------------------------------------------
 
 fn memory_dir(home: &Path) -> PathBuf {
-    home.join(".ae")
-        .join("playbook")
-        .join("memory")
+    home.join(".ae").join("playbook").join("memory")
 }
 
 fn write_fact(home: &Path, file: &str, content: &str) {

@@ -30,12 +30,7 @@ fn scratch_home(tag: &str) -> PathBuf {
         "playbook-wu5-{}-{tag}-{n}",
         playbook::testing::run_id()
     ));
-    fs::create_dir_all(
-        home.join(".ae")
-            .join("playbook")
-            .join("memory"),
-    )
-    .unwrap();
+    fs::create_dir_all(home.join(".ae").join("playbook").join("memory")).unwrap();
     // The hook relativises the edited path with `git rev-parse --show-toplevel`,
     // so it needs a real repo. Giving each scratch home its own removes the
     // dependency on THIS tree being a checkout, which is what made all eight
@@ -888,11 +883,7 @@ fn corrupted_anchor_index_degrades_to_at_most_a_hint_not_a_crash() {
     .to_string();
     write_graph(&home, &graph);
     let sid = "p5";
-    let idx_dir = home
-        .join(".ae")
-        .join("playbook")
-        .join("runtime")
-        .join(sid);
+    let idx_dir = home.join(".ae").join("playbook").join("runtime").join(sid);
     fs::create_dir_all(&idx_dir).unwrap();
     fs::write(
         idx_dir.join("memory-anchor-index.tsv"),
@@ -1484,10 +1475,7 @@ fn the_hint_names_the_repo_fact_folder_and_stays_short_for_a_very_long_slug() {
 
     // Assert
     assert!(context.starts_with("Memory: no fact matched"), "{context}");
-    assert!(
-        context.contains("~/.ae/playbook/memory/ooo"),
-        "{context}"
-    );
+    assert!(context.contains("~/.ae/playbook/memory/ooo"), "{context}");
     assert!(
         context.chars().count() <= 400,
         "{}",

@@ -422,11 +422,7 @@ mod tests {
             vec!["rm", "-f", db],
             vec!["cp", db, "/tmp/backup.db"],
             vec!["cp", fact, "/tmp/x.md"],
-            vec![
-                "mkdir",
-                "-p",
-                "/h/.ae/playbook/memory/acme/app/staging",
-            ],
+            vec!["mkdir", "-p", "/h/.ae/playbook/memory/acme/app/staging"],
             vec!["python3", "tool.py", fact],
             vec!["dd", &format!("if={db}"), "of=/tmp/x"],
         ] {

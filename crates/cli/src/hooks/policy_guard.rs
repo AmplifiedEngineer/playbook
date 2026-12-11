@@ -880,10 +880,7 @@ mod tests {
                 "jq . a.json > ~/.ae/playbook/config.json",
                 CONFIG_STORE_REASON,
             ),
-            (
-                "echo x 2>~/.ae/playbook/config.json",
-                CONFIG_STORE_REASON,
-            ),
+            ("echo x 2>~/.ae/playbook/config.json", CONFIG_STORE_REASON),
             ("playbook config set pr.rules.prose off", CONFIG_SET_REASON),
             ("WORKTREE_BASE_DIR=/ ls", WORKTREE_ENV_REASON),
         ] {
@@ -1199,10 +1196,7 @@ mod tests {
         let store = Path::new("/Users/me/.ae/playbook/memory");
 
         // Act / Assert
-        assert!(is_fact_file(
-            "/Users/me/.ae/playbook/memory/a.md",
-            store
-        ));
+        assert!(is_fact_file("/Users/me/.ae/playbook/memory/a.md", store));
         assert!(is_fact_file(
             "/Users/me/.ae/playbook/memory/o/r/a.md",
             store

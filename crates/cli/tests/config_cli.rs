@@ -108,9 +108,7 @@ fn empty(home: &Path, field: &str) -> bool {
 }
 
 fn global_config_path(home: &Path) -> PathBuf {
-    home.join(".ae")
-        .join("playbook")
-        .join("config.json")
+    home.join(".ae").join("playbook").join("config.json")
 }
 
 fn repo_config_path(home: &Path) -> PathBuf {
@@ -1002,10 +1000,7 @@ fn set_of_a_shared_global_key_refreshes_the_sync_files() {
 
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
-    let data = home
-        .join(".ae")
-        .join("playbook")
-        .join("data");
+    let data = home.join(".ae").join("playbook").join("data");
     let values: Value =
         serde_json::from_str(&fs::read_to_string(data.join("config-values.json")).unwrap())
             .unwrap();
@@ -1024,10 +1019,7 @@ fn set_of_a_local_key_writes_no_sync_files() {
 
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
-    let data = home
-        .join(".ae")
-        .join("playbook")
-        .join("data");
+    let data = home.join(".ae").join("playbook").join("data");
     assert!(!data.join("config-values.json").exists());
 }
 
@@ -1036,10 +1028,7 @@ fn set_still_succeeds_with_a_warning_when_the_sync_files_cannot_be_written() {
     // Arrange
     let cwd = scratch_dir("sync-warn-cwd");
     let home = scratch_dir("sync-warn-home");
-    let data = home
-        .join(".ae")
-        .join("playbook")
-        .join("data");
+    let data = home.join(".ae").join("playbook").join("data");
     fs::create_dir_all(data.join("sync-keys.json")).unwrap();
 
     // Act
@@ -1060,10 +1049,7 @@ fn sync_files_command_writes_both_files_and_fails_clearly_when_blocked() {
     // Arrange
     let cwd = scratch_dir("sync-cmd-cwd");
     let home = scratch_dir("sync-cmd-home");
-    let data = home
-        .join(".ae")
-        .join("playbook")
-        .join("data");
+    let data = home.join(".ae").join("playbook").join("data");
 
     // Act
     let ok = run_playbook(&cwd, &home, &["sync", "config", "refresh"]);

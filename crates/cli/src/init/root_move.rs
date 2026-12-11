@@ -9,13 +9,13 @@
 //! new root, so older launchers, shell rc lines and Claude Code settings that
 //! still name the old path keep working. The move runs first in every
 //! invocation. It does nothing once the old path is a symlink or is absent.
-//! When both folders exist it moves nothing and reports the conflict.
+//! When two real folders exist it moves nothing and reports the conflict.
 
 use playbook_common::atomic::{acquire_dir_lock, ensure_private_dir, remove_stale_lock_dir};
-use playbook_common::paths::{legacy_root_from, playbook_root_from};
+use playbook_common::paths::{legacy_roots_from, playbook_root_from};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Lock folder that keeps two processes from moving the root at once. It sits
@@ -28,71 +28,259 @@ const LOCK_DELAY: Duration = Duration::from_millis(100);
 const LOCK_STALE_AGE: Duration = Duration::from_secs(60);
 
 /// What [`move_root`] did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RootMove {
     /// The old folder was renamed to the new root and a symlink was left.
     Moved,
     /// The old path was already a symlink, or no old folder exists.
     NothingToDo,
-    /// Both the old folder and the new root exist. Nothing was moved.
-    Conflict,
+    /// Two real folders exist. Nothing was moved. `existing` is the first real
+    /// legacy folder, `other` the second one or the new root.
+    Conflict { existing: PathBuf, other: PathBuf },
+    /// No real folder exists and `link` leads to some other folder, so the new
+    /// root starts empty.
+    ForeignLink { link: PathBuf },
 }
 
-/// Moves `home/.config/playbook` to `home/.ae/playbook` and leaves a
-/// symlink at the old path. Safe to call on every run.
+/// Moves the first real legacy root to `home/.ae/playbook`, leaves a symlink
+/// at the moved path and repoints other legacy symlinks that led to it. Safe
+/// to call on every run.
 pub fn move_root(home: &Path) -> io::Result<RootMove> {
-    let old = legacy_root_from(home);
+    move_root_waiting(&RealFs, home, LOCK_RETRIES, LOCK_DELAY)
+}
+
+/// The stderr line for a move outcome the user must know about, or `None`
+/// when the move went fine or had nothing to do.
+pub fn notice(result: &io::Result<RootMove>) -> Option<String> {
+    match result {
+        Ok(RootMove::Conflict { existing, other }) => Some(format!(
+            "playbook: {} and {} both exist; move one of them by hand",
+            existing.display(),
+            other.display()
+        )),
+        Ok(RootMove::ForeignLink { link }) => Some(format!(
+            "playbook: {} leads to another folder, so ~/.ae/playbook starts empty",
+            link.display()
+        )),
+        Err(err) => Some(format!(
+            "playbook: cannot move the root to ~/.ae/playbook: {err}"
+        )),
+        Ok(RootMove::Moved | RootMove::NothingToDo) => None,
+    }
+}
+
+/// [`move_root`] with the lock wait spelled out, so a test need not wait it out.
+fn move_root_waiting(
+    fs_ops: &dyn FsOps,
+    home: &Path,
+    retries: u32,
+    delay: Duration,
+) -> io::Result<RootMove> {
+    let legacy = legacy_roots_from(home);
     let new = playbook_root_from(home);
-    if fs::symlink_metadata(&old).is_err() {
-        return Ok(RootMove::NothingToDo);
+    if first_real_folder(&legacy).is_none() {
+        return Ok(foreign_link(&legacy, &new)
+            .map_or(RootMove::NothingToDo, |link| RootMove::ForeignLink { link }));
     }
-    if fs::symlink_metadata(&old)?.file_type().is_symlink() {
-        return Ok(RootMove::NothingToDo);
-    }
-    if new.exists() {
-        return Ok(RootMove::Conflict);
+    if let Some(conflict) = conflict(&legacy, &new) {
+        return Ok(conflict);
     }
     let parent = new.parent().unwrap_or(home);
-    ensure_private_dir(parent)?;
+    ensure_private_dir(parent).map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!("cannot create {}: {err}", parent.display()),
+        )
+    })?;
     let lock = parent.join(LOCK_NAME);
     remove_stale_lock_dir(&lock, LOCK_STALE_AGE);
-    if !acquire_dir_lock(&lock, LOCK_RETRIES, LOCK_DELAY) {
+    if !acquire_dir_lock(&lock, retries, delay) {
         return Ok(RootMove::NothingToDo);
     }
-    let result = move_locked(&old, &new);
+    let result = move_locked(fs_ops, &legacy, &new);
     let _ = fs::remove_dir(&lock);
     result
 }
 
 /// The move itself, under the lock. Another process may have finished the
 /// move while this one waited, so the checks run again here.
-fn move_locked(old: &Path, new: &Path) -> io::Result<RootMove> {
-    if fs::symlink_metadata(old).is_err() || fs::symlink_metadata(old)?.file_type().is_symlink() {
+fn move_locked(fs_ops: &dyn FsOps, legacy: &[PathBuf], new: &Path) -> io::Result<RootMove> {
+    let Some(source) = first_real_folder(legacy) else {
         return Ok(RootMove::NothingToDo);
+    };
+    if let Some(conflict) = conflict(legacy, new) {
+        return Ok(conflict);
     }
-    if new.exists() {
-        return Ok(RootMove::Conflict);
+    fs_ops.rename(source, new)?;
+    let mut undo = Undo::default();
+    if let Err(err) = relink(fs_ops, legacy, source, new, &mut undo) {
+        return Err(undo.roll_back(fs_ops, source, new, err));
     }
-    fs::rename(old, new)?;
-    link_old_to_new(old, new)?;
     Ok(RootMove::Moved)
 }
 
-/// Leaves a symlink at the old path on Unix. Windows needs elevated rights to
-/// create a symlink, so the old path is left empty there.
-#[cfg(unix)]
-fn link_old_to_new(old: &Path, new: &Path) -> io::Result<()> {
-    std::os::unix::fs::symlink(new, old)
+/// What a half-done move changed, so a failure can put it back.
+#[derive(Default)]
+struct Undo {
+    /// Symlinks this run created.
+    created: Vec<PathBuf>,
+    /// Legacy symlinks this run is repointing, with their original targets.
+    repointed: Vec<(PathBuf, PathBuf)>,
 }
 
-#[cfg(not(unix))]
-fn link_old_to_new(_old: &Path, _new: &Path) -> io::Result<()> {
+impl Undo {
+    /// Removes the created symlinks, restores the repointed ones, then renames
+    /// the folder back. Returns `cause`, or an error naming both when the
+    /// rollback fails too.
+    fn roll_back(
+        self,
+        fs_ops: &dyn FsOps,
+        source: &Path,
+        new: &Path,
+        cause: io::Error,
+    ) -> io::Error {
+        let mut failures = Vec::new();
+        for path in &self.created {
+            if let Err(err) = fs_ops.remove_file(path) {
+                failures.push(err.to_string());
+            }
+        }
+        for (path, target) in &self.repointed {
+            if fs::symlink_metadata(path).is_ok() {
+                if let Err(err) = fs_ops.remove_file(path) {
+                    failures.push(err.to_string());
+                    continue;
+                }
+            }
+            if let Err(err) = fs_ops.symlink(target, path) {
+                failures.push(err.to_string());
+            }
+        }
+        if let Err(err) = fs_ops.rename(new, source) {
+            failures.push(err.to_string());
+        }
+        if failures.is_empty() {
+            return cause;
+        }
+        io::Error::new(
+            cause.kind(),
+            format!(
+                "moving the root failed ({cause}) and the rollback failed too ({})",
+                failures.join("; ")
+            ),
+        )
+    }
+}
+
+/// Leaves a symlink at `source` and repoints the other legacy symlinks that
+/// led to it, recording each change in `undo`.
+fn relink(
+    fs_ops: &dyn FsOps,
+    legacy: &[PathBuf],
+    source: &Path,
+    new: &Path,
+    undo: &mut Undo,
+) -> io::Result<()> {
+    fs_ops.symlink(new, source)?;
+    undo.created.push(source.to_path_buf());
+    for other in legacy.iter().filter(|path| *path != source) {
+        if points_at(other, source) {
+            undo.repointed.push((other.clone(), fs::read_link(other)?));
+            fs_ops.remove_file(other)?;
+            fs_ops.symlink(new, other)?;
+        }
+    }
     Ok(())
+}
+
+/// A conflict when a second real folder exists next to the first one: another
+/// legacy root, or the new root.
+fn conflict(legacy: &[PathBuf], new: &Path) -> Option<RootMove> {
+    let existing = first_real_folder(legacy)?;
+    let other = legacy
+        .iter()
+        .filter(|path| *path != existing)
+        .find(|path| is_real_folder(path))
+        .map(PathBuf::as_path)
+        .or_else(|| new.exists().then_some(new))?;
+    Some(RootMove::Conflict {
+        existing: existing.clone(),
+        other: other.to_path_buf(),
+    })
+}
+
+/// The first legacy symlink that leads to a folder other than the new root,
+/// when the new root does not exist yet.
+fn foreign_link(legacy: &[PathBuf], new: &Path) -> Option<PathBuf> {
+    if new.exists() {
+        return None;
+    }
+    legacy
+        .iter()
+        .find(|path| {
+            fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+                && path.is_dir()
+                && !points_at(path, new)
+        })
+        .cloned()
+}
+
+fn is_real_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
+}
+
+/// The first path that is a real folder, not a symlink or a file.
+fn first_real_folder(paths: &[PathBuf]) -> Option<&PathBuf> {
+    paths.iter().find(|path| is_real_folder(path))
+}
+
+/// Whether `link` is a symlink whose target, resolved against the symlink's
+/// own folder when relative, is `folder`.
+fn points_at(link: &Path, folder: &Path) -> bool {
+    if !fs::symlink_metadata(link).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return false;
+    }
+    let Ok(target) = fs::read_link(link) else {
+        return false;
+    };
+    link.parent().unwrap_or(link).join(target) == folder
+}
+
+/// The filesystem calls of the move that can fail, so a test can make one fail.
+trait FsOps {
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
+    fn symlink(&self, target: &Path, at: &Path) -> io::Result<()>;
+    fn remove_file(&self, path: &Path) -> io::Result<()>;
+}
+
+struct RealFs;
+
+impl FsOps for RealFs {
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    /// Windows needs elevated rights to create a symlink, so the path is left
+    /// empty there.
+    fn symlink(&self, target: &Path, at: &Path) -> io::Result<()> {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, at);
+        #[cfg(not(unix))]
+        {
+            let _ = (target, at);
+            Ok(())
+        }
+    }
+
+    fn remove_file(&self, path: &Path) -> io::Result<()> {
+        fs::remove_file(path)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use playbook_common::paths::{ae_config_root_from, legacy_root_from};
 
     fn scratch(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("root-move-{tag}-{}", std::process::id()));
@@ -170,9 +358,426 @@ mod tests {
         let outcome = move_root(&home).unwrap();
 
         // Assert
-        assert_eq!(outcome, RootMove::Conflict);
+        assert!(matches!(outcome, RootMove::Conflict { .. }));
         assert_eq!(fs::read(old.join("keep")).unwrap(), b"old");
         assert!(fs::symlink_metadata(&old).unwrap().file_type().is_dir());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    fn write_db(root: &Path) {
+        fs::create_dir_all(root.join("data")).unwrap();
+        fs::write(root.join("data").join("memory.db"), b"graph").unwrap();
+    }
+
+    /// Runs `move_root` twice on a layout built by `setup` and checks the
+    /// outcomes, the data, the symlinks in `links` and the paths in `absent`.
+    #[cfg(unix)]
+    fn assert_moves_then_rests(
+        tag: &str,
+        setup: impl FnOnce(&Path),
+        links: &[fn(&Path) -> std::path::PathBuf],
+        absent: &[fn(&Path) -> std::path::PathBuf],
+    ) {
+        // Arrange
+        let home = scratch(tag);
+        setup(&home);
+        let new = playbook_root_from(&home);
+
+        // Act
+        let first = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(first, RootMove::Moved);
+        assert_eq!(
+            fs::read(new.join("data").join("memory.db")).unwrap(),
+            b"graph"
+        );
+        for link in links.iter().map(|f| f(&home)) {
+            assert!(
+                fs::symlink_metadata(&link)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "{} is not a symlink",
+                link.display()
+            );
+            assert_eq!(fs::read_link(&link).unwrap(), new);
+        }
+        for path in absent.iter().map(|f| f(&home)) {
+            assert!(
+                fs::symlink_metadata(&path).is_err(),
+                "{} exists",
+                path.display()
+            );
+        }
+
+        // Act
+        let second = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(second, RootMove::NothingToDo);
+        for link in links.iter().map(|f| f(&home)) {
+            assert_eq!(fs::read_link(&link).unwrap(), new);
+        }
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn moves_a_real_folder_at_the_v0_45_path() {
+        assert_moves_then_rests(
+            "outline-v045",
+            |h| write_db(&legacy_root_from(h)),
+            &[legacy_root_from],
+            &[ae_config_root_from],
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn moves_a_real_folder_at_the_ae_config_path_with_a_symlink_at_the_legacy_path() {
+        assert_moves_then_rests(
+            "outline-main",
+            |h| {
+                write_db(&ae_config_root_from(h));
+                std::os::unix::fs::symlink(ae_config_root_from(h), legacy_root_from(h)).unwrap();
+            },
+            &[ae_config_root_from, legacy_root_from],
+            &[],
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn moves_a_real_folder_at_the_ae_config_path_with_a_relative_symlink() {
+        assert_moves_then_rests(
+            "outline-rel",
+            |h| {
+                write_db(&ae_config_root_from(h));
+                std::os::unix::fs::symlink("ae/playbook", legacy_root_from(h)).unwrap();
+            },
+            &[ae_config_root_from, legacy_root_from],
+            &[],
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn moves_a_real_folder_at_the_ae_config_path_alone() {
+        assert_moves_then_rests(
+            "outline-only",
+            |h| write_db(&ae_config_root_from(h)),
+            &[ae_config_root_from],
+            &[legacy_root_from],
+        );
+    }
+
+    #[test]
+    fn a_fresh_install_leaves_no_ae_folder() {
+        // Arrange
+        let home = scratch("fresh");
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::NothingToDo);
+        assert!(!home.join(".ae").exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_legacy_root_that_is_a_file_is_left_alone() {
+        // Arrange
+        let home = scratch("file");
+        let old = legacy_root_from(&home);
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, b"not a folder").unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::NothingToDo);
+        assert_eq!(fs::read(&old).unwrap(), b"not a folder");
+        assert!(!playbook_root_from(&home).exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_new_parent_folder_is_private_after_a_move() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Arrange
+        let home = scratch("private");
+        fs::create_dir_all(legacy_root_from(&home)).unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::Moved);
+        let mode = fs::metadata(home.join(".ae")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    fn conflict(existing: &Path, other: &Path) -> RootMove {
+        RootMove::Conflict {
+            existing: existing.to_path_buf(),
+            other: other.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn two_real_legacy_folders_conflict_and_nothing_moves() {
+        // Arrange
+        let home = scratch("two-real");
+        let first = ae_config_root_from(&home);
+        let second = legacy_root_from(&home);
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, conflict(&first, &second));
+        assert!(is_real_folder(&first));
+        assert!(is_real_folder(&second));
+        assert!(!playbook_root_from(&home).exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_legacy_folder_and_the_new_root_conflict_and_keep_their_files() {
+        // Arrange
+        let home = scratch("legacy-and-new");
+        let old = legacy_root_from(&home);
+        let new = playbook_root_from(&home);
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(&new).unwrap();
+        fs::write(old.join("keep"), b"old").unwrap();
+        fs::write(new.join("keep"), b"new").unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, conflict(&old, &new));
+        assert_eq!(fs::read(old.join("keep")).unwrap(), b"old");
+        assert_eq!(fs::read(new.join("keep")).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_foreign_symlink_stays_when_a_real_folder_moves() {
+        // Arrange
+        let home = scratch("foreign-stays");
+        write_db(&ae_config_root_from(&home));
+        let target = home.join("dotfiles").join("playbook");
+        fs::create_dir_all(&target).unwrap();
+        std::os::unix::fs::symlink(&target, legacy_root_from(&home)).unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::Moved);
+        assert_eq!(fs::read_link(legacy_root_from(&home)).unwrap(), target);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_foreign_symlink_with_no_real_folder_is_reported() {
+        // Arrange
+        let home = scratch("foreign-only");
+        let target = home.join("dotfiles").join("playbook");
+        fs::create_dir_all(&target).unwrap();
+        let link = legacy_root_from(&home);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        // Act
+        let outcome = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::ForeignLink { link });
+        assert!(!playbook_root_from(&home).exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_foreign_symlink_draws_no_warning_after_a_move() {
+        // Arrange
+        let home = scratch("foreign-quiet");
+        write_db(&ae_config_root_from(&home));
+        let target = home.join("dotfiles").join("playbook");
+        fs::create_dir_all(&target).unwrap();
+        std::os::unix::fs::symlink(&target, legacy_root_from(&home)).unwrap();
+
+        // Act
+        let first = move_root(&home).unwrap();
+        let second = move_root(&home).unwrap();
+
+        // Assert
+        assert_eq!(first, RootMove::Moved);
+        assert_eq!(second, RootMove::NothingToDo);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_held_lock_leaves_the_legacy_folder_in_place() {
+        // Arrange
+        let home = scratch("lock-held");
+        let old = legacy_root_from(&home);
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(home.join(".ae").join(LOCK_NAME)).unwrap();
+
+        // Act
+        let outcome = move_root_waiting(&RealFs, &home, 2, Duration::from_millis(1)).unwrap();
+
+        // Assert
+        assert_eq!(outcome, RootMove::NothingToDo);
+        assert!(is_real_folder(&old));
+        assert!(!playbook_root_from(&home).exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[derive(Clone, Copy, PartialEq)]
+    enum Op {
+        Rename,
+        Symlink,
+    }
+
+    /// Real filesystem calls, except the `nth` call (1-based) of `op` fails.
+    #[cfg(unix)]
+    struct FailingFs {
+        op: Op,
+        nth: usize,
+        calls: std::cell::Cell<usize>,
+    }
+
+    #[cfg(unix)]
+    impl FailingFs {
+        fn new(op: Op, nth: usize) -> Self {
+            Self {
+                op,
+                nth,
+                calls: std::cell::Cell::new(0),
+            }
+        }
+
+        fn check(&self, op: Op) -> io::Result<()> {
+            if op != self.op {
+                return Ok(());
+            }
+            self.calls.set(self.calls.get() + 1);
+            if self.calls.get() == self.nth {
+                return Err(io::Error::other("injected failure"));
+            }
+            Ok(())
+        }
+    }
+
+    #[cfg(unix)]
+    impl FsOps for FailingFs {
+        fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+            self.check(Op::Rename)?;
+            RealFs.rename(from, to)
+        }
+
+        fn symlink(&self, target: &Path, at: &Path) -> io::Result<()> {
+            self.check(Op::Symlink)?;
+            RealFs.symlink(target, at)
+        }
+
+        fn remove_file(&self, path: &Path) -> io::Result<()> {
+            RealFs.remove_file(path)
+        }
+    }
+
+    #[cfg(unix)]
+    fn assert_lock_absent(home: &Path) {
+        assert!(fs::symlink_metadata(home.join(".ae").join(LOCK_NAME)).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_symlink_rolls_the_folder_back() {
+        // Arrange
+        let home = scratch("fail-link");
+        let old = legacy_root_from(&home);
+        write_db(&old);
+        let failing = FailingFs::new(Op::Symlink, 1);
+
+        // Act
+        let outcome = move_root_waiting(&failing, &home, 2, Duration::from_millis(1));
+
+        // Assert
+        assert!(outcome.is_err());
+        assert!(is_real_folder(&old));
+        assert_eq!(
+            fs::read(old.join("data").join("memory.db")).unwrap(),
+            b"graph"
+        );
+        assert!(fs::symlink_metadata(playbook_root_from(&home)).is_err());
+        assert_lock_absent(&home);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_second_symlink_restores_the_legacy_symlink() {
+        // Arrange
+        let home = scratch("fail-second-link");
+        let real = ae_config_root_from(&home);
+        let legacy = legacy_root_from(&home);
+        write_db(&real);
+        std::os::unix::fs::symlink(&real, &legacy).unwrap();
+        let failing = FailingFs::new(Op::Symlink, 2);
+
+        // Act
+        let outcome = move_root_waiting(&failing, &home, 2, Duration::from_millis(1));
+
+        // Assert
+        assert!(outcome.is_err());
+        assert!(is_real_folder(&real));
+        assert_eq!(
+            fs::read(real.join("data").join("memory.db")).unwrap(),
+            b"graph"
+        );
+        assert_eq!(fs::read_link(&legacy).unwrap(), real);
+        assert!(fs::symlink_metadata(playbook_root_from(&home)).is_err());
+        assert_lock_absent(&home);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_rename_leaves_the_folder_in_place() {
+        // Arrange
+        let home = scratch("fail-rename");
+        let old = legacy_root_from(&home);
+        write_db(&old);
+        let failing = FailingFs::new(Op::Rename, 1);
+
+        // Act
+        let outcome = move_root_waiting(&failing, &home, 2, Duration::from_millis(1));
+
+        // Assert
+        assert!(outcome.is_err());
+        assert!(is_real_folder(&old));
+        assert_eq!(
+            fs::read(old.join("data").join("memory.db")).unwrap(),
+            b"graph"
+        );
+        assert_lock_absent(&home);
         let _ = fs::remove_dir_all(&home);
     }
 }

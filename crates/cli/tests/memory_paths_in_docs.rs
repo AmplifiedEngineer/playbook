@@ -107,8 +107,5 @@ fn the_line_check_flags_stale_paths_and_keeps_history() {
         history,
         "older memory.graph.json moved into data/memory.db"
     ));
-    assert!(!is_stale(
-        cmd,
-        "the graph is ~/.ae/playbook/data/memory.db"
-    ));
+    assert!(!is_stale(cmd, "the graph is ~/.ae/playbook/data/memory.db"));
 }

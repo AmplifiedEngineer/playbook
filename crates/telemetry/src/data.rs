@@ -37,10 +37,7 @@ mod tests {
     fn data_lives_in_one_folder_under_the_playbook_root() {
         let home = Path::new("/h");
         assert_eq!(data_dir(home), Path::new("/h/.ae/playbook/data"));
-        assert_eq!(
-            usage_db(home),
-            Path::new("/h/.ae/playbook/data/usage.db")
-        );
+        assert_eq!(usage_db(home), Path::new("/h/.ae/playbook/data/usage.db"));
         assert_eq!(cache_dir(home), Path::new("/h/.ae/playbook/cache"));
     }
 }

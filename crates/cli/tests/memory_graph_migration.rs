@@ -22,12 +22,7 @@ fn scratch_home(tag: &str) -> PathBuf {
         "playbook-memmig-{}-{tag}-{n}",
         playbook::testing::run_id()
     ));
-    fs::create_dir_all(
-        home.join(".ae")
-            .join("playbook")
-            .join("memory"),
-    )
-    .unwrap();
+    fs::create_dir_all(home.join(".ae").join("playbook").join("memory")).unwrap();
     home
 }
 

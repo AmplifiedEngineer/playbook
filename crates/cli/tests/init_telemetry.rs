@@ -368,10 +368,7 @@ fn a_dry_run_over_an_off_switch_changes_no_file() {
     assert!(!text(&out).contains("Runs every time"), "{}", text(&out));
     let after = fs::read_to_string(sb.home.join(".claude/settings.json")).unwrap();
     assert_eq!(after, before);
-    assert!(!sb
-        .home
-        .join(".ae/playbook/telemetry-env.json")
-        .exists());
+    assert!(!sb.home.join(".ae/playbook/telemetry-env.json").exists());
 }
 
 #[test]

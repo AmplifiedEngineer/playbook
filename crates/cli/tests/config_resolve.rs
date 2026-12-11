@@ -31,9 +31,7 @@ fn write_json(path: &Path, content: &str) {
 }
 
 fn global_config_path(home: &Path) -> PathBuf {
-    home.join(".ae")
-        .join("playbook")
-        .join("config.json")
+    home.join(".ae").join("playbook").join("config.json")
 }
 
 fn org_config_path(home: &Path, owner: &str) -> PathBuf {

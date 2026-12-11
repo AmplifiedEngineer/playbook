@@ -1050,9 +1050,7 @@ fn init_places_no_config_hash_script() {
     let home = scratch_home("config-hash");
     let outcome = run(&base_paths(&home));
     assert!(outcome.ok());
-    assert!(!home
-        .join(".ae/playbook/hooks/lib/config-hash.sh")
-        .exists());
+    assert!(!home.join(".ae/playbook/hooks/lib/config-hash.sh").exists());
 }
 
 /// Spawns the real compiled binary rather than calling `run` directly: the
@@ -1206,10 +1204,7 @@ fn memory_step_repairs_a_stray_graph_file_at_the_new_root() {
     // Arrange: a fully migrated store, except a stray old-named file also
     // sits at the new root (e.g. left behind by an older build).
     let home = scratch_home("memory-new-root-stray");
-    let new_root = home
-        .join(".ae")
-        .join("playbook")
-        .join("memory");
+    let new_root = home.join(".ae").join("playbook").join("memory");
     std::fs::create_dir_all(&new_root).unwrap();
     std::fs::write(new_root.join("graph.json"), r#"{"nodes":[]}"#).unwrap();
     std::fs::write(new_root.join(".migration-complete"), "migrated\n").unwrap();
