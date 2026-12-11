@@ -244,7 +244,7 @@ fn first_real_folder(paths: &[PathBuf]) -> Option<&PathBuf> {
 
 /// Whether `link` is a symlink whose target, resolved against the symlink's
 /// own folder when relative, is `folder`.
-pub(crate) fn points_at(link: &Path, folder: &Path) -> bool {
+pub fn points_at(link: &Path, folder: &Path) -> bool {
     if !fs::symlink_metadata(link).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return false;
     }
