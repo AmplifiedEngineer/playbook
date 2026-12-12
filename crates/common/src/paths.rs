@@ -14,32 +14,55 @@ const PLAYBOOK_DIR: &str = "playbook";
 const CONFIG_DIR: &str = ".config";
 const AE_CONFIG_DIR: &str = "ae";
 
-/// `$HOME/.ae/playbook`, the root for every directory playbook itself
-/// owns. Reuses `session::home_dir()`'s documented symlink/env-var caveat.
+/// The root for every directory playbook itself owns. Reuses
+/// `session::home_dir()`'s documented symlink/env-var caveat.
 pub fn playbook_root() -> PathBuf {
     playbook_root_from(&home_dir())
 }
 
-/// Core of `playbook_root`, taking `home` explicitly so tests, and `init`'s
-/// own home-parameterised modules, can resolve it without the real `$HOME`.
-pub fn playbook_root_from(home: &Path) -> PathBuf {
+/// `home/.ae/playbook`, where the root lives once it has moved. Use it to name
+/// the destination of the move, an install or an uninstall.
+pub fn target_root_from(home: &Path) -> PathBuf {
     home.join(AE_DIR).join(PLAYBOOK_DIR)
 }
 
+/// The root playbook reads and writes, taking `home` explicitly so tests, and
+/// `init`'s own home-parameterised modules, can resolve it without the real
+/// `$HOME`. It is `target_root_from` when that is a real folder. While the move
+/// has not happened it is the first legacy root that is a real folder, so a
+/// failed move never splits the data across two folders. With neither, it is
+/// `target_root_from`.
+pub fn playbook_root_from(home: &Path) -> PathBuf {
+    let target = target_root_from(home);
+    if is_real_folder(&target) {
+        return target;
+    }
+    // No cache: a process that finishes the move leaves a symlink at the legacy
+    // path, so the next call lands on the same data.
+    legacy_roots_from(home)
+        .into_iter()
+        .find(|legacy| is_real_folder(legacy))
+        .unwrap_or(target)
+}
+
+fn is_real_folder(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
+}
+
 /// `$HOME/.config/ae/playbook`, the root playbook used before `~/.ae`. It moves
-/// to `playbook_root_from`.
+/// to `target_root_from`.
 pub fn ae_config_root_from(home: &Path) -> PathBuf {
     home.join(CONFIG_DIR).join(AE_CONFIG_DIR).join(PLAYBOOK_DIR)
 }
 
 /// `$HOME/.config/playbook`, the root earlier versions used. It moves to
-/// `playbook_root_from`, and a symlink left at this path keeps old launchers
+/// `target_root_from`, and a symlink left at this path keeps old launchers
 /// and rc lines working.
 pub fn legacy_root_from(home: &Path) -> PathBuf {
     home.join(CONFIG_DIR).join(PLAYBOOK_DIR)
 }
 
-/// Earlier roots, newest first, that migrate into `playbook_root_from`.
+/// Earlier roots, newest first, that migrate into `target_root_from`.
 pub fn legacy_roots_from(home: &Path) -> Vec<PathBuf> {
     vec![ae_config_root_from(home), legacy_root_from(home)]
 }
@@ -209,15 +232,109 @@ mod tests {
     use std::process::Output;
 
     #[test]
-    fn playbook_root_is_ae_playbook_under_home() {
+    fn target_root_is_ae_playbook_under_home() {
         // Arrange
         let home = Path::new("/h");
 
         // Act
-        let got = playbook_root_from(home);
+        let got = target_root_from(home);
 
         // Assert
         assert_eq!(got, PathBuf::from("/h/.ae/playbook"));
+    }
+
+    fn resolver_home(tag: &str) -> PathBuf {
+        let home = scratch_dir(tag);
+        fs::create_dir_all(&home).unwrap();
+        home
+    }
+
+    #[test]
+    fn resolver_prefers_a_real_new_root() {
+        // Arrange
+        let home = resolver_home("new-wins");
+        fs::create_dir_all(target_root_from(&home)).unwrap();
+        fs::create_dir_all(ae_config_root_from(&home)).unwrap();
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, target_root_from(&home));
+    }
+
+    #[test]
+    fn resolver_falls_back_to_the_ae_config_root() {
+        // Arrange
+        let home = resolver_home("ae-config");
+        fs::create_dir_all(ae_config_root_from(&home)).unwrap();
+        fs::create_dir_all(legacy_root_from(&home)).unwrap();
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, ae_config_root_from(&home));
+    }
+
+    #[test]
+    fn resolver_falls_back_to_the_oldest_root() {
+        // Arrange
+        let home = resolver_home("oldest");
+        fs::create_dir_all(legacy_root_from(&home)).unwrap();
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, legacy_root_from(&home));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolver_returns_the_new_root_when_legacy_roots_are_links_to_it() {
+        // Arrange
+        let home = resolver_home("moved");
+        let new = target_root_from(&home);
+        fs::create_dir_all(&new).unwrap();
+        fs::create_dir_all(ae_config_root_from(&home).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&new, ae_config_root_from(&home)).unwrap();
+        std::os::unix::fs::symlink(&new, legacy_root_from(&home)).unwrap();
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, new);
+    }
+
+    #[test]
+    fn resolver_returns_the_new_root_when_nothing_exists() {
+        // Arrange
+        let home = resolver_home("empty");
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, target_root_from(&home));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolver_ignores_a_legacy_link_to_another_folder() {
+        // Arrange
+        let home = resolver_home("foreign");
+        let elsewhere = home.join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::create_dir_all(legacy_root_from(&home).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, legacy_root_from(&home)).unwrap();
+
+        // Act
+        let got = playbook_root_from(&home);
+
+        // Assert
+        assert_eq!(got, target_root_from(&home));
     }
 
     #[test]

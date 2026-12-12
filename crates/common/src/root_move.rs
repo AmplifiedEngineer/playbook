@@ -16,7 +16,7 @@
 //! the rename, the symlinks are undone and the folder is renamed back.
 
 use crate::atomic::{acquire_dir_lock, ensure_private_dir, remove_stale_lock_dir};
-use crate::paths::{legacy_roots_from, playbook_root_from};
+use crate::paths::{legacy_roots_from, target_root_from};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ pub fn move_root(home: &Path) -> io::Result<RootMove> {
 /// The stderr line for a move outcome the user must know about, or `None`
 /// when the move went fine or had nothing to do.
 pub fn notice(home: &Path, result: &io::Result<RootMove>) -> Option<String> {
-    let root = playbook_root_from(home);
+    let root = target_root_from(home);
     match result {
         Ok(RootMove::Conflict { existing, other }) => Some(format!(
             "playbook: {} and {} both exist; move one of them by hand",
@@ -69,7 +69,7 @@ pub fn notice(home: &Path, result: &io::Result<RootMove>) -> Option<String> {
             root.display()
         )),
         Err(err) => Some(format!(
-            "playbook: cannot move the root to {}: {err}",
+            "playbook: cannot move the root to {}: {err}. Your data stays in the old folder.",
             root.display()
         )),
         Ok(RootMove::Moved | RootMove::NothingToDo) => None,
@@ -84,7 +84,7 @@ fn move_root_waiting(
     delay: Duration,
 ) -> io::Result<RootMove> {
     let legacy = legacy_roots_from(home);
-    let new = playbook_root_from(home);
+    let new = target_root_from(home);
     if first_real_folder(&legacy).is_none() {
         return Ok(foreign_link(&legacy, &new)
             .map_or(RootMove::NothingToDo, |link| RootMove::ForeignLink { link }));
@@ -309,7 +309,7 @@ mod tests {
         let outcome = move_root(&home).unwrap();
 
         // Assert
-        let new = playbook_root_from(&home);
+        let new = target_root_from(&home);
         assert_eq!(outcome, RootMove::Moved);
         assert_eq!(
             fs::read(new.join("data").join("memory.db")).unwrap(),
@@ -348,7 +348,7 @@ mod tests {
 
         // Assert
         assert_eq!(outcome, RootMove::NothingToDo);
-        assert!(!playbook_root_from(&home).exists());
+        assert!(!target_root_from(&home).exists());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -369,7 +369,7 @@ mod tests {
         // Arrange
         let home = scratch(tag);
         setup(&home);
-        let new = playbook_root_from(&home);
+        let new = target_root_from(&home);
 
         // Act
         let first = move_root(&home).unwrap();
@@ -488,7 +488,7 @@ mod tests {
         // Assert
         assert_eq!(outcome, RootMove::NothingToDo);
         assert_eq!(fs::read(&old).unwrap(), b"not a folder");
-        assert!(!playbook_root_from(&home).exists());
+        assert!(!target_root_from(&home).exists());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(outcome, conflict(&first, &second));
         assert!(is_real_folder(&first));
         assert!(is_real_folder(&second));
-        assert!(!playbook_root_from(&home).exists());
+        assert!(!target_root_from(&home).exists());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -543,7 +543,7 @@ mod tests {
         // Arrange
         let home = scratch("legacy-and-new");
         let old = legacy_root_from(&home);
-        let new = playbook_root_from(&home);
+        let new = target_root_from(&home);
         fs::create_dir_all(&old).unwrap();
         fs::create_dir_all(&new).unwrap();
         fs::write(old.join("keep"), b"old").unwrap();
@@ -594,7 +594,7 @@ mod tests {
 
         // Assert
         assert_eq!(outcome, RootMove::ForeignLink { link });
-        assert!(!playbook_root_from(&home).exists());
+        assert!(!target_root_from(&home).exists());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -632,7 +632,7 @@ mod tests {
         // Assert
         assert_eq!(outcome, RootMove::NothingToDo);
         assert!(is_real_folder(&old));
-        assert!(!playbook_root_from(&home).exists());
+        assert!(!target_root_from(&home).exists());
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -716,7 +716,7 @@ mod tests {
             fs::read(old.join("data").join("memory.db")).unwrap(),
             b"graph"
         );
-        assert!(fs::symlink_metadata(playbook_root_from(&home)).is_err());
+        assert!(fs::symlink_metadata(target_root_from(&home)).is_err());
         assert_lock_absent(&home);
         let _ = fs::remove_dir_all(&home);
     }
@@ -743,7 +743,7 @@ mod tests {
             b"graph"
         );
         assert_eq!(fs::read_link(&legacy).unwrap(), real);
-        assert!(fs::symlink_metadata(playbook_root_from(&home)).is_err());
+        assert!(fs::symlink_metadata(target_root_from(&home)).is_err());
         assert_lock_absent(&home);
         let _ = fs::remove_dir_all(&home);
     }

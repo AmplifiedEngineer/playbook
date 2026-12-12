@@ -131,7 +131,13 @@ pub fn run(opts: &Options) -> Report {
             let _ = fs::remove_dir(config_dir.join(rel));
         }
     }
-    remove_root_symlink(&opts.home, &config_dir, verb, opts.dry_run, &mut report);
+    remove_root_symlink(
+        &opts.home,
+        &crate::common::paths::target_root_from(&opts.home),
+        verb,
+        opts.dry_run,
+        &mut report,
+    );
     remove_claude_home_files(&claude_home, verb, opts.dry_run, &mut report);
     synced_skills_step(opts, &mut report);
 
