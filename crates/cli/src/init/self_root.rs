@@ -49,7 +49,7 @@ pub fn seed_root(claude_plugin_root_env: Option<&str>) -> Option<PathBuf> {
 /// `seed_root`, then the copies of the settings template and system prompt
 /// compiled into this binary. A Homebrew install ships only the binary, and
 /// the plugin ships neither file.
-/// The embedded copies are written under `$HOME/.config/ae/playbook/embedded/`
+/// The embedded copies are written under `$HOME/.ae/playbook/embedded/`
 /// (playbook's own state, never Claude Code's) and that directory is returned.
 pub fn resolve_or_embedded(claude_plugin_root_env: Option<&str>, home: &Path) -> Option<PathBuf> {
     seed_root(claude_plugin_root_env).or_else(|| write_embedded(home).ok())
@@ -101,7 +101,7 @@ mod tests {
         let got = resolve_or_embedded(None, &home).expect("embedded root");
 
         // Assert
-        assert!(got.starts_with(home.join(".config/ae/playbook/embedded")));
+        assert!(got.starts_with(home.join(".ae/playbook/embedded")));
         assert_eq!(
             fs::read_to_string(got.join("settings.shared.json")).unwrap(),
             EMBEDDED_SETTINGS
@@ -122,7 +122,7 @@ mod tests {
 
         // Assert
         assert_eq!(got, Some(root));
-        assert!(!home.join(".config/ae/playbook/embedded").exists());
+        assert!(!home.join(".ae/playbook/embedded").exists());
     }
 
     #[test]
@@ -137,7 +137,7 @@ mod tests {
 
         // Assert
         assert_eq!(got, Some(root.join(CHECKOUT_SEED_DIR)));
-        assert!(!home.join(".config/ae/playbook/embedded").exists());
+        assert!(!home.join(".ae/playbook/embedded").exists());
     }
 
     #[test]
@@ -166,7 +166,7 @@ mod tests {
         let got = resolve_or_embedded(root.to_str(), &home).expect("embedded");
 
         // Assert
-        assert!(got.starts_with(home.join(".config/ae/playbook/embedded")));
+        assert!(got.starts_with(home.join(".ae/playbook/embedded")));
         assert!(has_seed_files(&got));
     }
 
@@ -182,7 +182,7 @@ mod tests {
 
         // Assert
         assert_eq!(dry, None);
-        assert!(got.starts_with(home.join(".config/ae/playbook/embedded")));
+        assert!(got.starts_with(home.join(".ae/playbook/embedded")));
     }
 
     #[test]

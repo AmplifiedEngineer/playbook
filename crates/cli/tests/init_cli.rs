@@ -188,14 +188,12 @@ fn a_yes_run_places_settings_guards_and_the_prompt_and_touches_no_rc_file() {
         "the retired guard is wired"
     );
     assert!(sb.path(".claude/.settings.base.json").is_file());
-    assert!(!sb.path(".config/ae/playbook/statusline.sh").exists());
+    assert!(!sb.path(".ae/playbook/statusline.sh").exists());
     assert!(!sb.path(".zshrc").exists());
     assert!(!sb.path(".bashrc").exists());
     assert!(!sb.path(".claude/shell").exists());
-    assert!(!sb.path(".config/ae/playbook/shell").exists());
-    assert!(sb
-        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
-        .is_file());
+    assert!(!sb.path(".ae/playbook/shell").exists());
+    assert!(sb.path(".ae/playbook/prompts/SYSTEM_PROMPT.md").is_file());
 }
 
 #[test]
@@ -301,9 +299,7 @@ fn yes_turns_every_part_on_in_a_scratch_home() {
         "a PATH block was written: {}",
         text(&out)
     );
-    assert!(sb
-        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
-        .is_file());
+    assert!(sb.path(".ae/playbook/prompts/SYSTEM_PROMPT.md").is_file());
     assert!(String::from_utf8_lossy(&config.stdout).contains("true (source: global)"));
     assert_eq!(
         fs::read_link(bin.join("pb")).unwrap(),
@@ -329,9 +325,7 @@ fn yes_keeps_the_prompt_off_on_an_earlier_install_and_after_a_no() {
         (&earlier, &first, "this install had no system prompt before"),
         (&said_no, &second, "systemPrompt.enabled is false"),
     ] {
-        assert!(!sb
-            .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
-            .exists());
+        assert!(!sb.path(".ae/playbook/prompts/SYSTEM_PROMPT.md").exists());
         let said = text(out);
         assert!(said.contains(reason), "{said}");
         assert!(
@@ -344,7 +338,7 @@ fn yes_keeps_the_prompt_off_on_an_earlier_install_and_after_a_no() {
 #[test]
 fn no_system_prompt_stores_false_and_only_system_prompt_turns_it_back_on() {
     let sb = Sandbox::new("prompt-no-then-yes");
-    let prompt = ".config/ae/playbook/prompts/SYSTEM_PROMPT.md";
+    let prompt = ".ae/playbook/prompts/SYSTEM_PROMPT.md";
 
     let off = sb.init("/bin/bash", &["--no-system-prompt"]);
     let stored_off = sb.config_get("systemPrompt.enabled");
@@ -419,35 +413,24 @@ fn the_system_prompt_flag_places_the_prompt_where_the_launcher_reads_it() {
         Path::new(env!("PLAYBOOK_REPO_ROOT")).join("seed/prompts/SYSTEM_PROMPT.md"),
     )
     .unwrap();
-    assert_eq!(
-        sb.read(".config/ae/playbook/prompts/SYSTEM_PROMPT.md"),
-        shipped
-    );
+    assert_eq!(sb.read(".ae/playbook/prompts/SYSTEM_PROMPT.md"), shipped);
     assert!(!sb.path(".claude/prompts").exists());
 }
 
 #[test]
 fn a_run_refreshes_an_installed_prompt_and_an_unattended_one_adds_none() {
     let sb = Sandbox::new("prompt-refresh");
-    sb.write(
-        ".config/ae/playbook/prompts/SYSTEM_PROMPT.md",
-        "a stale copy\n",
-    );
+    sb.write(".ae/playbook/prompts/SYSTEM_PROMPT.md", "a stale copy\n");
     sb.init("/bin/bash", &[]);
     let shipped = fs::read_to_string(
         Path::new(env!("PLAYBOOK_REPO_ROOT")).join("seed/prompts/SYSTEM_PROMPT.md"),
     )
     .unwrap();
-    assert_eq!(
-        sb.read(".config/ae/playbook/prompts/SYSTEM_PROMPT.md"),
-        shipped
-    );
+    assert_eq!(sb.read(".ae/playbook/prompts/SYSTEM_PROMPT.md"), shipped);
 
     let fresh = Sandbox::new("prompt-absent");
     fresh.init_raw("/bin/bash", &["--no-telemetry"]);
-    assert!(!fresh
-        .path(".config/ae/playbook/prompts/SYSTEM_PROMPT.md")
-        .exists());
+    assert!(!fresh.path(".ae/playbook/prompts/SYSTEM_PROMPT.md").exists());
 }
 
 #[test]

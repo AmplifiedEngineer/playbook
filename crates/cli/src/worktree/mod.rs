@@ -962,7 +962,7 @@ fn decide_target_with(
     Ok((Some(entry), report))
 }
 
-/// Appends one line per removal to `~/.config/ae/playbook/worktree-sweep.log`
+/// Appends one line per removal to `~/.ae/playbook/worktree-sweep.log`
 /// so a user can see what the sweep took and why. Best effort: a write
 /// failure never stops the sweep.
 fn log_removal(home: &Path, now_epoch: i64, line: &str) {

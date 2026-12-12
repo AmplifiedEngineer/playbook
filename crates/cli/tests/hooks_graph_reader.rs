@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Behavioural tests for the `memory-anchors` hook, a reader of
-//! the memory graph in `~/.config/ae/playbook/data/memory.db`. Exercised black-box, through the
+//! the memory graph in `~/.ae/playbook/data/memory.db`. Exercised black-box, through the
 //! compiled `playbook` binary, the same way
 //! the retired shell test exercises the python original. Every
 //! assertion in that shell script has a corresponding case below.
@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A fresh scratch directory, with `.config/ae/playbook/memory` already created, unique
+/// A fresh scratch directory, with `.ae/playbook/memory` already created, unique
 /// per call so parallel test threads never collide.
 fn scratch_home(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -30,13 +30,7 @@ fn scratch_home(tag: &str) -> PathBuf {
         "playbook-wu5-{}-{tag}-{n}",
         playbook::testing::run_id()
     ));
-    fs::create_dir_all(
-        home.join(".config")
-            .join("ae")
-            .join("playbook")
-            .join("memory"),
-    )
-    .unwrap();
+    fs::create_dir_all(home.join(".ae").join("playbook").join("memory")).unwrap();
     // The hook relativises the edited path with `git rev-parse --show-toplevel`,
     // so it needs a real repo. Giving each scratch home its own removes the
     // dependency on THIS tree being a checkout, which is what made all eight
@@ -78,8 +72,7 @@ fn set_origin(home: &Path, url: &str) {
 }
 
 fn graph_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json")
@@ -266,8 +259,7 @@ fn anchor_index_is_built_once_and_reused_on_second_edit() {
 
     // Assert: index was built and is non-empty
     let idx = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(sid)
@@ -533,13 +525,12 @@ fn project_scoped_fact_anchors_only_for_its_exact_repo() {
 // Scenario numbering follows the WU-0 brief in
 // docs/adr/0008-bounded-memory-injection-with-prompt-recall-and-handoff-continuity-blueprint.md.
 
-/// Writes a fact's markdown body under `~/.config/ae/playbook/memory/<relpath>`, the
+/// Writes a fact's markdown body under `~/.ae/playbook/memory/<relpath>`, the
 /// path `Node.file` is relative to (`rebuild_memory_graph.rs` builds it via
 /// `strip_prefix` against the memory root). Creates parent dirs as needed.
 fn write_fact_body(home: &Path, relpath: &str, content: &str) {
     let path = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join(relpath);
@@ -552,8 +543,7 @@ fn write_fact_body(home: &Path, relpath: &str, content: &str) {
 /// the touched-file signal has something real to match against.
 fn write_edit_record(home: &Path, session_id: &str, abs_path: &str, ts: u64) {
     let dir = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id);
@@ -893,12 +883,7 @@ fn corrupted_anchor_index_degrades_to_at_most_a_hint_not_a_crash() {
     .to_string();
     write_graph(&home, &graph);
     let sid = "p5";
-    let idx_dir = home
-        .join(".config")
-        .join("ae")
-        .join("playbook")
-        .join("runtime")
-        .join(sid);
+    let idx_dir = home.join(".ae").join("playbook").join("runtime").join(sid);
     fs::create_dir_all(&idx_dir).unwrap();
     fs::write(
         idx_dir.join("memory-anchor-index.tsv"),
@@ -972,8 +957,7 @@ fn a_fact_with_a_deleted_file_path_is_skipped_without_blocking_a_real_match() {
 // --- memory-anchors: usage-based promotion signals -------------------------
 
 fn signals_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.signals.json")
@@ -1107,8 +1091,7 @@ fn python_and_rust_readers_agree_on_the_same_fixture() {
 // --- session-init: legacy graph.json fallback -------------------------------
 
 fn old_graph_path(home: &Path) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("memory")
         .join("graph.json")
@@ -1267,8 +1250,7 @@ fn write_named_facts(home: &Path, facts: &[(&str, &str)]) {
 }
 
 fn session_file(home: &Path, session_id: &str, name: &str) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("runtime")
         .join(session_id)
@@ -1360,8 +1342,7 @@ fn matches_whose_fact_file_is_missing_get_the_zero_match_hint() {
     let home = scratch_home("hint-missing-body");
     write_named_facts(&home, &[("ghost-fact", "A fact with no file")]);
     fs::remove_file(
-        home.join(".config")
-            .join("ae")
+        home.join(".ae")
             .join("playbook")
             .join("memory")
             .join("ghost-fact.md"),
@@ -1470,7 +1451,7 @@ fn the_hint_points_at_the_memory_root_when_the_repo_has_no_slug() {
     let context = additional_context(&run_prompt_hook(&home, "zebra", "h10"));
 
     // Assert
-    assert!(context.contains("grep ~/.config/ae/playbook/memory/ and the repo"));
+    assert!(context.contains("grep ~/.ae/playbook/memory/ and the repo"));
     assert!(!context.contains("memory//"), "{context}");
 
     let _ = fs::remove_dir_all(&home);
@@ -1494,10 +1475,7 @@ fn the_hint_names_the_repo_fact_folder_and_stays_short_for_a_very_long_slug() {
 
     // Assert
     assert!(context.starts_with("Memory: no fact matched"), "{context}");
-    assert!(
-        context.contains("~/.config/ae/playbook/memory/ooo"),
-        "{context}"
-    );
+    assert!(context.contains("~/.ae/playbook/memory/ooo"), "{context}");
     assert!(
         context.chars().count() <= 400,
         "{}",

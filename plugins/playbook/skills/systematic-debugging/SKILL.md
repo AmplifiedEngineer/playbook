@@ -63,4 +63,4 @@ Verify claims against real code and cite `file:line`.
 
 ## Memory
 
-When the investigation surfaces a durable root cause or gotcha, and a project memory store exists at `~/.config/ae/playbook/memory/<owner>/<repo>/` (from `git remote get-url origin`), save it as a project memory fact with `anchors:` to the files involved. If there is no project store, skip it.
+When the investigation surfaces a durable root cause or gotcha, and a project memory store exists at `~/.ae/playbook/memory/<owner>/<repo>/` (from `git remote get-url origin`), save it as a project memory fact with `anchors:` to the files involved. If there is no project store, skip it.

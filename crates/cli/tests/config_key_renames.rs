@@ -60,7 +60,7 @@ fn arg_text(value: &Value) -> String {
 }
 
 fn stored(home: &Path) -> Value {
-    playbook::config::store::export(&home.join(".config/ae/playbook")).unwrap()
+    playbook::config::store::export(&home.join(".ae/playbook")).unwrap()
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn apply_proposal_with_an_old_name_stores_the_new_name() {
         // Arrange
         let home = scratch_dir("proposal");
         let value = other_than_default(row);
-        let path = home.join(".config/ae/playbook/data").join(PROPOSAL_FILE);
+        let path = home.join(".ae/playbook/data").join(PROPOSAL_FILE);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let doc = json!({
             "created_at": 1_700_000_000,

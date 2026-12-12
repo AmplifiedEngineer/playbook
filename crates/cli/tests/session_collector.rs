@@ -67,7 +67,7 @@ impl Home {
             .local_addr()
             .unwrap()
             .port();
-        let dir = self.0.join(".config/ae/playbook/data");
+        let dir = self.0.join(".ae/playbook/data");
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("collector.json"),
@@ -112,8 +112,7 @@ impl Home {
     }
 
     fn state(&self) -> Option<Value> {
-        let text =
-            fs::read_to_string(self.0.join(".config/ae/playbook/data/collector.json")).ok()?;
+        let text = fs::read_to_string(self.0.join(".ae/playbook/data/collector.json")).ok()?;
         serde_json::from_str(&text).ok()
     }
 
@@ -198,8 +197,8 @@ fn two_sessions_starting_at_once_bring_up_one_collector() {
     let _ = b.wait();
     let live = home.wait_for_live_collector();
 
-    let log = fs::read_to_string(home.0.join(".config/ae/playbook/data/collector.log"))
-        .unwrap_or_default();
+    let log =
+        fs::read_to_string(home.0.join(".ae/playbook/data/collector.log")).unwrap_or_default();
     assert!(live.is_some(), "no collector came up");
     assert_eq!(log.matches("listening on").count(), 1, "{log}");
 }

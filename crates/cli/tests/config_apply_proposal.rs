@@ -27,7 +27,7 @@ fn scratch_dir(tag: &str) -> PathBuf {
 }
 
 fn proposal_path(home: &Path) -> PathBuf {
-    home.join(".config/ae/playbook/data").join(PROPOSAL_FILE)
+    home.join(".ae/playbook/data").join(PROPOSAL_FILE)
 }
 
 fn write_proposal(home: &Path, proposed: &Value) {
@@ -74,7 +74,7 @@ fn set_global(home: &Path, key: &str, value: &str) {
 }
 
 fn stored(home: &Path) -> Value {
-    playbook::config::store::export(&home.join(".config/ae/playbook")).unwrap()
+    playbook::config::store::export(&home.join(".ae/playbook")).unwrap()
 }
 
 fn text(bytes: &[u8]) -> String {

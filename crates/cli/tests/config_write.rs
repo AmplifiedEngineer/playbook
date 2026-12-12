@@ -27,8 +27,7 @@ fn scratch_home(tag: &str) -> PathBuf {
 }
 
 fn repo_config_path(home: &Path, owner: &str, repo: &str) -> PathBuf {
-    home.join(".config")
-        .join("ae")
+    home.join(".ae")
         .join("playbook")
         .join("repos")
         .join(owner)
@@ -38,7 +37,7 @@ fn repo_config_path(home: &Path, owner: &str, repo: &str) -> PathBuf {
 }
 
 fn root(home: &Path) -> PathBuf {
-    home.join(".config").join("ae").join("playbook")
+    home.join(".ae").join("playbook")
 }
 
 fn db(home: &Path) -> PathBuf {

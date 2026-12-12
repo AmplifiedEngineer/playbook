@@ -76,7 +76,7 @@ impl Box_ {
                 }
             }
         }
-        walk(&self.home.join(".config/ae/playbook/memory"), &mut out);
+        walk(&self.home.join(".ae/playbook/memory"), &mut out);
         out.sort();
         out
     }
@@ -115,5 +115,5 @@ fn a_dry_run_writes_nothing() {
     let out = b.run(&["--dry-run"]);
     assert!(text(&out).contains("would copy 2"), "{}", text(&out));
     assert!(b.facts().is_empty());
-    assert!(!b.home.join(".config/ae/playbook/state").exists());
+    assert!(!b.home.join(".ae/playbook/state").exists());
 }

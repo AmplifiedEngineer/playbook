@@ -30,7 +30,7 @@ impl Env {
         let _ = fs::remove_dir_all(&base);
         let home = base.join("home");
         let plugin = base.join("plugin");
-        fs::create_dir_all(home.join(".config/ae/playbook/data")).unwrap();
+        fs::create_dir_all(home.join(".ae/playbook/data")).unwrap();
         fs::create_dir_all(plugin.join("agents")).unwrap();
         for (name, model, effort) in agents {
             fs::write(
@@ -43,7 +43,7 @@ impl Env {
     }
 
     fn db(&self) -> PathBuf {
-        self.home.join(".config/ae/playbook/data/usage.db")
+        self.home.join(".ae/playbook/data/usage.db")
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -249,11 +249,7 @@ fn it_reads_only_and_a_missing_store_is_an_error_that_creates_nothing() {
     assert!(text.contains("read only"));
     assert!(text.contains("Nothing was written"));
     assert_eq!(fs::read(env.db()).unwrap(), before, "the store changed");
-    for untouched in [
-        ".claude",
-        ".config/ae/playbook/memory",
-        ".config/ae/playbook/config.json",
-    ] {
+    for untouched in [".claude", ".ae/playbook/memory", ".ae/playbook/config.json"] {
         assert!(
             !env.home.join(untouched).exists(),
             "{untouched} was created"

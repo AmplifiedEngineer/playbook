@@ -3,12 +3,12 @@
 
 //! The `usage.*` settings: the keys, their defaults and the values they accept.
 //! This module is the source of truth for them. playbook-telemetry reads them
-//! from playbook's own config store, `~/.config/ae/playbook/data/config.db` (the
+//! from playbook's own config store, `~/.ae/playbook/data/config.db` (the
 //! global tier, overridden by this tool's own `playbook-telemetry` app tier),
 //! so the standalone tool and playbook always see the same settings. Before
-//! playbook has moved that store, `~/.config/ae/playbook/playbook.db` is read.
+//! playbook has moved that store, `~/.ae/playbook/playbook.db` is read.
 //! A playbook that predates it keeps them in
-//! `~/.config/ae/playbook/config.json` as a nested JSON object, which is read
+//! `~/.ae/playbook/config.json` as a nested JSON object, which is read
 //! when the store does not exist. This module reads; the one write is
 //! `save_app`, for pbtop's own `usage.ui.*` keys. Other settings are changed
 //! with `playbook config set`.
@@ -97,7 +97,7 @@ static WARNED_STORE: AtomicBool = AtomicBool::new(false);
 static WARNED_VALUE: AtomicBool = AtomicBool::new(false);
 static WARNED_OLD_FILE: AtomicBool = AtomicBool::new(false);
 
-/// `~/.config/ae/playbook`, where playbook keeps its settings and this tool its data.
+/// `~/.ae/playbook`, where playbook keeps its settings and this tool its data.
 pub fn root(home: &Path) -> PathBuf {
     playbook_common::paths::playbook_root_from(home)
 }

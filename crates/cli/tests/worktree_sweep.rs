@@ -136,8 +136,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
     let wu_path = add_detached_worktree(
         &repo_root,
         &home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -180,8 +179,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
     fs::create_dir_all(&plain_path).expect("create plain dir");
 
     let extra_nested_wu_path = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("repos")
         .join("acme")
@@ -195,8 +193,7 @@ fn classify_returns_expected_convention_for_each_of_the_four_path_conventions() 
 
     // The current layout has no worktree-id segment.
     let repo_folder = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("repos")
         .join("acme")
@@ -258,8 +255,7 @@ fn classify_returns_wu_when_called_from_a_different_worktree_of_the_same_repo() 
     let wu_path = add_detached_worktree(
         &repo_root,
         &home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("repos")
             .join("acme")
@@ -276,8 +272,7 @@ fn classify_returns_wu_when_called_from_a_different_worktree_of_the_same_repo() 
     let other_wu_path = add_detached_worktree(
         &repo_root,
         &home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("repos")
             .join("acme")

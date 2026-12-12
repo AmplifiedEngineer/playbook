@@ -81,8 +81,7 @@ impl Fixture {
 
     fn db_path(&self) -> PathBuf {
         self.home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("data")
             .join("gate")
