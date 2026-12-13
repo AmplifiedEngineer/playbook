@@ -513,11 +513,18 @@ fn method_flag(methods: Methods) -> Option<&'static str> {
     }
 }
 
+/// Lowercase phrases in `gh pr merge` output that mean it needs a method flag:
+/// the repo refused the default method, or `gh` runs without a terminal and
+/// cannot prompt for one.
+const METHOD_REQUIRED_HINTS: [&str; 2] =
+    ["merge method", "required when not running interactively"];
+
 /// Arms auto-merge pinned to `head`, with no method flag first. A repo that
 /// asks for a method gets the first one it allows.
 fn arm(gh: &dyn LandGh, pr: &str, head: &str, r: &mut Report) -> Result<(), &'static str> {
     let (code, output) = gh.pr_merge(pr, &["--auto", "--match-head-commit", head]);
-    let asks_for_method = code != 0 && output.to_lowercase().contains("merge method");
+    let lower = output.to_lowercase();
+    let asks_for_method = code != 0 && METHOD_REQUIRED_HINTS.iter().any(|h| lower.contains(h));
     let flag = asks_for_method
         .then(|| gh.repo_merge_methods().and_then(method_flag))
         .flatten();
@@ -1024,6 +1031,30 @@ mod tests {
             assert!(f.merge_log.borrow()[1].contains(flag), "{flag}");
             assert!(f.merge_log.borrow()[1].contains("--match-head-commit a"));
         }
+    }
+
+    #[test]
+    fn the_non_interactive_method_error_retries_with_the_allowed_flag() {
+        let mut f = Fake::new(vec![
+            view("OPEN", "a"),
+            view("OPEN", "a"),
+            view("MERGED", "a"),
+        ]);
+        f.methods = Some(Methods {
+            squash: true,
+            ..Methods::default()
+        });
+        *f.merges.borrow_mut() = vec![
+            (
+                1,
+                "--merge, --rebase, or --squash required when not running interactively".into(),
+            ),
+            (0, "ok".into()),
+        ];
+        let r = go(&f, quick());
+        assert_eq!(r.verdict, "MERGED");
+        assert_eq!(r.method, "squash");
+        assert!(f.merge_log.borrow()[1].contains("--squash"));
     }
 
     #[test]
