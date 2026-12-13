@@ -645,7 +645,7 @@ fn setup_skips_sweep_when_locked() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    fs::create_dir_all(f.repo.join(".config/ae/playbook/gc/.lock")).unwrap();
+    fs::create_dir_all(f.repo.join(".ae/playbook/gc/.lock")).unwrap();
 
     // Act
     let out = f.setup_at(now);

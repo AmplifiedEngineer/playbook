@@ -28,7 +28,7 @@ const SHELL_FILES: [&str; 5] = [
     ".zprofile",
     ".config/fish/config.fish",
 ];
-const CONFIG_DIR: &str = ".config/";
+const OWN_DIRS: [&str; 1] = [".ae/"];
 const FAILED_STATUS: i32 = 1;
 const USAGE_STATUS: i32 = 2;
 
@@ -294,7 +294,7 @@ fn no_shell_file_is_touched_and_only_playbook_config_is_added_under_home() {
     }
     for path in after.keys().filter(|p| !before.contains_key(*p)) {
         assert!(
-            path.starts_with(CONFIG_DIR),
+            OWN_DIRS.iter().any(|d| path.starts_with(d)),
             "{path} was added outside playbook's own config folder"
         );
     }

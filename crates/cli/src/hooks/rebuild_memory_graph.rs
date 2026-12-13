@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! PostToolUse hook: rebuild the memory graph in `~/.config/ae/playbook/data/memory.db`
+//! PostToolUse hook: rebuild the memory graph in `~/.ae/playbook/data/memory.db`
 //! after any fact-file save. Ports the retired shell original. No-op unless the
-//! edited file is inside `~/.config/ae/playbook/memory`. Walks the whole memory tree
+//! edited file is inside `~/.ae/playbook/memory`. Walks the whole memory tree
 //! (not incremental), replaces the graph in one transaction, and emits nothing
 //! on stdout. The fact files stay the source of truth. Older versions wrote
 //! `memory.graph.json`; [`migrate_json_graph`] folds such a file in.

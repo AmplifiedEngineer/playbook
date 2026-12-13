@@ -16,6 +16,7 @@ pub mod paths;
 pub mod payload;
 pub mod proc;
 pub mod repo;
+pub mod root_move;
 pub mod session;
 pub mod sqlite;
 pub mod sync_commands;

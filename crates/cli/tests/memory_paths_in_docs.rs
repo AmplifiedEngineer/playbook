@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Shipped text must name the real home of the memory graph,
-//! `~/.config/ae/playbook/data/memory.db`. A command that sends the model to
-//! `memory.graph.json` or to `~/.config/ae/playbook/memory.db` makes it look in
+//! `~/.ae/playbook/data/memory.db`. A command that sends the model to
+//! `memory.graph.json` or to `~/.ae/playbook/memory.db` makes it look in
 //! the wrong place and reach for `sqlite3`. ADRs are history and are not
 //! scanned. The few docs that describe the old file as history are listed
 //! by name below, and even there a line naming it must also name the
@@ -49,7 +49,7 @@ fn scanned_files() -> Vec<PathBuf> {
 
 /// Whether `line` of the shipped file `rel` names a stale memory graph path.
 fn is_stale(rel: &Path, line: &str) -> bool {
-    if line.contains("config/ae/playbook/memory.db") {
+    if line.contains(".ae/playbook/memory.db") || line.contains("config/ae/playbook/memory.db") {
         return true;
     }
     if !line.contains("memory.graph.json") {
@@ -73,7 +73,7 @@ fn shipped_text_names_the_real_memory_graph_path() {
     }
     assert!(
         bad.is_empty(),
-        "the memory graph lives in ~/.config/ae/playbook/data/memory.db; inspect it with \
+        "the memory graph lives in ~/.ae/playbook/data/memory.db; inspect it with \
          `playbook memory stats`. Fix these lines (or add a history-only doc to \
          OLD_FILE_HISTORY):\n{}",
         bad.join("\n")
@@ -99,16 +99,13 @@ fn the_line_check_flags_stale_paths_and_keeps_history() {
     let cmd = Path::new("plugins/playbook/commands/learn.md");
     let history = Path::new("docs/internals/11-data-folder.md");
 
-    assert!(is_stale(cmd, "read ~/.config/ae/playbook/memory.db"));
+    assert!(is_stale(cmd, "read ~/.ae/playbook/memory.db"));
     assert!(is_stale(cmd, "the graph is memory.graph.json"));
     assert!(is_stale(history, "the graph is memory.graph.json"));
-    assert!(is_stale(history, "see ~/.config/ae/playbook/memory.db"));
+    assert!(is_stale(history, "see ~/.ae/playbook/memory.db"));
     assert!(!is_stale(
         history,
         "older memory.graph.json moved into data/memory.db"
     ));
-    assert!(!is_stale(
-        cmd,
-        "the graph is ~/.config/ae/playbook/data/memory.db"
-    ));
+    assert!(!is_stale(cmd, "the graph is ~/.ae/playbook/data/memory.db"));
 }

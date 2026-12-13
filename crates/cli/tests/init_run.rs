@@ -1050,9 +1050,7 @@ fn init_places_no_config_hash_script() {
     let home = scratch_home("config-hash");
     let outcome = run(&base_paths(&home));
     assert!(outcome.ok());
-    assert!(!home
-        .join(".config/ae/playbook/hooks/lib/config-hash.sh")
-        .exists());
+    assert!(!home.join(".ae/playbook/hooks/lib/config-hash.sh").exists());
 }
 
 /// Spawns the real compiled binary rather than calling `run` directly: the
@@ -1134,7 +1132,7 @@ fn binary_clean_init_exits_zero_and_is_idempotent() {
         "second run should report no changes: {second_out}"
     );
     assert!(
-        !home.join(".config/ae/playbook/embedded").exists(),
+        !home.join(".ae/playbook/embedded").exists(),
         "the checkout's seed/ folder should be the seed, not the embedded copies"
     );
 }
@@ -1157,7 +1155,7 @@ fn memory_migrate_step_appears_in_reported_steps() {
 /// every other test in this file only exercises the no-op path (no legacy
 /// `~/.claude/memory` present), which would stay green even if `home` and
 /// `claude_home` were swapped at that call site. Seeding real content and
-/// checking it actually lands at `home/.config/ae/playbook/memory` closes that
+/// checking it actually lands at `home/.ae/playbook/memory` closes that
 /// gap.
 #[test]
 fn memory_step_actually_migrates_real_content_to_the_new_root() {
@@ -1181,8 +1179,7 @@ fn memory_step_actually_migrates_real_content_to_the_new_root() {
         memory_step.detail
     );
     let new_graph = home
-        .join(".config")
-        .join("ae")
+        .join(".ae")
         .join("playbook")
         .join("memory")
         .join("memory.graph.json");
@@ -1207,11 +1204,7 @@ fn memory_step_repairs_a_stray_graph_file_at_the_new_root() {
     // Arrange: a fully migrated store, except a stray old-named file also
     // sits at the new root (e.g. left behind by an older build).
     let home = scratch_home("memory-new-root-stray");
-    let new_root = home
-        .join(".config")
-        .join("ae")
-        .join("playbook")
-        .join("memory");
+    let new_root = home.join(".ae").join("playbook").join("memory");
     std::fs::create_dir_all(&new_root).unwrap();
     std::fs::write(new_root.join("graph.json"), r#"{"nodes":[]}"#).unwrap();
     std::fs::write(new_root.join(".migration-complete"), "migrated\n").unwrap();
@@ -1322,7 +1315,7 @@ fn init_trusts_the_config_dir_and_leaves_siblings_alone() {
         r#"{"numStartups":3,"projects":{"/other":{"hasTrustDialogAccepted":false,"x":1}}}"#,
     )
     .unwrap();
-    let config_dir = home.join(".config").join("ae").join("playbook");
+    let config_dir = home.join(".ae").join("playbook");
 
     // Act
     let outcome = run(&base_paths(&home));
@@ -1398,7 +1391,7 @@ fn init_warns_when_the_installed_system_prompt_was_edited() {
     paths.system_prompt = playbook::init::system_prompt::Answer::Yes;
     let first = run(&paths);
     assert!(first.warnings.is_empty());
-    let prompt = home.join(".config/ae/playbook/prompts/SYSTEM_PROMPT.md");
+    let prompt = home.join(".ae/playbook/prompts/SYSTEM_PROMPT.md");
     std::fs::write(&prompt, "my own edits").unwrap();
 
     // Act

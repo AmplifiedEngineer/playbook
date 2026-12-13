@@ -20,7 +20,7 @@ const ZSH_SHELL: &str = "/bin/zsh";
 const OFFLINE_PROXY: &str = "127.0.0.1:9";
 /// The PATH the child sees. It has no `pb` of its own.
 const TEST_PATH: &str = "/usr/bin:/bin";
-const PROMPT_DIR: &str = ".config/ae/playbook/prompts";
+const PROMPT_DIR: &str = ".ae/playbook/prompts";
 const PROMPT_NAME: &str = "SYSTEM_PROMPT.md";
 /// The temp name an interrupted atomic write leaves in the prompt folder.
 const LEFTOVER_NAME: &str = ".SYSTEM_PROMPT.md.4242.0.tmp";

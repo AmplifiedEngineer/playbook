@@ -321,7 +321,7 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
     );
     if paths.self_root.is_none() {
         out.push_str(
-            "No plugin or settings template was found. A real run writes embedded copies under ~/.config/ae/playbook/embedded first.\n",
+            "No plugin or settings template was found. A real run writes embedded copies under ~/.ae/playbook/embedded first.\n",
         );
     }
     out
@@ -344,7 +344,7 @@ fn policy_guard_line(home: &Path) -> String {
     use crate::hooks::policy_guard::{stored_enabled, ENABLED_KEY};
     match stored_enabled(home) {
         true => format!("{ENABLED_KEY} is already true"),
-        false => format!("stores {ENABLED_KEY} true in ~/.config/ae/playbook"),
+        false => format!("stores {ENABLED_KEY} true in ~/.ae/playbook"),
     }
 }
 
@@ -429,7 +429,7 @@ fn completions_lines(
 }
 
 fn system_prompt_line(paths: &InitPaths) -> String {
-    let rel = ".config/ae/playbook/prompts/SYSTEM_PROMPT.md";
+    let rel = ".ae/playbook/prompts/SYSTEM_PROMPT.md";
     let dest = paths.home.join(rel);
     let shown = tilde(rel);
     let source = paths
@@ -455,7 +455,7 @@ fn always_lines(paths: &InitPaths) -> Vec<String> {
         let text = match part.id {
             "memory-migration" => {
                 if old.is_dir() && !root.join("memory/.migration-complete").exists() {
-                    "~/.claude/memory moves to ~/.config/ae/playbook/memory".to_string()
+                    "~/.claude/memory moves to ~/.ae/playbook/memory".to_string()
                 } else {
                     "nothing to move".to_string()
                 }
@@ -468,12 +468,12 @@ fn always_lines(paths: &InitPaths) -> Vec<String> {
                 } else if crate::trust::is_trusted(&json, &dir) {
                     "already trusted".to_string()
                 } else {
-                    "~/.claude.json: mark ~/.config/ae/playbook as trusted".to_string()
+                    "~/.claude.json: mark ~/.ae/playbook as trusted".to_string()
                 }
             }
             "config-hash" => {
                 if root.join("hooks/lib/config-hash.sh").is_file() {
-                    "remove ~/.config/ae/playbook/hooks/lib/config-hash.sh".to_string()
+                    "remove ~/.ae/playbook/hooks/lib/config-hash.sh".to_string()
                 } else {
                     "nothing to remove".to_string()
                 }

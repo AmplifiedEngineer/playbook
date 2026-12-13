@@ -193,8 +193,7 @@ mod tests {
 
         // Assert
         let expected = root
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("runtime")
             .join("envsid");

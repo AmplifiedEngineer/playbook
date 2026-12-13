@@ -29,7 +29,7 @@ fn scratch_dir(tag: &str) -> PathBuf {
 /// value the CLI would refuse to write can still be planted.
 fn home_with_global_config(tag: &str, contents: &str) -> PathBuf {
     let home = scratch_dir(tag);
-    let dir = home.join(".config").join("ae").join("playbook");
+    let dir = home.join(".ae").join("playbook");
     fs::create_dir_all(&dir).expect("config dir should be creatable");
     fs::write(dir.join("config.json"), contents).expect("config file should be writable");
     home
@@ -195,8 +195,7 @@ fn config_set_rejects_mode_banana_naming_the_valid_values() {
     assert!(stderr.contains("valid values are: ask, auto"), "{stderr}");
     assert!(
         !home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("config.json")
             .exists(),

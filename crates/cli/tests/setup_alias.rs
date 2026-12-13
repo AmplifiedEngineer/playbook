@@ -50,7 +50,7 @@ fn run_with(name: &str, args: &[&str], terminal_stderr: bool) -> Run {
     assert!(home.starts_with(std::env::temp_dir()) && home != std::env::temp_dir());
     let _ = fs::remove_dir_all(&home);
     fs::create_dir_all(home.join(".claude")).expect("scratch home");
-    let state_dir = home.join(".config/ae/playbook/data");
+    let state_dir = home.join(".ae/playbook/data");
     fs::create_dir_all(&state_dir).expect("scratch state dir");
     fs::write(
         state_dir.join("collector.json"),

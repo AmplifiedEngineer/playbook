@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Places `prompts/SYSTEM_PROMPT.md` under `$HOME/.config/ae/playbook/prompts/`,
+//! Places `prompts/SYSTEM_PROMPT.md` under `$HOME/.ae/playbook/prompts/`,
 //! porting the retired `setup-local.sh`, the only prior installer of it.
 //!
 //! WU-14 deletes that script. Without this module the `--system-prompt` flag
@@ -119,7 +119,7 @@ pub enum Placement {
 }
 
 /// Copy the shipped `prompts/SYSTEM_PROMPT.md` into
-/// `$HOME/.config/ae/playbook/prompts/`, under the opt-in rules above.
+/// `$HOME/.ae/playbook/prompts/`, under the opt-in rules above.
 pub fn place_system_prompt(
     self_root: &Path,
     home: &Path,

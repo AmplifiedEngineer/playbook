@@ -131,7 +131,7 @@ impl Fixture {
     }
 
     fn root(&self) -> PathBuf {
-        self.home.join(".config/ae/playbook")
+        self.home.join(".ae/playbook")
     }
 
     fn marker(&self) -> Option<String> {
@@ -268,7 +268,7 @@ fn now() -> u64 {
 /// The state table lives in `config.db` under the home the test owns, never
 /// the real one.
 fn assert_state_db_under(home: &Path) {
-    let root = home.join(".config/ae/playbook");
+    let root = home.join(".ae/playbook");
     let db = playbook::config::store::db_path(&root);
     assert!(
         db.starts_with(home),

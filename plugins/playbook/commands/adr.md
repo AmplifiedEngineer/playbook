@@ -89,10 +89,10 @@ Build understanding before writing. Skipping this produces records that don't su
 
 1. **Read existing records** in `docs/adr/` (if it exists) for precedent and numbering.
 2. **Explore the codebase** with Read/Glob/Grep: modules and services affected by the topic, database schemas and migration history (if relevant), test patterns, configuration and deployment.
-3. **Read memory stores if present** (optional enhancement, not required). `<owner>/<repo>` comes from `git remote get-url origin` with the scheme, host and `.git` suffix stripped. Intent: memory-context. If the session's tool map lists it, use that command for `<owner>/<repo>`; it reads the memory graph itself and prints a `Memory context: none` line saying why when it has nothing. Otherwise do this: read the `name:` and `description:` frontmatter lines of the fact files in `~/.config/ae/playbook/memory/<owner>/<repo>/` and of the `*.md` files directly in `~/.config/ae/playbook/memory/` and in `~/.config/ae/playbook/memory/<owner>/`; any of these folders may be missing, and no facts in either counts as none. Then load the relevant fact files on demand. Use what you find to inform Considered Alternatives (reference a named pattern where one applies) and to avoid re-proposing something already rejected. Surface any `contradicts` edge among the returned facts that bears on the decision, rather than silently choosing one side. Note in the digest whether facts were found. If there are none, skip this step silently and proceed on the codebase alone.
+3. **Read memory stores if present** (optional enhancement, not required). `<owner>/<repo>` comes from `git remote get-url origin` with the scheme, host and `.git` suffix stripped. Intent: memory-context. If the session's tool map lists it, use that command for `<owner>/<repo>`; it reads the memory graph itself and prints a `Memory context: none` line saying why when it has nothing. Otherwise do this: read the `name:` and `description:` frontmatter lines of the fact files in `~/.ae/playbook/memory/<owner>/<repo>/` and of the `*.md` files directly in `~/.ae/playbook/memory/` and in `~/.ae/playbook/memory/<owner>/`; any of these folders may be missing, and no facts in either counts as none. Then load the relevant fact files on demand. Use what you find to inform Considered Alternatives (reference a named pattern where one applies) and to avoid re-proposing something already rejected. Surface any `contradicts` edge among the returned facts that bears on the decision, rather than silently choosing one side. Note in the digest whether facts were found. If there are none, skip this step silently and proceed on the codebase alone.
 4. **Summarise findings to the user:** what's relevant to the topic, which areas are affected, existing patterns/constraints, and applicable patterns from memory if a memory store was present (with brief rationale).
 
-**Knowledge capture:** if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, write any durable convention or gotcha from exploration as a project memory fact now. If no project store is present, skip this step silently.
+**Knowledge capture:** if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, write any durable convention or gotcha from exploration as a project memory fact now. If no project store is present, skip this step silently.
 
 Wait for the user to acknowledge before Stage 2.
 
@@ -152,7 +152,7 @@ Requirements:
 - The Decision section gives the reasoning for rejecting each alternative.
 - **Diagrams:** keep them readable, label nodes meaningfully, pick the right type (flowchart for components, sequence for interactions, state for lifecycles, ER for schemas). Always include current-state and proposed-state.
 
-**Knowledge capture:** if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, record the decision and each rejected alternative as memory facts (so future planning, including `/playbook:plan`, doesn't re-propose them). If no project store is present, skip this step silently.
+**Knowledge capture:** if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, record the decision and each rejected alternative as memory facts (so future planning, including `/playbook:plan`, doesn't re-propose them). If no project store is present, skip this step silently.
 
 Present the draft. Revise in place on feedback. Repeat until the user explicitly approves.
 
@@ -231,7 +231,7 @@ Spawn a `fact-checker` agent with the record (and blueprint, if any). It verifie
 
 **Record the gate** for `fact-check` against `/tmp/<repo>/adr-<record-slug>-source.fact-check.md` (Gate ledger above). Do this every time Phase 1 returns, including every retry (the recording rule is in the quality-gate reference).
 
-After it returns, if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist any durable gotcha as a memory fact, locked append as in Stage 1; otherwise skip that step silently. **FAIL → revise and re-run under the gate loop (`playbook:delegating-subagents`, `references/gate-loop.md`: hard cap `gate.maxRounds` rounds, stop at PASS, STUCK on no progress).** A revised record or blueprint means re-writing this phase's own snapshot, and the shared `<gate-source-path>`, before this phase re-runs.
+After it returns, if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist any durable gotcha as a memory fact, locked append as in Stage 1; otherwise skip that step silently. **FAIL → revise and re-run under the gate loop (`playbook:delegating-subagents`, `references/gate-loop.md`: hard cap `gate.maxRounds` rounds, stop at PASS, STUCK on no progress).** A revised record or blueprint means re-writing this phase's own snapshot, and the shared `<gate-source-path>`, before this phase re-runs.
 
 ### Phase 2: Adversarial Review
 
@@ -241,7 +241,7 @@ Spawn a `critic` agent with focus `decision`, given the record, blueprint, and t
 
 **Record the gate** for `adversarial` against `/tmp/<repo>/adr-<record-slug>-source.adversarial.md` (Gate ledger above). Do this every time Phase 2 returns, including every retry.
 
-After it returns, if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, record any rejected simpler alternative as a memory fact, locked append as in Stage 1; otherwise skip that step silently. **FAIL → revise and re-run under the same gate loop.** A revised record or blueprint means re-writing this phase's own snapshot, and the shared `<gate-source-path>`, before this phase re-runs.
+After it returns, if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, record any rejected simpler alternative as a memory fact, locked append as in Stage 1; otherwise skip that step silently. **FAIL → revise and re-run under the same gate loop.** A revised record or blueprint means re-writing this phase's own snapshot, and the shared `<gate-source-path>`, before this phase re-runs.
 
 ### Phase 3: Test Review
 
@@ -283,7 +283,7 @@ After the gate passes (or is overridden):
 1. **Update the record:** Status Proposed → Accepted, and bump Date modified to today.
 2. **Verify the blueprint** (if any): its Parent ADR reference points to the correct record path.
 3. **Save the quality report** to `{DIR}/{base}-quality.md`.
-4. **Memory graph:** if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/` and you wrote any memory facts for this decision, the graph rebuilds on fact save via the PostToolUse hook. Otherwise skip silently.
+4. **Memory graph:** if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/` and you wrote any memory facts for this decision, the graph rebuilds on fact save via the PostToolUse hook. Otherwise skip silently.
 5. **Report** the final file paths to the user.
 
 ### Kebab Title Convention

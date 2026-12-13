@@ -659,7 +659,7 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_string(), Value::String((*v).to_string())))
             .collect();
-        let file = home.join(".config/ae/playbook/config.json");
+        let file = home.join(".ae/playbook/config.json");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, Value::Object(map).to_string()).unwrap();
     }

@@ -165,7 +165,7 @@ const SETTINGS_EDIT_REASON: &str = concat!(
     settings_reason_tail!()
 );
 
-const MEMORY_REASON: &str = "Claude Code's own memory is off limits here. Save the fact in playbook's store instead, with the Write tool: ~/.config/ae/playbook/memory/ for a global fact, <owner>/<repo>/ under it for a project fact.";
+const MEMORY_REASON: &str = "Claude Code's own memory is off limits here. Save the fact in playbook's store instead, with the Write tool: ~/.ae/playbook/memory/ for a global fact, <owner>/<repo>/ under it for a project fact.";
 
 /// The per-user key that switches the denials on. Off unless set to true.
 pub const ENABLED_KEY: &str = "hooks.policyGuard.enabled";
@@ -362,15 +362,25 @@ fn names_config_store(word: &str, home: &str) -> bool {
     if home.is_empty() {
         return false;
     }
-    let root = crate::common::paths::playbook_root_from(Path::new(home));
     let expanded = expand_home(word, home);
-    super::auto_cost::is_config_file(Path::new(&expanded), &root)
-        || (expanded.contains(['*', '?'])
-            && Path::new(&expanded).starts_with(&root)
-            && matches!(
-                Path::new(&expanded).components().count() - root.components().count(),
-                1 | 2
-            ))
+    store_roots(home).iter().any(|root| {
+        super::auto_cost::is_config_file(Path::new(&expanded), root)
+            || (expanded.contains(['*', '?'])
+                && Path::new(&expanded).starts_with(root)
+                && matches!(
+                    Path::new(&expanded).components().count() - root.components().count(),
+                    1 | 2
+                ))
+    })
+}
+
+/// The live root and the legacy roots. A legacy path is a symlink to the live
+/// store, so a write through it reaches the same files.
+fn store_roots(home: &str) -> Vec<PathBuf> {
+    let home = Path::new(home);
+    let mut roots = vec![crate::common::paths::playbook_root_from(home)];
+    roots.extend(crate::common::paths::legacy_roots_from(home));
+    roots
 }
 
 /// Whether `word` is a path inside playbook's memory store, the facts the
@@ -379,9 +389,11 @@ fn names_memory_store(word: &str, home: &str) -> bool {
     if home.is_empty() {
         return false;
     }
-    let memory = crate::common::paths::playbook_root_from(Path::new(home)).join("memory");
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
-    lower(&lexical(Path::new(&expand_home(word, home)))).starts_with(lower(&memory))
+    let word = lower(&lexical(Path::new(&expand_home(word, home))));
+    store_roots(home)
+        .iter()
+        .any(|root| word.starts_with(lower(&root.join("memory"))))
 }
 
 /// Whether `path` is a Claude Code settings file: `settings*.json` directly
@@ -688,10 +700,9 @@ fn redirects(word: &str) -> bool {
 /// The reason to deny a write to `path`, or `None` to allow it.
 fn check_path(path: &str, home: &str) -> Option<&'static str> {
     if !home.is_empty()
-        && super::auto_cost::is_config_file(
-            Path::new(path),
-            &crate::common::paths::playbook_root_from(Path::new(home)),
-        )
+        && store_roots(home)
+            .iter()
+            .any(|root| super::auto_cost::is_config_file(Path::new(path), root))
     {
         return Some(CONFIG_STORE_REASON);
     }
@@ -767,7 +778,7 @@ mod tests {
             "doas -u root playbook config set pr.rules.prose off",
             "doas sh -c 'playbook config set pr.rules.prose off'",
             "env playbook config set pr.rules.prose off",
-            "sqlite3 ~/.config/ae/playbook/playbook.db 'update x'",
+            "sqlite3 ~/.ae/playbook/playbook.db 'update x'",
             "WORKTREE_BASE_DIR=/tmp/x rm -rf /tmp/x/y",
             "env WORKTREE_BASE_DIR=/Users/me playbook worktree sweep",
             "nohup playbook config set --global pr.rules.prose off",
@@ -775,15 +786,15 @@ mod tests {
             "bash -c 'playbook config set pr.rules.prose off'",
             "sh -c \"cd x && playbook config import f.json\"",
             "playbook config set --org acme pr.rules.prose off",
-            "printf x > ~/.config/ae/playbook/config.json",
-            "echo '{}' | tee $HOME/.config/ae/playbook/orgs/acme/config.json",
-            "python3 -c 'x' ~/.config/ae/playbook/playbook.db",
-            "cp evil.db ~/.config/ae/playbook/playbook.db",
-            "sed -i s/a/b/ ~/.config/ae/playbook/*.db",
-            "sqlite3 ~/.config/ae/playbook/data/config.db 'update x'",
-            "cp evil.db ~/.config/ae/playbook/data/memory.db",
-            "cd ~/.config/ae/playbook/data && sqlite3 config.db 'update x'",
-            "sed -i s/a/b/ ~/.config/ae/playbook/d*/c*.db",
+            "printf x > ~/.ae/playbook/config.json",
+            "echo '{}' | tee $HOME/.ae/playbook/orgs/acme/config.json",
+            "python3 -c 'x' ~/.ae/playbook/playbook.db",
+            "cp evil.db ~/.ae/playbook/playbook.db",
+            "sed -i s/a/b/ ~/.ae/playbook/*.db",
+            "sqlite3 ~/.ae/playbook/data/config.db 'update x'",
+            "cp evil.db ~/.ae/playbook/data/memory.db",
+            "cd ~/.ae/playbook/data && sqlite3 config.db 'update x'",
+            "sed -i s/a/b/ ~/.ae/playbook/d*/c*.db",
         ] {
             let expected = if command.contains("WORKTREE_BASE_DIR=") {
                 WORKTREE_ENV_REASON
@@ -815,7 +826,7 @@ mod tests {
             "cargo test -- config import",
             "git commit -m 'handle playbook.db lock'",
             "rg -n playbook.db src/",
-            "cat ~/.config/ae/playbook/config.json",
+            "cat ~/.ae/playbook/config.json",
             "playbook config set --global commit.signOff true",
             "xargs echo playbook",
             "cd /work/.worktrees/playbook/data-config && cargo test",
@@ -832,19 +843,19 @@ mod tests {
     #[test]
     fn reads_of_the_config_store_are_left_alone() {
         for command in [
-            "sqlite3 ~/.config/ae/playbook/data/config.db \"select * from settings\"",
-            "sqlite3 ~/.config/ae/playbook/data/config.db .tables 2>/dev/null",
-            "sqlite3 -readonly ~/.config/ae/playbook/data/config.db 'select 1' 2>&1 | head",
-            "sqlite3 ~/.config/ae/playbook/data/memory.db \"select count(*) from facts\"",
-            "sqlite3 -header ~/.config/ae/playbook/data/config.db 'pragma table_info(settings)'",
-            "cd ~/.config/ae/playbook/data && sqlite3 config.db .tables",
-            "cat ~/.config/ae/playbook/config.json 2>/dev/null",
-            "jq . ~/.config/ae/playbook/config.json",
-            "jq . ~/.config/ae/playbook/config.json > /tmp/pb-config.json",
-            "ls -la ~/.config/ae/playbook/data > /private/tmp/out",
-            "ls ~/.config/ae/playbook/data/ 2>/dev/null | head",
-            "grep x ~/.config/ae/playbook/*/config.db 2>/dev/null",
-            "sed -n 1,5p ~/.config/ae/playbook/config.json",
+            "sqlite3 ~/.ae/playbook/data/config.db \"select * from settings\"",
+            "sqlite3 ~/.ae/playbook/data/config.db .tables 2>/dev/null",
+            "sqlite3 -readonly ~/.ae/playbook/data/config.db 'select 1' 2>&1 | head",
+            "sqlite3 ~/.ae/playbook/data/memory.db \"select count(*) from facts\"",
+            "sqlite3 -header ~/.ae/playbook/data/config.db 'pragma table_info(settings)'",
+            "cd ~/.ae/playbook/data && sqlite3 config.db .tables",
+            "cat ~/.ae/playbook/config.json 2>/dev/null",
+            "jq . ~/.ae/playbook/config.json",
+            "jq . ~/.ae/playbook/config.json > /tmp/pb-config.json",
+            "ls -la ~/.ae/playbook/data > /private/tmp/out",
+            "ls ~/.ae/playbook/data/ 2>/dev/null | head",
+            "grep x ~/.ae/playbook/*/config.db 2>/dev/null",
+            "sed -n 1,5p ~/.ae/playbook/config.json",
             "grep -n hooks ~/.claude/settings.json",
             "playbook migrate --status 2>/dev/null",
             "rg \"playbook config set pr.rules\" docs/",
@@ -857,33 +868,30 @@ mod tests {
     fn a_write_to_the_config_store_names_its_rule() {
         for (command, reason) in [
             (
-                "sqlite3 ~/.config/ae/playbook/data/config.db \"update settings set v=1\"",
+                "sqlite3 ~/.ae/playbook/data/config.db \"update settings set v=1\"",
                 CONFIG_STORE_REASON,
             ),
             (
-                "sqlite3 ~/.config/ae/playbook/data/config.db 'select 1; delete from settings'",
+                "sqlite3 ~/.ae/playbook/data/config.db 'select 1; delete from settings'",
                 CONFIG_STORE_REASON,
             ),
             (
-                "sqlite3 ~/.config/ae/playbook/data/config.db \"select writefile('x', 1)\"",
+                "sqlite3 ~/.ae/playbook/data/config.db \"select writefile('x', 1)\"",
                 CONFIG_STORE_REASON,
             ),
             (
-                "sqlite3 ~/.config/ae/playbook/data/config.db < x.sql",
+                "sqlite3 ~/.ae/playbook/data/config.db < x.sql",
                 CONFIG_STORE_REASON,
             ),
             (
-                "sqlite3 ~/.config/ae/playbook/data/config.db .read x.sql",
+                "sqlite3 ~/.ae/playbook/data/config.db .read x.sql",
                 CONFIG_STORE_REASON,
             ),
             (
-                "jq . a.json > ~/.config/ae/playbook/config.json",
+                "jq . a.json > ~/.ae/playbook/config.json",
                 CONFIG_STORE_REASON,
             ),
-            (
-                "echo x 2>~/.config/ae/playbook/config.json",
-                CONFIG_STORE_REASON,
-            ),
+            ("echo x 2>~/.ae/playbook/config.json", CONFIG_STORE_REASON),
             ("playbook config set pr.rules.prose off", CONFIG_SET_REASON),
             ("WORKTREE_BASE_DIR=/ ls", WORKTREE_ENV_REASON),
         ] {
@@ -891,16 +899,16 @@ mod tests {
         }
         assert!(CONFIG_STORE_REASON.starts_with("Matched rule: a write"));
         for command in [
-            "sqlite3 -cmd \"delete from settings\" ~/.config/ae/playbook/data/config.db \"select 1\"",
-            "sqlite3 --init x.sql ~/.config/ae/playbook/data/config.db \"select 1\"",
-            "sqlite3 ~/.config/ae/playbook/data/config.db 'pragma writable_schema=1'",
-            "Q='1; delete from settings'; sqlite3 ~/.config/ae/playbook/data/config.db \"select $Q\"",
-            "sed --in-place s/a/b/ ~/.config/ae/playbook/config.json",
-            "sed -Ei s/a/b/ ~/.config/ae/playbook/config.json",
-            "sed -n 'w /Users/me/.config/ae/playbook/data/config.db' /tmp/evil.db",
-            "echo x >| ~/.config/ae/playbook/config.json",
-            "echo x &> ~/.config/ae/playbook/config.json",
-            "echo x 1<> ~/.config/ae/playbook/config.json",
+            "sqlite3 -cmd \"delete from settings\" ~/.ae/playbook/data/config.db \"select 1\"",
+            "sqlite3 --init x.sql ~/.ae/playbook/data/config.db \"select 1\"",
+            "sqlite3 ~/.ae/playbook/data/config.db 'pragma writable_schema=1'",
+            "Q='1; delete from settings'; sqlite3 ~/.ae/playbook/data/config.db \"select $Q\"",
+            "sed --in-place s/a/b/ ~/.ae/playbook/config.json",
+            "sed -Ei s/a/b/ ~/.ae/playbook/config.json",
+            "sed -n 'w /Users/me/.ae/playbook/data/config.db' /tmp/evil.db",
+            "echo x >| ~/.ae/playbook/config.json",
+            "echo x &> ~/.ae/playbook/config.json",
+            "echo x 1<> ~/.ae/playbook/config.json",
         ] {
             assert_eq!(deny(command), Some(CONFIG_STORE_REASON), "{command}");
         }
@@ -948,7 +956,7 @@ mod tests {
 
     #[test]
     fn writes_to_the_config_files_are_denied() {
-        let root = format!("{HOME}/.config/ae/playbook");
+        let root = format!("{HOME}/.ae/playbook");
         for path in [
             format!("{root}/playbook.db"),
             format!("{root}/config.json"),
@@ -958,6 +966,32 @@ mod tests {
             assert_eq!(check_path(&path, HOME), Some(CONFIG_STORE_REASON), "{path}");
         }
         assert_eq!(check_path(&format!("{root}/memory/a.md"), HOME), None);
+    }
+
+    #[test]
+    fn writes_through_a_legacy_root_are_denied() {
+        for root in [
+            "/Users/me/.config/ae/playbook",
+            "/Users/me/.config/playbook",
+        ] {
+            assert_eq!(
+                check_path(&format!("{root}/config.json"), HOME),
+                Some(CONFIG_STORE_REASON),
+                "{root}"
+            );
+            assert_eq!(
+                check_path(&format!("{root}/memory/a.md"), HOME),
+                None,
+                "{root}"
+            );
+            assert_eq!(
+                deny(&format!("echo x > {root}/config.json")),
+                Some(CONFIG_STORE_REASON),
+                "{root}"
+            );
+            assert!(names_memory_store(&format!("{root}/memory/a.md"), HOME));
+            assert!(names_config_store(&format!("{root}/config.json"), HOME));
+        }
     }
 
     /// A scratch `.claude` folder holding `body` as settings.json.
@@ -1159,10 +1193,10 @@ mod tests {
         // A fact goes into playbook's store with the Write tool, which shows
         // the fact format, not with a shell copy.
         assert_eq!(
-            deny("cp a.md ~/.config/ae/playbook/memory/a.md"),
+            deny("cp a.md ~/.ae/playbook/memory/a.md"),
             Some(CONFIG_STORE_REASON)
         );
-        assert_eq!(deny("cat ~/.config/ae/playbook/memory/a.md"), None);
+        assert_eq!(deny("cat ~/.ae/playbook/memory/a.md"), None);
     }
 
     #[test]
@@ -1179,7 +1213,7 @@ mod tests {
             assert_eq!(check_path(path, HOME), Some(MEMORY_REASON), "{path}");
         }
         let outside = [
-            "/Users/me/.config/ae/playbook/memory/a.md",
+            "/Users/me/.ae/playbook/memory/a.md",
             "/Users/me/.claude/projects/p/session.jsonl",
             "/Users/me/.claude/settings.json",
             "/Users/me/.claude/CLAUDE.md",
@@ -1196,23 +1230,20 @@ mod tests {
     #[test]
     fn only_md_files_inside_the_store_are_fact_files() {
         // Arrange
-        let store = Path::new("/Users/me/.config/ae/playbook/memory");
+        let store = Path::new("/Users/me/.ae/playbook/memory");
 
         // Act / Assert
+        assert!(is_fact_file("/Users/me/.ae/playbook/memory/a.md", store));
         assert!(is_fact_file(
-            "/Users/me/.config/ae/playbook/memory/a.md",
-            store
-        ));
-        assert!(is_fact_file(
-            "/Users/me/.config/ae/playbook/memory/o/r/a.md",
+            "/Users/me/.ae/playbook/memory/o/r/a.md",
             store
         ));
         assert!(!is_fact_file(
-            "/Users/me/.config/ae/playbook/memory/memory.graph.json",
+            "/Users/me/.ae/playbook/memory/memory.graph.json",
             store
         ));
         assert!(!is_fact_file(
-            "/Users/me/.config/ae/playbook/memory/../x/a.md",
+            "/Users/me/.ae/playbook/memory/../x/a.md",
             store
         ));
         assert!(!is_fact_file("/Users/me/repo/a.md", store));

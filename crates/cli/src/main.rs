@@ -159,12 +159,10 @@ fn main() {
 fn real_main() {
     restore_sigpipe();
     // Before anything creates the root: a new root beside the old one is a conflict.
-    if let Ok(outcome) =
-        playbook::init::root_move::move_root(&playbook::common::session::home_dir())
-    {
-        if outcome == playbook::init::root_move::RootMove::Conflict {
-            eprintln!("playbook: both ~/.config/playbook and ~/.config/ae/playbook exist; move the old one by hand");
-        }
+    let home = playbook::common::session::home_dir();
+    let moved = playbook::init::root_move::move_root(&home);
+    if let Some(line) = playbook::init::root_move::notice(&home, &moved) {
+        eprintln!("{line}");
     }
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     // The `pbtop` link of the Homebrew formula is the standalone dashboard,

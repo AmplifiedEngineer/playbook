@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! One-time move of older usage databases to the single data file,
-//! `~/.config/ae/playbook/data/usage.db`.
+//! `~/.ae/playbook/data/usage.db`.
 //!
-//! Older versions kept it in `~/.config/ae/playbook/usage.db` (playbook 0.25 and
-//! playbook-telemetry 0.1.5), `~/.config/ae/playbook/usage/usage.db` (playbook
+//! Older versions kept it in `~/.ae/playbook/usage.db` (playbook 0.25 and
+//! playbook-telemetry 0.1.5), `~/.ae/playbook/usage/usage.db` (playbook
 //! before 0.25) or
 //! in `~/.local/state/playbook-telemetry/usage.db` and its older name
 //! `playbook-usage` (the standalone tool, also under `$XDG_STATE_HOME`). On
@@ -24,11 +24,12 @@ const SIDE_FILES: [&str; 2] = ["-wal", "-shm"];
 
 /// The old locations of the database for the user at `home`.
 pub fn legacy_paths(home: &Path) -> Vec<PathBuf> {
+    let root = crate::config::root(home);
     let mut out = vec![
         // playbook 0.25 and playbook-telemetry 0.1.5
-        home.join(".config/ae/playbook/usage.db"),
+        root.join("usage.db"),
         // playbook before 0.25
-        home.join(".config/ae/playbook/usage/usage.db"),
+        root.join("usage/usage.db"),
     ];
     let mut states = Vec::new();
     if home == crate::util::home_dir() {
@@ -343,6 +344,24 @@ mod tests {
     use crate::util::scratch_dir;
     use playbook_store::params;
 
+    #[test]
+    fn legacy_paths_lead_with_the_ae_playbook_root_locations() {
+        // Arrange
+        let home = Path::new("/h");
+
+        // Act
+        let got = legacy_paths(home);
+
+        // Assert
+        assert_eq!(
+            got[..2],
+            [
+                PathBuf::from("/h/.ae/playbook/usage.db"),
+                PathBuf::from("/h/.ae/playbook/usage/usage.db"),
+            ]
+        );
+    }
+
     fn make(path: &Path, ids: &[&str]) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let conn = crate::db::open_db(path).unwrap();
@@ -377,10 +396,10 @@ mod tests {
 
     fn layout(tag: &str) -> Layout {
         let home = scratch_dir(tag);
-        let playbook_old = home.join(".config/ae/playbook/usage/usage.db");
+        let playbook_old = home.join(".ae/playbook/usage/usage.db");
         let standalone_old = home.join(".local/state/playbook-telemetry/usage.db");
         Layout {
-            target: home.join(".config/ae/playbook/data/usage.db"),
+            target: home.join(".ae/playbook/data/usage.db"),
             sources: vec![playbook_old.clone(), standalone_old.clone()],
             playbook_old,
             standalone_old,
@@ -412,8 +431,8 @@ mod tests {
     #[test]
     fn the_025_location_moves_into_the_data_folder() {
         let home = scratch_dir("mig-025");
-        let old = home.join(".config/ae/playbook/usage.db");
-        let target = home.join(".config/ae/playbook/data/usage.db");
+        let old = home.join(".ae/playbook/usage.db");
+        let target = home.join(".ae/playbook/data/usage.db");
         make(&old, &["a", "b"]);
         std::fs::write(with_suffix(&old, "-shm"), b"").unwrap();
         let lines = run(&target, &legacy_paths(&home));
@@ -572,7 +591,7 @@ mod tests {
     #[test]
     fn a_fresh_home_creates_an_owner_only_data_file_and_no_notice() {
         let home = scratch_dir("mig-fresh");
-        let target = home.join(".config/ae/playbook/data/usage.db");
+        let target = home.join(".ae/playbook/data/usage.db");
         assert!(run(&target, &legacy_paths(&home)).is_empty());
         let conn = crate::db::open_db(&target).unwrap();
         let n: i64 = conn
@@ -593,14 +612,14 @@ mod tests {
     fn an_unwritable_config_dir_gives_an_error_naming_the_path() {
         use std::os::unix::fs::PermissionsExt;
         let home = scratch_dir("mig-readonly-home");
-        let dir = home.join(".config/ae/playbook");
+        let dir = home.join(".ae/playbook");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
         let err = crate::db::open_db(&dir.join("data/usage.db")).err();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let err = err.expect("opening in a read-only folder fails");
         assert!(
-            err.contains("usage.db") || err.contains(".config/ae/playbook"),
+            err.contains("usage.db") || err.contains(".ae/playbook"),
             "{err}"
         );
     }

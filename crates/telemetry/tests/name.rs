@@ -4,15 +4,34 @@
 //! `pbtop` is the one standalone command, and it names itself `pbtop` under
 //! any file name (ADR 0041).
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+fn scratch_home(tag: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("pbtop-name-home-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("create home");
+    home
+}
+
+/// `pbtop` moves the playbook root on start, so it never runs on the real home.
+fn pbtop(program: &Path, home: &Path) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.env("HOME", home).env("USERPROFILE", home);
+    cmd
+}
 
 #[test]
 fn pbtop_prints_its_version_under_its_own_name() {
+    // Arrange
+    let home = scratch_home("version");
+
     // Act
-    let out = Command::new(env!("CARGO_BIN_EXE_pbtop"))
+    let out = pbtop(Path::new(env!("CARGO_BIN_EXE_pbtop")), &home)
         .arg("--version")
         .output()
         .expect("spawn");
+    let _ = std::fs::remove_dir_all(&home);
 
     // Assert
     assert!(out.status.success());
@@ -35,10 +54,13 @@ fn a_copy_under_the_old_long_name_still_calls_itself_pbtop() {
     let copy = dir.join(name);
     std::fs::copy(env!("CARGO_BIN_EXE_pbtop"), &copy).expect("copy");
 
+    let home = scratch_home("copy");
+
     // Act
-    let help = Command::new(&copy).arg("--help").output().expect("spawn");
-    let bad = Command::new(&copy).arg("--bogus").output().expect("spawn");
+    let help = pbtop(&copy, &home).arg("--help").output().expect("spawn");
+    let bad = pbtop(&copy, &home).arg("--bogus").output().expect("spawn");
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&home);
 
     // Assert
     let help = String::from_utf8_lossy(&help.stdout);

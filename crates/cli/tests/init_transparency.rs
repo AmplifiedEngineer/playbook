@@ -119,7 +119,7 @@ fn a_dry_run_names_the_files_and_the_changes_for_each_part() {
         "hooks (on)",
         hooks.as_str(),
         "~/.claude/settings.json: add statusLine",
-        "~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md: add the file",
+        "~/.ae/playbook/prompts/SYSTEM_PROMPT.md: add the file",
         "security (off)",
     ] {
         assert!(text.contains(needle), "missing `{needle}` in:\n{text}");

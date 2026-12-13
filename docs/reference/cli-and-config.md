@@ -538,7 +538,7 @@ Subcommands: `apply`, `choose`, `list`, `log`, `reset`, `resolve`, `suggest`
 
 Apply the proposed effort patch to playbook's config, after approval
 
-Builds the same patch as `suggest --patch`, shows it, and asks `y/N`. `--yes` approves without asking, and is required when not at a terminal. Writes only playbook's own config: the global tier, a backup of the previous `effort.*` keys under `~/.config/ae/playbook/effort/`, a ledger and a change log. Never goes below an agent's quality floor, never touches the reviewer, the auditor or any agent marked costly to miss, and never exceeds a ceiling. Claude Code's settings are not touched.
+Builds the same patch as `suggest --patch`, shows it, and asks `y/N`. `--yes` approves without asking, and is required when not at a terminal. Writes only playbook's own config: the global tier, a backup of the previous `effort.*` keys under `~/.ae/playbook/effort/`, a ledger and a change log. Never goes below an agent's quality floor, never touches the reviewer, the auditor or any agent marked costly to miss, and never exceeds a ceiling. Claude Code's settings are not touched.
 
 Example: `playbook effort apply --range 90d`
 
@@ -862,13 +862,13 @@ Print the repo's slice of the memory graph as markdown
 Shows the facts in scope, typed edges and the anchor index. When there is nothing to show it prints one `Memory context: none (<reason>)` line and exits 0. A missing default graph is rebuilt from the fact files first.
 
 - `--repo <REPO>`: Repo slug (`owner/name`); defaults to the origin remote's slug
-- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`
+- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.ae/playbook/data/memory.db`
 
 ### `playbook memory export`
 
 Print the memory graph as JSON
 
-The graph lives in `~/.config/ae/playbook/data/memory.db`, rebuilt from the fact files. This prints the document older versions kept in `memory.graph.json`, for tools that read that shape. A missing database is rebuilt first.
+The graph lives in `~/.ae/playbook/data/memory.db`, rebuilt from the fact files. This prints the document older versions kept in `memory.graph.json`, for tools that read that shape. A missing database is rebuilt first.
 
 Example: `playbook memory export --json`
 
@@ -878,7 +878,7 @@ Example: `playbook memory export --json`
 
 Rebuild the memory graph from every fact on disk
 
-Memory is rebuilt on its own when a fact is saved, so you only need this after editing fact files by hand. The graph is written to `~/.config/ae/playbook/data/memory.db`; the fact files in `~/.config/ae/playbook/memory/` stay the source of truth, so the database is safe to delete. Prints the same summary as `playbook memory stats`.
+Memory is rebuilt on its own when a fact is saved, so you only need this after editing fact files by hand. The graph is written to `~/.ae/playbook/data/memory.db`; the fact files in `~/.ae/playbook/memory/` stay the source of truth, so the database is safe to delete. Prints the same summary as `playbook memory stats`.
 
 - `--json`: Print the summary as JSON
 
@@ -968,7 +968,7 @@ Example: `playbook plan brief docs/plan.md WU-1 WU-2 --out /tmp/briefs --verify 
 - `--worktree-base <WORKTREE_BASE>`: Directory holding one worktree per Work Unit, named by its lower case id
 - `--verify <VERIFY>`: Scoped verify command; `{tests}` and `{files}` become the Work Unit's paths
 - `--repo <REPO>`: Repo slug (`owner/name`) for the memory scope; defaults to the origin remote's
-- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.config/ae/playbook/data/memory.db`
+- `--graph <GRAPH>`: Graph JSON file; defaults to the graph in `~/.ae/playbook/data/memory.db`
 - `--facts-tokens <N>`: Most tokens of code facts to add to each brief; 0 adds none
 
 ### `playbook plan checkpoint`
@@ -1808,7 +1808,7 @@ Example: `playbook trust /Users/me/project`
 
 Remove what playbook installed from this machine
 
-Takes out the hook entries and status line that `playbook setup` wrote into `settings.json`, the launcher block in your shell rc files, and the files playbook placed under `~/.config/ae/playbook`. It stops and removes a collector service that an older setup installed, under the current or the 0.37.0 launchd label. Everything else in `settings.json` and the rc files stays, each changed file is backed up first, and memory, sessions and history are never touched. The `playbook` binary stays unless you pass `--remove-binary`. It changes nothing without `--yes`; `--dry-run` lists what would go.
+Takes out the hook entries and status line that `playbook setup` wrote into `settings.json`, the launcher block in your shell rc files, and the files playbook placed under `~/.ae/playbook`. It stops and removes a collector service that an older setup installed, under the current or the 0.37.0 launchd label. Everything else in `settings.json` and the rc files stays, each changed file is backed up first, and memory, sessions and history are never touched. The `playbook` binary stays unless you pass `--remove-binary`. It changes nothing without `--yes`; `--dry-run` lists what would go.
 
 Example: `playbook uninstall --dry-run`
 

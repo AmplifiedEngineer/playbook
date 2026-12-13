@@ -23,7 +23,7 @@ impl Scratch {
     pub(crate) fn seed_repo_mode_config(&self, owner: &str, repo: &str, mode: &str) {
         let dir = self
             .home
-            .join(".config/ae/playbook/repos")
+            .join(".ae/playbook/repos")
             .join(owner)
             .join(repo)
             .join(".config");
@@ -64,7 +64,7 @@ fn seed_global_config(home: &Path, doc: &serde_json::Value) {
 
 /// Remove every stored config value under `home`.
 pub(crate) fn clear_config(home: &Path) {
-    let dir = home.join(".config").join("ae").join("playbook");
+    let dir = home.join(".ae").join("playbook");
     for name in [
         "playbook.db",
         "playbook.db-wal",
@@ -85,7 +85,7 @@ pub(crate) fn clear_config(home: &Path) {
 #[allow(dead_code)]
 pub(crate) fn seed_raw_global_config(home: &Path, text: &str) {
     clear_config(home);
-    let dir = home.join(".config").join("ae").join("playbook");
+    let dir = home.join(".ae").join("playbook");
     fs::create_dir_all(&dir).expect("config dir should be creatable");
     fs::write(dir.join("config.json"), text).expect("config file should be writable");
 }

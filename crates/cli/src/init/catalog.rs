@@ -79,9 +79,9 @@ pub const PARTS: &[Part] = &[
         asked: true,
         default_on: true,
         flags: "--system-prompt, --no-system-prompt",
-        question: "Copy the playbook system prompt to ~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md?",
+        question: "Copy the playbook system prompt to ~/.ae/playbook/prompts/SYSTEM_PROMPT.md?",
         does: "Copies the system prompt `pb cc`, `playbook cc` and `playbook ccd` load, and stores the answer as `systemPrompt.enabled`. A no stores false, so `pb cc` starts with Claude Code's own prompt. An existing copy is refreshed on every run, unless you edited it. A plain `claude` never loads it. `--yes` leaves it off when `systemPrompt.enabled` is false, or on an earlier install that had none.",
-        changes: "~/.config/ae/playbook/prompts/SYSTEM_PROMPT.md and ~/.config/ae/playbook (the key `systemPrompt.enabled`)",
+        changes: "~/.ae/playbook/prompts/SYSTEM_PROMPT.md and ~/.ae/playbook (the key `systemPrompt.enabled`)",
         undo: "Run `playbook config set systemPrompt.enabled false`. `playbook uninstall` removes the file.",
     },
     Part {
@@ -91,7 +91,7 @@ pub const PARTS: &[Part] = &[
         flags: "--telemetry, --no-telemetry",
         question: "Turn on Claude Code telemetry by writing the OpenTelemetry variables for the local usage collector into the env block of ~/.claude/settings.json, so plain claude, the IDE and the desktop app feed `playbook usage`? (skipped with one line when telemetry is on with every key in place, set up by you, or switched off by a setting `playbook setup` will not change)",
         does: "Points Claude Code at a collector on 127.0.0.1 (`playbook usage collect`). Prompt text, tool content, emails and tokens are never sent. Asked only when a yes can act: telemetry not set, switched off by a lone off switch in ~/.claude/settings.json, or on with some playbook keys missing or out of date, or with an IS_DEMO in ~/.claude/settings.json (Claude Code sends no telemetry from interactive sessions while it is set, so a yes removes it and uninstall puts it back). Otherwise setup says why in one line and asks nothing. On by default: Y is the default answer, and `--yes` counts as a yes, except that `--yes` alone never replaces an off switch you set (answer the question or run `playbook setup --only telemetry` for that). Without a terminal and without `--yes` nothing is written and setup prints the command to run. Written only on a yes, and only when you have no telemetry variable in your environment or any Claude Code settings file, except a lone off switch in ~/.claude/settings.json, which a yes replaces (uninstall puts the old value back), or when the only ones are playbook's own keys or a lone on switch, which a yes completes. After a yes, when these keys are playbook's own, setup also asks once whether to show real plugin skill names in pbtop (default yes; `--yes` counts as a yes). A yes adds OTEL_LOG_TOOL_DETAILS=1, which makes Claude Code send Bash commands and file paths to the local collector, which keeps only names; the answer is stored as `usage.toolDetails`. It is never asked, and never written, when your telemetry goes to a collector of your own. Without it, `cc` still does this for its own sessions and `playbook usage` reads transcripts.",
-        changes: "~/.claude/settings.json (the env block) and ~/.config/ae/playbook/telemetry-env.json (a record of what was written)",
+        changes: "~/.claude/settings.json (the env block) and ~/.ae/playbook/telemetry-env.json (a record of what was written)",
         undo: "`playbook uninstall` removes exactly the keys `playbook setup` wrote, unless you changed them.",
     },
     Part {
@@ -101,7 +101,7 @@ pub const PARTS: &[Part] = &[
         flags: "--short-name, --no-short-name",
         question: "Add `pb` as a short name for `playbook`, as a symlink `pb -> playbook` in the playbook install folder (~/.local/bin or $PLAYBOOK_BIN_DIR)? No link is made when a `pb` command already exists.",
         does: "Makes `pb` run playbook, so `pb cc` starts a session. Passes when a `pb` on PATH already runs this binary, as after install.sh or Homebrew. Otherwise, when no other `pb` is on PATH and playbook sits in the install folder `playbook uninstall` knows, it adds the relative symlink `pb -> playbook` there. It leaves any other `pb` alone, and prints the `ln -s` command to run by hand when playbook sits outside the install folder. A yes or no is stored as `launcher.shortName`, and a stored no keeps `--yes` from adding the link.",
-        changes: "the playbook install folder (the `pb` symlink) and ~/.config/ae/playbook (the key `launcher.shortName`)",
+        changes: "the playbook install folder (the `pb` symlink) and ~/.ae/playbook (the key `launcher.shortName`)",
         undo: "Delete `pb` from the install folder and run `playbook config set launcher.shortName false`. `playbook uninstall --remove-binary` also removes the link.",
     },
     Part {
@@ -119,9 +119,9 @@ pub const PARTS: &[Part] = &[
         asked: true,
         default_on: false,
         flags: "--policy-guard, --no-policy-guard",
-        question: "Turn on the policy guard? It denies git commands that skip checks or signing, a hand-run `gh pr create`, memory writes outside playbook's store, Edit or Write on settings.json and settings.local.json, writes to Claude Code's own memory folders, and model-run changes to protected config keys. The choice is stored in ~/.config/ae/playbook.",
+        question: "Turn on the policy guard? It denies git commands that skip checks or signing, a hand-run `gh pr create`, memory writes outside playbook's store, Edit or Write on settings.json and settings.local.json, writes to Claude Code's own memory folders, and model-run changes to protected config keys. The choice is stored in ~/.ae/playbook.",
         does: "Stores `hooks.policyGuard.enabled` true. The hook entry `playbook hook policy-guard` is always in settings.json, and it allows every call while the key is false. It is off by default, and `--yes` leaves it off. See docs/guides/08-policy-guard.md for every rule.",
-        changes: "~/.config/ae/playbook (the key `hooks.policyGuard.enabled`)",
+        changes: "~/.ae/playbook (the key `hooks.policyGuard.enabled`)",
         undo: "Run `playbook config set --global hooks.policyGuard.enabled false`. `POLICY_GUARD=0` in the environment switches it off for one session.",
     },
     Part {
@@ -131,7 +131,7 @@ pub const PARTS: &[Part] = &[
         flags: "--attribution (ON), --no-attribution (OFF, the default)",
         question: "Turn attribution ON, so Claude Code adds its Co-Authored-By trailer, generated-by line and claude.ai session link to commits and pull requests? The default is OFF: playbook sets `attribution` in ~/.claude/settings.json so Claude Code adds none of them.",
         does: "ON removes the `attribution` keys playbook wrote to ~/.claude/settings.json, each key that holds exactly the off value, so Claude Code adds its attribution again; a key with your own value stays. OFF, the default, sets `attribution` to `{\"commit\": \"\", \"pr\": \"\", \"sessionUrl\": false}`: only missing keys are added, and a key that holds your own value is replaced only with `--no-attribution`. The choice is stored as `attribution.enabled`, so `--yes` and `--only attribution` keep it. A no to this question in 0.36 or 0.37 counts as ON. A project or managed settings file can still set its own value.",
-        changes: "~/.claude/settings.json (the attribution key) and ~/.config/ae/playbook (the key `attribution.enabled`)",
+        changes: "~/.claude/settings.json (the attribution key) and ~/.ae/playbook (the key `attribution.enabled`)",
         undo: "Run `playbook setup --only attribution` with the other flag: `--attribution` for ON, `--no-attribution` for OFF. A backup of settings.json is saved next to it.",
     },
     Part {
@@ -151,7 +151,7 @@ pub const PARTS: &[Part] = &[
         flags: "",
         question: "",
         does: "Moves playbook's old memory folder to its new place, once.",
-        changes: "~/.claude/memory moves to ~/.config/ae/playbook/memory",
+        changes: "~/.claude/memory moves to ~/.ae/playbook/memory",
         undo: "Move the folder back by hand. Claude Code's own memory is never touched.",
     },
     Part {
@@ -160,9 +160,9 @@ pub const PARTS: &[Part] = &[
         default_on: true,
         flags: "",
         question: "",
-        does: "Marks ~/.config/ae/playbook as trusted so Claude Code skips its trust dialog there.",
+        does: "Marks ~/.ae/playbook as trusted so Claude Code skips its trust dialog there.",
         changes: "~/.claude.json (only when the file exists)",
-        undo: "Remove the entry for ~/.config/ae/playbook from ~/.claude.json.",
+        undo: "Remove the entry for ~/.ae/playbook from ~/.claude.json.",
     },
     Part {
         id: "config-hash",
@@ -171,7 +171,7 @@ pub const PARTS: &[Part] = &[
         flags: "",
         question: "",
         does: "Removes the config-hash script older installs placed. The hash now runs inside playbook.",
-        changes: "~/.config/ae/playbook/hooks/lib (removes one file, when present)",
+        changes: "~/.ae/playbook/hooks/lib (removes one file, when present)",
         undo: "Nothing to undo. The script is no longer used.",
     },
 ];

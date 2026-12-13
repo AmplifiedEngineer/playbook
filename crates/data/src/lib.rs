@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Shared storage for the playbook crates. Every database any playbook tool
-//! creates lives in one folder, `~/.config/ae/playbook/data`:
+//! creates lives in one folder, `~/.ae/playbook/data`:
 //!
 //! * [`data_dir`] and the per-repo file helpers name that folder and the files
 //!   in it.
@@ -20,7 +20,7 @@ use playbook_common::repo::repo_slug;
 use playbook_common::session::home_dir;
 use std::path::{Path, PathBuf};
 
-/// `$HOME/.config/ae/playbook/data`.
+/// `$HOME/.ae/playbook/data`.
 pub fn data_dir() -> PathBuf {
     data_dir_from(&home_dir())
 }
@@ -181,7 +181,7 @@ mod tests {
     fn data_dir_sits_under_the_playbook_root() {
         assert_eq!(
             data_dir_from(Path::new("/h")),
-            PathBuf::from("/h/.config/ae/playbook/data")
+            PathBuf::from("/h/.ae/playbook/data")
         );
     }
 

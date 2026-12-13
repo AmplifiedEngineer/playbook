@@ -102,7 +102,7 @@ fn path_sits_under_the_worktree_scoped_pr_dir_with_a_slugified_branch() {
     let got = with_repo_and_home(&repo, &home, || pr_state_dir("feat/x_1")).expect("resolves");
 
     // Assert
-    assert!(got.starts_with(home.join(".config/ae/playbook/repos/test-owner/test-repo")));
+    assert!(got.starts_with(home.join(".ae/playbook/repos/test-owner/test-repo")));
     assert!(got.ends_with("pr/feat-x-1"), "got {got:?}");
 }
 

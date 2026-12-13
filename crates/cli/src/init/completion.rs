@@ -1361,7 +1361,7 @@ mod tests {
         fs::write(zshrc(&home), USER_LINES).unwrap();
         let retired = [
             format!("{}  {MARKER}", rcfile::SOURCE_LINE),
-            format!("source \"$HOME/.config/ae/playbook/shell/zsh/cc.zsh\"  {MARKER}"),
+            format!("source \"$HOME/.ae/playbook/shell/zsh/cc.zsh\"  {MARKER}"),
             format!("eval \"$(playbook shell-init)\"  {MARKER}"),
             format!("# playbook launchers (ccc/ccd)  {MARKER}"),
         ];

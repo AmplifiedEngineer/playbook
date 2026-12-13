@@ -41,7 +41,7 @@ fn run(home: &Path, cwd: &Path, args: &[&str]) -> (i32, String, String) {
 /// A store with one global fact linking a missing fact, and two project
 /// facts, one anchored to a file.
 fn seed_store(home: &Path) {
-    let mem = home.join(".config/ae/playbook/memory");
+    let mem = home.join(".ae/playbook/memory");
     let project = mem.join("acme/web");
     fs::create_dir_all(&project).unwrap();
     fs::write(
@@ -69,9 +69,9 @@ fn stats_reports_a_missing_graph_and_creates_nothing() {
     let (code, out, _) = run(&home, &cwd, &["memory", "stats"]);
 
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains(".config/ae/playbook/data/memory.db"), "{out}");
+    assert!(out.contains(".ae/playbook/data/memory.db"), "{out}");
     assert!(out.contains("playbook memory rebuild"), "{out}");
-    assert!(!home.join(".config/ae/playbook/data/memory.db").exists());
+    assert!(!home.join(".ae/playbook/data/memory.db").exists());
 }
 
 #[test]
@@ -103,9 +103,9 @@ fn rebuild_prints_the_counts_and_stats_reads_the_same_graph() {
         "{stats}"
     );
     assert!(stats.contains("dangling anchors: not checked"), "{stats}");
-    assert!(home.join(".config/ae/playbook/data/memory.db").is_file());
+    assert!(home.join(".ae/playbook/data/memory.db").is_file());
     // The graph never lands at the playbook root, a path older docs named.
-    assert!(!home.join(".config/ae/playbook/memory.db").exists());
+    assert!(!home.join(".ae/playbook/memory.db").exists());
 }
 
 #[test]

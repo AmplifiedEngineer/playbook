@@ -61,7 +61,7 @@ fn auto_is_off_by_default_and_writes_no_log() {
     assert_eq!(v["mode"], "off");
     assert_eq!(v["deviates"], false);
     assert_eq!(v["dispatch"], "playbook:reviewer");
-    assert!(!h.0.join(".config/ae/playbook/effort/auto.log").exists());
+    assert!(!h.0.join(".ae/playbook/effort/auto.log").exists());
 }
 
 #[test]

@@ -116,7 +116,7 @@ impl Home {
     }
 
     fn data(&self) -> PathBuf {
-        self.home.join(".config/ae/playbook/data")
+        self.home.join(".ae/playbook/data")
     }
 
     fn paths(&self) -> Paths {

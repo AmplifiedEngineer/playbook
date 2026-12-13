@@ -74,7 +74,7 @@ mod tests {
         Report {
             lines: vec![
                 "would remove 29 hook entries from /h/.claude/settings.json".into(),
-                "kept /h/.config/ae/playbook/statusline.sh (your status line still runs it)".into(),
+                "kept /h/.ae/playbook/statusline.sh (your status line still runs it)".into(),
                 "remaining manual steps (playbook does not change Claude Code's plugins):".into(),
                 "  claude plugin uninstall playbook@x".into(),
             ],
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn a_real_run_marks_removals_done() {
         let r = Report {
-            lines: vec!["removed /h/.config/ae/playbook/plugin-seen".into()],
+            lines: vec!["removed /h/.ae/playbook/plugin-seen".into()],
             errors: vec![],
         };
         let got = render(&Caps::plain(80), &r, false);

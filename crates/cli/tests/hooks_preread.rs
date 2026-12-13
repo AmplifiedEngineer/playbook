@@ -85,8 +85,7 @@ mod preread_edit_check {
     /// mirroring the bash suite's `seed()` helper.
     fn seed_edits(home: &Path, session_id: &str, path: &str, ts: i64) {
         let dir = home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("runtime")
             .join(session_id);
@@ -113,8 +112,7 @@ mod preread_edit_check {
     /// which `seed_edits` above cannot express.
     fn seed_edits_raw(home: &Path, session_id: &str, content: &str) {
         let dir = home
-            .join(".config")
-            .join("ae")
+            .join(".ae")
             .join("playbook")
             .join("runtime")
             .join(session_id);

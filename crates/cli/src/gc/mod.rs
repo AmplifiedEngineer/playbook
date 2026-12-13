@@ -248,7 +248,7 @@ mod tests {
 
         let roots = registry.roots();
 
-        assert!(roots.contains(&PathBuf::from("/pb/.config/ae/playbook/gc/tombstones")));
+        assert!(roots.contains(&PathBuf::from("/pb/.ae/playbook/gc/tombstones")));
     }
 
     #[test]

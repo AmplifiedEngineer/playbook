@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Schema and connection layer for the gate-check database at the repo and worktree-scoped path under `$HOME/.config/ae/playbook`, backed by `playbook_store` (the `bundled` feature compiles SQLite from source, so no system SQLite install is required).
+//! Schema and connection layer for the gate-check database at the repo and worktree-scoped path under `$HOME/.ae/playbook`, backed by `playbook_store` (the `bundled` feature compiles SQLite from source, so no system SQLite install is required).
 //!
 //! An earlier version used `libsql` (tokio-based, async). `gate check`
 //! reliably segfaulted inside `sqlite3Close` on real musl release builds

@@ -11,7 +11,7 @@
 //! is a yes to "turn it on" when the only telemetry variable anywhere is an
 //! off `CLAUDE_CODE_ENABLE_TELEMETRY` in the user's own `settings.json`: that
 //! switch is replaced, and the old value is kept in the record. What it
-//! writes is recorded in `~/.config/ae/playbook/telemetry-env.json`, and
+//! writes is recorded in `~/.ae/playbook/telemetry-env.json`, and
 //! `uninstall` removes exactly those keys, only while they still hold the
 //! value written, and puts back any value it replaced. Prompt, tool content and raw body logging are never
 //! turned on, and the account uuid stays out of the metrics. Tool detail logging
@@ -1802,7 +1802,7 @@ mod tests {
     #[test]
     fn the_config_key_off_writes_nothing() {
         let (home, claude, cwd) = setup("init-tel-cfgoff", "{}");
-        let cfg = home.join(".config/ae/playbook");
+        let cfg = home.join(".ae/playbook");
         fs::create_dir_all(&cfg).unwrap();
         fs::write(cfg.join("config.json"), r#"{"usage":{"telemetry":"off"}}"#).unwrap();
         let step = apply(&home, &claude, &cwd, 1, false, true);

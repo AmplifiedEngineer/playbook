@@ -70,7 +70,7 @@ Working exploits, C2 and red-team tradecraft, active recon, privilege escalation
 
 ## Memory
 
-Save and read memory only through playbook's store at `~/.config/ae/playbook/memory/`. Never use Claude Code's own auto memory (`~/.claude/projects/*/memory/`) or a `CLAUDE.md` to remember something. The optional `policy-guard` hook, when on, denies writes to Claude Code's memory folders.
+Save and read memory only through playbook's store at `~/.ae/playbook/memory/`. Never use Claude Code's own auto memory (`~/.claude/projects/*/memory/`) or a `CLAUDE.md` to remember something. The optional `policy-guard` hook, when on, denies writes to Claude Code's memory folders.
 
 **Where to save**: a fact useful only inside one repo goes under `<owner>/<repo>/`. A fact useful across one owner's repos goes under `<owner>/`. A universal fact goes at the root. Take `<owner>/<repo>` from `git remote get-url origin`. One fact per kebab-case `.md` file. Writing a fact prints the format, edge types and anchor rules. For graph counts run `playbook memory stats`.
 

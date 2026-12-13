@@ -47,7 +47,7 @@ Scope routing: default every fact to `repo`. Mark a fact `global` only when it i
 
 Return the candidate facts in the exact shape the orchestrator's prompt asks for. With one cluster, that is the whole reply. With several, give one section per assigned cluster, in the order the prompt lists them, each headed by the cluster name and holding that cluster's facts in that same shape. No prose wrapper, no preamble, no summary bolted on. If a cluster has no candidate facts worth proposing, return an empty list under its heading, not a note explaining why.
 
-You propose facts. You never write them. You hold no `Bash`, `Edit`, or `Write` tool, so you have no way to touch `~/.config/ae/playbook/memory/` even if asked to. Phase 3 dedupes and classifies your candidates against the existing store, shows the user a table, and asks once before Phase 4 writes anything.
+You propose facts. You never write them. You hold no `Bash`, `Edit`, or `Write` tool, so you have no way to touch `~/.ae/playbook/memory/` even if asked to. Phase 3 dedupes and classifies your candidates against the existing store, shows the user a table, and asks once before Phase 4 writes anything.
 
 ## Non-negotiable guardrails
 

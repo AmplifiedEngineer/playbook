@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `playbook gate` subcommand family, backed by a local SQLite database under
-//! `~/.config/ae/playbook`, scoped per repo and worktree. This module holds the schema and connection layer
+//! `~/.ae/playbook`, scoped per repo and worktree. This module holds the schema and connection layer
 //! (`db`), the `gate record` CLI entry point (`record`), the
 //! `gate check` CLI entry point (`check`), shared content hashing
 //! (`hash`), and the gate source file names plus `gate snapshot` (`snapshot`).

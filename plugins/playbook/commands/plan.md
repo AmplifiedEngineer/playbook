@@ -59,7 +59,7 @@ from an earlier, interrupted run on the same topic and offers to resume it.
 Confirms a problem statement before proposing 2-3 approaches, gets your
 approval on the chosen design, then continues, in the same session, into the
 Work Unit and Segment interview, the 3-phase quality gate, and one saved plan
-file at ~/.config/ae/playbook/repos/<owner>/<repo>/plans/<topic-slug>.md.
+file at ~/.ae/playbook/repos/<owner>/<repo>/plans/<topic-slug>.md.
 ```
 
 ## Core Rules (MUST)
@@ -98,7 +98,7 @@ Strip `--ticket <id>`, `--depth <n>`, `--adr`, `--auto-design`, `--auto`, and `-
 ```bash
 slug=$(git remote get-url origin | sed -E 's#\.git/?$##; s#^[A-Za-z]+://##; s#^[^@/]*@##; s#^[^/:]+[/:]##')
 [ -n "$slug" ] || { echo "no origin remote"; exit 1; }
-mkdir -p "$HOME/.config/ae/playbook/repos/$slug/plans" && echo "$HOME/.config/ae/playbook/repos/$slug/plans"
+mkdir -p "$HOME/.ae/playbook/repos/$slug/plans" && echo "$HOME/.ae/playbook/repos/$slug/plans"
 ```
 
 The `sed` drops the `.git` suffix, the scheme, any `user@` and the host, leaving `<owner>/<repo>`. With no `origin` remote, stop and say the plans folder needs one. This file calls the printed absolute path `$PLANS_DIR` in prose and `<plans-dir>` in commands. Shell variables do not survive between `Bash` calls, so write the path out in full in each later command.
@@ -178,7 +178,7 @@ Alongside the `Explore` agents, dispatch one independent `critic` agent (`subage
 
 Built-in `Explore` agents have been reliable at returning results; the `critic` is structurally read-only and has only the return channel, so it may deliver nothing (`playbook:delegating-subagents`). An area whose agent returned nothing was NOT explored: it does not mean there is nothing there. Say which areas are unexplored rather than treating the digest as complete, and if the premise-challenge came back empty, challenge the premise yourself before moving to Step 3.
 
-**Check memory and prior plans.** Alongside the `Explore` agents, read this repo's memory context. `<owner>/<repo>` is the same slug Step 0 derived from `git remote get-url origin`. Intent: memory-context. If the session's tool map lists it, use that command for `<owner>/<repo>`; it reads the memory graph itself and prints a `Memory context: none` line saying why when it has nothing. Otherwise do this: read the `name:` and `description:` frontmatter lines of the fact files in `~/.config/ae/playbook/memory/<owner>/<repo>/` (project facts) and of the `*.md` files directly in `~/.config/ae/playbook/memory/` (global facts), and the `*.md` files directly in `~/.config/ae/playbook/memory/<owner>/` (org facts). Either folder may be missing; with no facts in either, treat it as `Memory context: none`. Either way, load the fact files that bear on the idea on demand rather than treating the compact list alone as the full content.
+**Check memory and prior plans.** Alongside the `Explore` agents, read this repo's memory context. `<owner>/<repo>` is the same slug Step 0 derived from `git remote get-url origin`. Intent: memory-context. If the session's tool map lists it, use that command for `<owner>/<repo>`; it reads the memory graph itself and prints a `Memory context: none` line saying why when it has nothing. Otherwise do this: read the `name:` and `description:` frontmatter lines of the fact files in `~/.ae/playbook/memory/<owner>/<repo>/` (project facts) and of the `*.md` files directly in `~/.ae/playbook/memory/` (global facts), and the `*.md` files directly in `~/.ae/playbook/memory/<owner>/` (org facts). Either folder may be missing; with no facts in either, treat it as `Memory context: none`. Either way, load the fact files that bear on the idea on demand rather than treating the compact list alone as the full content.
 
 Also scan `$PLANS_DIR/*.md` (excluding `*.checkpoint.md` and `*-quality.md`) for a prior saved plan whose title or topic overlaps this idea, a cheap keyword match, not semantic search. When neither memory nor prior plans have anything relevant, skip this silently. When either surfaces a plausible match, a decision already made or an idea already rejected, say so in the digest: what was decided, when, and why. Either way, note in the digest whether memory context found facts. Ask directly whether anything has changed before diverging into new approaches, rather than re-litigating a settled call from scratch.
 
@@ -292,7 +292,7 @@ Between questions, explore the codebase if the answer reveals new areas. Report 
 
 **Checkpoint after each resolved decision (MUST), same as Step 3:** append it to the checkpoint's Decisions Made list (or its Work Units/Segments table, once those start taking shape) and rewrite the checkpoint file using Step 0's locked write shape.
 
-**Knowledge capture (memory).** When exploration reveals a durable convention or gotcha about the codebase (true regardless of this plan), and a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist it as a project memory fact right then: a kebab-case file in `~/.config/ae/playbook/memory/<owner>/<repo>/` with `name`/`description`/`type: project`/`links:`/`anchors:` (to the files). When no project store is present, skip this step silently.
+**Knowledge capture (memory).** When exploration reveals a durable convention or gotcha about the codebase (true regardless of this plan), and a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist it as a project memory fact right then: a kebab-case file in `~/.ae/playbook/memory/<owner>/<repo>/` with `name`/`description`/`type: project`/`links:`/`anchors:` (to the files). When no project store is present, skip this step silently.
 
 **Work Unit sizing (MUST).** Each WU is one coherent commit: small enough to review on its own, following the `playbook:engineering-standards` size rule and incremental-delivery guidance. Prefer more, smaller WUs over a few large ones; `/playbook:implement` commits each separately. The `Files` column lists production and test files. The `Requires` column is the dependency edge `/playbook:implement` topologically orders and cycle-checks. The `Segment` column names the PR-sized group each WU belongs to (see below).
 
@@ -446,7 +446,7 @@ Spawn a `fact-checker` agent (`subagent_type: playbook:fact-checker`) with the f
 
 Returns a structured PASS / FAIL / WARN report. Phase 1 folds a Verification Summary into it (table shape in the quality-gate reference).
 
-Spawn it with a stable `name`. **Record the gate** for `fact-check` (Gate ledger above). Do this every time Phase 1 returns, including every retry (the recording rule is in the quality-gate reference). **After it returns**, if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist any durable gotcha it found as a memory fact; otherwise skip. **If any FAILs:** revise the plan (refreshing both the shared file and this phase's own snapshot per the two-tier scheme above) and re-run Phase 1 under the gate loop (`playbook:delegating-subagents`, `references/gate-loop.md`: hard cap `gate.maxRounds` rounds, stop at PASS, STUCK on no progress). Don't proceed until it passes.
+Spawn it with a stable `name`. **Record the gate** for `fact-check` (Gate ledger above). Do this every time Phase 1 returns, including every retry (the recording rule is in the quality-gate reference). **After it returns**, if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist any durable gotcha it found as a memory fact; otherwise skip. **If any FAILs:** revise the plan (refreshing both the shared file and this phase's own snapshot per the two-tier scheme above) and re-run Phase 1 under the gate loop (`playbook:delegating-subagents`, `references/gate-loop.md`: hard cap `gate.maxRounds` rounds, stop at PASS, STUCK on no progress). Don't proceed until it passes.
 
 #### Phase 2: Adversarial Review
 
@@ -468,7 +468,7 @@ Returns a structured report. Spawn it with a stable `name`. **Record the gate** 
 
 Spawn a `test-reviewer` agent (`subagent_type: playbook:test-reviewer`) with the plan's Testing Strategy and the Phase 1 report (it runs in parallel with Phase 2, so it doesn't wait on the adversarial findings). It evaluates the proposed tests against the Test Review criteria in the quality-gate reference.
 
-Returns a structured report. Spawn it with a stable `name`. **Record the gate** for `test-review` (Gate ledger above). Do this every time Phase 3 returns, including every retry. **After it returns**, if a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist any durable test-quality pattern as a memory fact; otherwise skip. **If any FAILs:** revise the test plan and re-run Phase 3 under the same gate loop, refreshing this phase's snapshot and the shared file before the re-run.
+Returns a structured report. Spawn it with a stable `name`. **Record the gate** for `test-review` (Gate ledger above). Do this every time Phase 3 returns, including every retry. **After it returns**, if a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist any durable test-quality pattern as a memory fact; otherwise skip. **If any FAILs:** revise the test plan and re-run Phase 3 under the same gate loop, refreshing this phase's snapshot and the shared file before the re-run.
 
 #### Quality Gate Result
 
@@ -505,11 +505,11 @@ Do NOT save until the user explicitly approves. If they request changes, revise 
 
 ### Step 12: Save & Next Steps
 
-Only after the user approves. The plans directory lives outside this repo checkout (`$HOME/.config/ae/playbook/repos/<owner>/<repo>/plans/`, one folder per repo shared by every worktree, resolved in Step 0), not gitignored: there is nothing repo-local left to ignore.
+Only after the user approves. The plans directory lives outside this repo checkout (`$HOME/.ae/playbook/repos/<owner>/<repo>/plans/`, one folder per repo shared by every worktree, resolved in Step 0), not gitignored: there is nothing repo-local left to ignore.
 
 1. Save the plan to `$PLANS_DIR/<topic-slug>.md` and the gate reports to `$PLANS_DIR/<topic-slug>-quality.md`.
 2. Clear the scratch files this run left in the plans folder: the checkpoint `<topic-slug>.checkpoint.md`, its lock directory `<topic-slug>.checkpoint.md.lock`, the shared gate source `<topic-slug>.gate-source.md` and every per-phase snapshot `<topic-slug>.gate-source.<phase>.md`. They would otherwise linger in the plans folder. Touch only those names: `<topic-slug>.md` and `<topic-slug>-quality.md` stay. Intent: plan-cleanup. If the session's tool map lists it, use that command with `<topic-slug>`; it removes exactly those names, is safe to repeat, and exits 0 when there is nothing to remove. If it exits non-zero, or the tool map does not list it, do this: leave the files where they are and list their paths in the report, so the user can delete them. Do not delete them with `rm`.
-3. If a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist the plan's accepted key decisions (from both the divergent and convergent phases) as project memory facts (`type: project`, `anchors:` to the files they touch). The graph rebuilds automatically on fact save via the PostToolUse hook. Otherwise skip.
+3. If a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist the plan's accepted key decisions (from both the divergent and convergent phases) as project memory facts (`type: project`, `anchors:` to the files they touch). The graph rebuilds automatically on fact save via the PostToolUse hook. Otherwise skip.
 4. Tell the user:
    - "Saved to `<plans-dir>/<topic-slug>.md`" (`<plans-dir>` is the plans folder Step 0 resolved).
    - "The plan is self-contained. Run `/clear`, then implement it with a clean context: `/playbook:implement <plans-dir>/<topic-slug>.md`." This session's back-and-forth is exactly what a fresh execution phase shouldn't carry forward; there's no way to clear it from inside this session, so say so instead of leaving it implicit. **In auto mode,** skip the `/clear` instruction and hand the saved plan path straight to `/playbook:implement`: print `/playbook:implement <plans-dir>/<topic-slug>.md` as the next command to run.
@@ -531,7 +531,7 @@ Enable when Step 0 resolves the mode to auto (the `--auto` flag, `PLAYBOOK_MODE`
 - **Skip the confirmation gates.** Do not pause at Step 8 ("Does this capture everything?") or Step 11 ("Does this plan look right?"). Fold the Design Summary and the Assumptions list into the saved plan instead.
 - **`--auto-design` also self-answers Steps 3 to 6.** It is opt-in on the command line only; the environment and the repo config never turn it on. It takes the recommended answer to every discovery question, the problem statement check, the approach, the `/playbook:adr` route check, the spike offer (no) and the design approval, and logs each one in the Assumptions list with its reason. Plain `--auto` never approves the design: it stops at Step 6 with a message.
 - **Quality gate still runs (Step 10).** It needs no user input. If a phase ends STUCK or FAIL at the gate loop's cap, STOP: do not save; report the stop report from `references/gate-loop.md` and the assumptions made. No user is present to override a FAIL in `--auto`.
-- **Save and report (Step 12).** On a passing gate, save the plan and quality report, then tell the user the paths and assumptions (flag `OPEN` ones). Tell the user to run `/playbook:implement` when ready. If a project store is present at `~/.config/ae/playbook/memory/<owner>/<repo>/`, persist the accepted decisions there; otherwise skip.
+- **Save and report (Step 12).** On a passing gate, save the plan and quality report, then tell the user the paths and assumptions (flag `OPEN` ones). Tell the user to run `/playbook:implement` when ready. If a project store is present at `~/.ae/playbook/memory/<owner>/<repo>/`, persist the accepted decisions there; otherwise skip.
 
 ## Adapting to Complexity
 
