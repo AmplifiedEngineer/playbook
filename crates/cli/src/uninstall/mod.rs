@@ -33,6 +33,8 @@ pub struct Options {
 pub struct Report {
     pub lines: Vec<String>,
     pub errors: Vec<String>,
+    /// Every path this run removed, or would remove in a dry run.
+    pub removed: Vec<PathBuf>,
 }
 
 /// Files `init` copies under `~/.ae/playbook`, relative to it, with the
@@ -46,6 +48,10 @@ const PLACED: &[(&str, Option<&str>)] = &[
 
 /// Directories earlier installs filled, removed whole.
 const LEGACY_DIRS: &[&str] = &["shell"];
+
+/// Folders under the root that a real run removes once they are empty,
+/// children before parents.
+const PRUNED_DIRS: &[&str] = &["prompts", "hooks/lib", "hooks"];
 
 /// Files the installer copies into `~/.claude`.
 const CLAUDE_HOME_FILES: &[&str] = &["install.sh", "uninstall.sh"];
@@ -127,7 +133,7 @@ pub fn run(opts: &Options) -> Report {
         }
     }
     if !opts.dry_run {
-        for rel in ["prompts", "hooks/lib", "hooks"] {
+        for rel in PRUNED_DIRS {
             let _ = fs::remove_dir(config_dir.join(rel));
         }
     }
@@ -163,30 +169,42 @@ fn remove_root_and_links(home: &Path, root: &Path, verb: &str, dry_run: bool, re
             }
         }
     }
-    if is_empty_dir(root) {
+    let pruned: Vec<PathBuf> = PRUNED_DIRS.iter().map(|rel| root.join(rel)).collect();
+    if left_empty(root, &pruned, dry_run, report) {
         remove_empty_dir(root, verb, dry_run, report);
         remove_parent_if_left_empty(root, verb, dry_run, report);
+    } else if root.is_dir() {
+        report.lines.push(format!(
+            "kept {} (your memory and data stay here)",
+            root.display()
+        ));
     }
 }
 
-/// Removes the folder holding `child` when `child` was its only entry. In a
-/// dry run `child` is still there, so it is skipped rather than counted.
+/// Removes the folder holding `child` when `child` was its only entry.
 fn remove_parent_if_left_empty(child: &Path, verb: &str, dry_run: bool, report: &mut Report) {
     let Some(parent) = child.parent() else {
         return;
     };
-    let left_empty = fs::read_dir(parent).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .all(|entry| dry_run && entry.path() == child)
-    });
-    if left_empty {
+    if left_empty(parent, &[], dry_run, report) {
         remove_empty_dir(parent, verb, dry_run, report);
     }
 }
 
-fn is_empty_dir(path: &Path) -> bool {
-    fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+/// Whether `dir` is empty after this run. A dry run removes nothing, so it
+/// skips each entry the run listed for removal and each `pruned` folder that
+/// would be empty by then, which is what a real run finds on disk.
+fn left_empty(dir: &Path, pruned: &[PathBuf], dry_run: bool, report: &Report) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().all(|entry| {
+            let path = entry.path();
+            dry_run
+                && (report.removed.contains(&path)
+                    || (pruned.contains(&path)
+                        && entry.file_type().is_ok_and(|t| t.is_dir())
+                        && left_empty(&path, pruned, dry_run, report)))
+        })
+    })
 }
 
 fn remove_empty_dir(path: &Path, verb: &str, dry_run: bool, report: &mut Report) {
@@ -580,10 +598,14 @@ fn remove_dir_all(path: &Path, verb: &str, dry_run: bool, report: &mut Report) {
 fn settle(path: &Path, verb: &str, dry_run: bool, report: &mut Report, result: io::Result<()>) {
     if dry_run {
         report.lines.push(format!("{verb} {}", path.display()));
+        report.removed.push(path.to_path_buf());
         return;
     }
     match result {
-        Ok(()) => report.lines.push(format!("{verb} {}", path.display())),
+        Ok(()) => {
+            report.lines.push(format!("{verb} {}", path.display()));
+            report.removed.push(path.to_path_buf());
+        }
         Err(err) => report
             .errors
             .push(format!("could not remove {}: {err}", path.display())),
@@ -613,13 +635,13 @@ mod tests {
         let home =
             std::env::temp_dir().join(format!("pb-uninstall-root-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
-        fs::create_dir_all(crate::common::paths::playbook_root_from(&home)).unwrap();
+        fs::create_dir_all(root_of(&home)).unwrap();
         home
     }
 
     #[cfg(unix)]
     fn root_of(home: &Path) -> PathBuf {
-        crate::common::paths::playbook_root_from(home)
+        crate::common::paths::target_root_from(home)
     }
 
     #[cfg(unix)]
@@ -768,8 +790,54 @@ mod tests {
         clear_root(&home, false);
 
         // Assert
-        assert!(!link.exists());
+        assert!(fs::symlink_metadata(&link).is_err());
         assert!(automata.is_dir());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_counts_listed_files_and_pruned_folders_as_gone() {
+        // Arrange
+        let home = scratch_home("dry-listed");
+        let root = root_of(&home);
+        let placed = root.join("prompts").join("SYSTEM_PROMPT.md");
+        fs::create_dir_all(placed.parent().unwrap()).unwrap();
+        fs::write(&placed, "x").unwrap();
+        let mut report = Report::default();
+        remove_file(&placed, "would remove", true, &mut report);
+
+        // Act
+        remove_root_and_links(&home, &root, "would remove", true, &mut report);
+
+        // Assert
+        assert!(placed.is_file());
+        assert!(report
+            .lines
+            .contains(&format!("would remove {}", root.display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_keeps_a_root_with_an_unlisted_file_and_says_so() {
+        // Arrange
+        let home = scratch_home("dry-unlisted");
+        let root = root_of(&home);
+        fs::create_dir_all(root.join("prompts")).unwrap();
+        fs::write(root.join("prompts").join("mine.md"), "x").unwrap();
+
+        // Act
+        let report = clear_root(&home, true);
+
+        // Assert
+        assert!(!report
+            .lines
+            .contains(&format!("removed {}", root.display())));
+        assert!(report.lines.contains(&format!(
+            "kept {} (your memory and data stay here)",
+            root.display()
+        )));
         let _ = fs::remove_dir_all(&home);
     }
 
