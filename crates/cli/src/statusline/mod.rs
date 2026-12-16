@@ -167,7 +167,6 @@ impl Repo {
 }
 
 fn read_cache(path: &Path, now: i64, ttl: i64, refresh: impl FnOnce()) -> String {
-    let age = gh::age_of(path, now, 999_999);
     let body = std::fs::read(path)
         .map(|b| {
             String::from_utf8_lossy(&b)
@@ -175,7 +174,7 @@ fn read_cache(path: &Path, now: i64, ttl: i64, refresh: impl FnOnce()) -> String
                 .to_string()
         })
         .unwrap_or_default();
-    if age >= ttl {
+    if gh::refresh_due(path, now, ttl) {
         refresh();
     }
     body
