@@ -364,7 +364,7 @@ playbook uninstall --dry-run   # list what would go, change nothing
 playbook uninstall --yes       # remove it
 ```
 
-It removes only what playbook placed: the hook entries whose command is exactly one `playbook hook <name>` command that `setup` writes and status line in `settings.json`, the launcher block in your rc files, the completion files and the zsh completion line, and the files under `~/.ae/playbook` that playbook copied (such as the system prompt). Without `--yes` it lists the plan and exits with status 1.
+It removes only what playbook placed: the hook entries whose command is exactly one `playbook hook <name>` command that `setup` writes and status line in `settings.json`, the launcher block in your rc files, the completion files and the zsh completion line, and the files under `~/.ae/playbook` that playbook copied (such as the system prompt). It also removes the symlinks at the old roots `~/.config/playbook` and `~/.config/ae/playbook` that point to `~/.ae/playbook`, and then `~/.ae/playbook`, `~/.ae` and `~/.config/ae` when nothing else is in them. Without `--yes` it lists the plan and exits with status 1.
 
 Everything else stays: the rest of `settings.json` and your rc files, `.settings.base.json`, `backups/`, memory, the [data folder](../internals/11-data-folder.md) with every database, and all runtime state. Each changed file is backed up first (`settings.json.bak.<epoch>`). A status line script or system prompt you edited by hand is kept. If `settings.json` cannot be edited, such as invalid JSON, the placed files and the binary stay too.
 

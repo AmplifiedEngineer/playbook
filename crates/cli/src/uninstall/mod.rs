@@ -33,6 +33,8 @@ pub struct Options {
 pub struct Report {
     pub lines: Vec<String>,
     pub errors: Vec<String>,
+    /// Every path this run removed, or would remove in a dry run.
+    pub removed: Vec<PathBuf>,
 }
 
 /// Files `init` copies under `~/.ae/playbook`, relative to it, with the
@@ -46,6 +48,10 @@ const PLACED: &[(&str, Option<&str>)] = &[
 
 /// Directories earlier installs filled, removed whole.
 const LEGACY_DIRS: &[&str] = &["shell"];
+
+/// Folders under the root that a real run removes once they are empty,
+/// children before parents.
+const PRUNED_DIRS: &[&str] = &["prompts", "hooks/lib", "hooks"];
 
 /// Files the installer copies into `~/.claude`.
 const CLAUDE_HOME_FILES: &[&str] = &["install.sh", "uninstall.sh"];
@@ -127,19 +133,19 @@ pub fn run(opts: &Options) -> Report {
         }
     }
     if !opts.dry_run {
-        for rel in ["prompts", "hooks/lib", "hooks"] {
+        for rel in PRUNED_DIRS {
             let _ = fs::remove_dir(config_dir.join(rel));
         }
     }
-    remove_root_symlink(
+    remove_claude_home_files(&claude_home, verb, opts.dry_run, &mut report);
+    synced_skills_step(opts, &mut report);
+    remove_root_and_links(
         &opts.home,
         &crate::common::paths::target_root_from(&opts.home),
         verb,
         opts.dry_run,
         &mut report,
     );
-    remove_claude_home_files(&claude_home, verb, opts.dry_run, &mut report);
-    synced_skills_step(opts, &mut report);
 
     if opts.remove_binary {
         binary_step(opts, verb, &mut report);
@@ -148,15 +154,66 @@ pub fn run(opts: &Options) -> Report {
     report
 }
 
-/// Removes the symlink that `root_move` left at the old root, and only that
-/// symlink: a real folder or a link to somewhere else stays.
-fn remove_root_symlink(home: &Path, root: &Path, verb: &str, dry_run: bool, report: &mut Report) {
-    let legacy = crate::common::paths::legacy_root_from(home);
-    let is_our_link = fs::symlink_metadata(&legacy).is_ok_and(|m| m.file_type().is_symlink())
-        && fs::read_link(&legacy).is_ok_and(|target| target == root);
-    if is_our_link {
-        remove_file(&legacy, verb, dry_run, report);
+/// Removes each legacy root that is a symlink to the current root, then the
+/// root and `~/.ae` when nothing else is in them. A real folder or a link to
+/// somewhere else stays, and so does a root that still holds memory or data.
+/// `~/.config/ae` goes too once the link was its only entry; `~/.config`
+/// itself is never touched.
+fn remove_root_and_links(home: &Path, root: &Path, verb: &str, dry_run: bool, report: &mut Report) {
+    let ae_config_root = crate::common::paths::ae_config_root_from(home);
+    for legacy in crate::common::paths::legacy_roots_from(home) {
+        if crate::init::root_move::points_at(&legacy, root) {
+            remove_file(&legacy, verb, dry_run, report);
+            if legacy == ae_config_root {
+                remove_parent_if_left_empty(&legacy, verb, dry_run, report);
+            }
+        }
     }
+    let pruned: Vec<PathBuf> = PRUNED_DIRS.iter().map(|rel| root.join(rel)).collect();
+    if left_empty(root, &pruned, dry_run, report) {
+        remove_empty_dir(root, verb, dry_run, report);
+        remove_parent_if_left_empty(root, verb, dry_run, report);
+    } else if root.is_dir() {
+        report.lines.push(format!(
+            "kept {} (your memory and data stay here)",
+            root.display()
+        ));
+    }
+}
+
+/// Removes the folder holding `child` when `child` was its only entry.
+fn remove_parent_if_left_empty(child: &Path, verb: &str, dry_run: bool, report: &mut Report) {
+    let Some(parent) = child.parent() else {
+        return;
+    };
+    if left_empty(parent, &[], dry_run, report) {
+        remove_empty_dir(parent, verb, dry_run, report);
+    }
+}
+
+/// Whether `dir` is empty after this run. A dry run removes nothing, so it
+/// skips each entry the run listed for removal and each `pruned` folder that
+/// would be empty by then, which is what a real run finds on disk.
+fn left_empty(dir: &Path, pruned: &[PathBuf], dry_run: bool, report: &Report) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().all(|entry| {
+            let path = entry.path();
+            dry_run
+                && (report.removed.contains(&path)
+                    || (pruned.contains(&path)
+                        && entry.file_type().is_ok_and(|t| t.is_dir())
+                        && left_empty(&path, pruned, dry_run, report)))
+        })
+    })
+}
+
+fn remove_empty_dir(path: &Path, verb: &str, dry_run: bool, report: &mut Report) {
+    let result = if dry_run {
+        Ok(())
+    } else {
+        fs::remove_dir(path)
+    };
+    settle(path, verb, dry_run, report, result);
 }
 
 /// The skill folders `playbook skills sync` wrote for other agents. Only the
@@ -541,10 +598,14 @@ fn remove_dir_all(path: &Path, verb: &str, dry_run: bool, report: &mut Report) {
 fn settle(path: &Path, verb: &str, dry_run: bool, report: &mut Report, result: io::Result<()>) {
     if dry_run {
         report.lines.push(format!("{verb} {}", path.display()));
+        report.removed.push(path.to_path_buf());
         return;
     }
     match result {
-        Ok(()) => report.lines.push(format!("{verb} {}", path.display())),
+        Ok(()) => {
+            report.lines.push(format!("{verb} {}", path.display()));
+            report.removed.push(path.to_path_buf());
+        }
         Err(err) => report
             .errors
             .push(format!("could not remove {}: {err}", path.display())),
@@ -568,6 +629,217 @@ pub fn default_bin_dir(home: &Path, env: Option<&str>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    fn scratch_home(tag: &str) -> PathBuf {
+        let home =
+            std::env::temp_dir().join(format!("pb-uninstall-root-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(root_of(&home)).unwrap();
+        home
+    }
+
+    #[cfg(unix)]
+    fn root_of(home: &Path) -> PathBuf {
+        crate::common::paths::target_root_from(home)
+    }
+
+    #[cfg(unix)]
+    fn clear_root(home: &Path, dry_run: bool) -> Report {
+        let mut report = Report::default();
+        remove_root_and_links(home, &root_of(home), "removed", dry_run, &mut report);
+        report
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn an_empty_root_and_its_empty_parent_go_and_are_reported() {
+        // Arrange
+        let home = scratch_home("empty");
+        let root = root_of(&home);
+        let parent = root.parent().unwrap().to_path_buf();
+
+        // Act
+        let report = clear_root(&home, false);
+
+        // Assert
+        assert!(!parent.exists());
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", root.display())));
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", parent.display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_lists_the_empty_root_and_its_parent_without_removing_them() {
+        // Arrange
+        let home = scratch_home("dry-empty");
+        let root = root_of(&home);
+        let parent = root.parent().unwrap().to_path_buf();
+
+        // Act
+        let report = clear_root(&home, true);
+
+        // Assert
+        assert!(root.is_dir());
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", root.display())));
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", parent.display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_keeps_a_parent_with_other_content_off_the_list() {
+        // Arrange
+        let home = scratch_home("dry-shared");
+        let root = root_of(&home);
+        let parent = root.parent().unwrap().to_path_buf();
+        fs::write(parent.join("other"), "x").unwrap();
+
+        // Act
+        let report = clear_root(&home, true);
+
+        // Assert
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", root.display())));
+        assert!(!report
+            .lines
+            .contains(&format!("removed {}", parent.display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_root_with_data_and_its_parent_stay() {
+        // Arrange
+        let home = scratch_home("data");
+        let data = root_of(&home).join("data");
+        fs::create_dir_all(&data).unwrap();
+
+        // Act
+        clear_root(&home, false);
+
+        // Assert
+        assert!(data.is_dir());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_parent_with_other_content_stays() {
+        // Arrange
+        let home = scratch_home("shared");
+        let root = root_of(&home);
+        let other = root.parent().unwrap().join("other");
+        fs::write(&other, "x").unwrap();
+
+        // Act
+        clear_root(&home, false);
+
+        // Assert
+        assert!(!root.exists());
+        assert!(other.is_file());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn an_emptied_legacy_ae_folder_goes_with_its_link_and_is_reported() {
+        // Arrange
+        let home = scratch_home("legacy-empty");
+        let root = root_of(&home);
+        let link = crate::common::paths::legacy_roots_from(&home).remove(0);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+
+        // Act
+        let report = clear_root(&home, false);
+
+        // Assert
+        assert!(!link.parent().unwrap().exists());
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", link.display())));
+        assert!(report
+            .lines
+            .contains(&format!("removed {}", link.parent().unwrap().display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_legacy_ae_folder_with_other_content_stays() {
+        // Arrange
+        let home = scratch_home("legacy-shared");
+        let root = root_of(&home);
+        let link = crate::common::paths::legacy_roots_from(&home).remove(0);
+        let automata = link.parent().unwrap().join("automata");
+        fs::create_dir_all(&automata).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+
+        // Act
+        clear_root(&home, false);
+
+        // Assert
+        assert!(fs::symlink_metadata(&link).is_err());
+        assert!(automata.is_dir());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_counts_listed_files_and_pruned_folders_as_gone() {
+        // Arrange
+        let home = scratch_home("dry-listed");
+        let root = root_of(&home);
+        let placed = root.join("prompts").join("SYSTEM_PROMPT.md");
+        fs::create_dir_all(placed.parent().unwrap()).unwrap();
+        fs::write(&placed, "x").unwrap();
+        let mut report = Report::default();
+        remove_file(&placed, "would remove", true, &mut report);
+
+        // Act
+        remove_root_and_links(&home, &root, "would remove", true, &mut report);
+
+        // Assert
+        assert!(placed.is_file());
+        assert!(report
+            .lines
+            .contains(&format!("would remove {}", root.display())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_dry_run_keeps_a_root_with_an_unlisted_file_and_says_so() {
+        // Arrange
+        let home = scratch_home("dry-unlisted");
+        let root = root_of(&home);
+        fs::create_dir_all(root.join("prompts")).unwrap();
+        fs::write(root.join("prompts").join("mine.md"), "x").unwrap();
+
+        // Act
+        let report = clear_root(&home, true);
+
+        // Assert
+        assert!(!report
+            .lines
+            .contains(&format!("removed {}", root.display())));
+        assert!(report.lines.contains(&format!(
+            "kept {} (your memory and data stay here)",
+            root.display()
+        )));
+        let _ = fs::remove_dir_all(&home);
+    }
 
     fn bin_dir_with(files: &[&str], tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("pb-uninstall-{tag}-{}", std::process::id()));

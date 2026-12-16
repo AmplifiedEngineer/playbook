@@ -739,3 +739,199 @@ fn an_agent_under_the_old_label_is_left_alone_in_a_scratch_home_and_uninstall_re
     assert!(removed.status.success(), "{}", text(&removed));
     assert!(!old.exists(), "{}", text(&removed));
 }
+
+#[cfg(unix)]
+mod legacy_roots {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    /// `~/.ae/playbook` with a symlink to it at both legacy roots and an
+    /// unrelated folder next to the old `~/.config/ae/playbook`.
+    fn with_links(tag: &str) -> Sandbox {
+        let sb = Sandbox::new(tag);
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        fs::create_dir_all(sb.path(".config/ae/automata")).unwrap();
+        symlink(sb.path(".ae/playbook"), sb.path(".config/ae/playbook")).unwrap();
+        symlink(sb.path(".ae/playbook"), sb.path(".config/playbook")).unwrap();
+        sb
+    }
+
+    fn exists(path: &Path) -> bool {
+        fs::symlink_metadata(path).is_ok()
+    }
+
+    #[test]
+    fn both_legacy_symlinks_go_and_the_folder_next_to_them_and_the_memory_stay() {
+        // Arrange
+        let sb = with_links("only-playbook");
+        sb.write(".ae/playbook/memory/fact.md", "fact\n");
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(!exists(&sb.path(".config/ae/playbook")));
+        assert!(!exists(&sb.path(".config/playbook")));
+        assert!(sb.path(".config/ae/automata").is_dir());
+        assert!(sb.path(".ae/playbook/memory/fact.md").is_file());
+        assert!(text(&out).contains(&format!(
+            "kept {} (your memory and data stay here)",
+            sb.path(".ae/playbook").display()
+        )));
+    }
+
+    #[test]
+    fn an_empty_root_goes_and_a_shared_ae_folder_keeps_its_other_content() {
+        // Arrange
+        let sb = with_links("shared-parent");
+        sb.write(".ae/other", "keep\n");
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(!exists(&sb.path(".ae/playbook")));
+        assert!(sb.path(".ae/other").is_file());
+    }
+
+    #[test]
+    fn a_root_that_never_moved_ends_at_the_new_root_with_its_memory() {
+        // Arrange
+        let sb = Sandbox::new("never-moved");
+        sb.write(".config/ae/playbook/memory/fact.md", "fact\n");
+        symlink(sb.path(".config/ae/playbook"), sb.path(".config/playbook")).unwrap();
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(sb.path(".ae/playbook/memory/fact.md").is_file());
+        assert!(!exists(&sb.path(".config/ae")));
+        assert!(!exists(&sb.path(".config/playbook")));
+    }
+
+    #[test]
+    fn an_emptied_config_ae_folder_goes_with_its_link() {
+        // Arrange
+        let sb = Sandbox::new("empty-config-ae");
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        fs::create_dir_all(sb.path(".config/ae")).unwrap();
+        symlink(sb.path(".ae/playbook"), sb.path(".config/ae/playbook")).unwrap();
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(!exists(&sb.path(".config/ae")));
+        assert!(text(&out).contains(&format!("{}", sb.path(".config/ae").display())));
+    }
+
+    #[test]
+    fn a_dry_run_lists_an_emptied_config_ae_folder_and_keeps_it() {
+        // Arrange
+        let sb = Sandbox::new("dry-empty-config-ae");
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        fs::create_dir_all(sb.path(".config/ae")).unwrap();
+        symlink(sb.path(".ae/playbook"), sb.path(".config/ae/playbook")).unwrap();
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes", "--dry-run"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(sb.path(".config/ae").is_dir());
+        assert!(text(&out).contains(&format!("would remove {}", sb.path(".config/ae").display())));
+    }
+
+    #[test]
+    fn a_real_legacy_folder_stays() {
+        // Arrange
+        let sb = Sandbox::new("real-legacy");
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        sb.write(".config/playbook/data/memory.db", "data\n");
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(sb.path(".config/playbook/data/memory.db").is_file());
+    }
+
+    #[test]
+    fn a_symlink_to_somewhere_else_stays() {
+        // Arrange
+        let sb = Sandbox::new("foreign-link");
+        fs::create_dir_all(sb.path(".ae/playbook")).unwrap();
+        fs::create_dir_all(sb.path("dotfiles/playbook")).unwrap();
+        let target = sb.path("dotfiles/playbook");
+        fs::create_dir_all(sb.path(".config")).unwrap();
+        symlink(&target, sb.path(".config/playbook")).unwrap();
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        assert_eq!(fs::read_link(sb.path(".config/playbook")).unwrap(), target);
+    }
+
+    #[test]
+    fn a_dry_run_lists_the_root_and_both_symlinks_and_removes_nothing() {
+        // Arrange
+        let sb = with_links("dry-run-links");
+
+        // Act
+        let out = sb.run(&["uninstall", "--yes", "--dry-run"]);
+
+        // Assert
+        assert!(out.status.success(), "{}", text(&out));
+        let listed = text(&out);
+        for rel in [".ae/playbook", ".config/ae/playbook", ".config/playbook"] {
+            let path = sb.path(rel);
+            assert!(exists(&path), "{rel} was removed");
+            assert!(
+                listed.contains(&format!("would remove {}", path.display())),
+                "{rel} not listed:\n{listed}"
+            );
+        }
+        assert!(sb.path(".config/ae/automata").is_dir());
+    }
+
+    /// The paths a run reported as removed, with the verb stripped.
+    fn listed(out: &Output, verb: &str, home: &Path) -> Vec<String> {
+        let prefix = format!("{verb} {}", home.display());
+        let mut paths: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix(&prefix).map(str::to_string))
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn a_dry_run_lists_exactly_what_a_real_run_removes() {
+        // Arrange
+        let dry = with_links("dry-matches");
+        let real = with_links("real-matches");
+        for sb in [&dry, &real] {
+            sb.write(".ae/playbook/plugin-seen", "seen\n");
+            fs::create_dir_all(sb.path(".ae/playbook/prompts")).unwrap();
+        }
+
+        // Act
+        let planned = dry.run(&["uninstall", "--yes", "--dry-run"]);
+        let done = real.run(&["uninstall", "--yes"]);
+
+        // Assert
+        assert!(planned.status.success(), "{}", text(&planned));
+        assert!(done.status.success(), "{}", text(&done));
+        let planned = listed(&planned, "would remove", &dry.home);
+        assert!(planned.contains(&"/.ae".to_string()), "{planned:?}");
+        assert_eq!(planned, listed(&done, "removed", &real.home));
+    }
+}

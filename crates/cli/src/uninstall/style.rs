@@ -79,6 +79,7 @@ mod tests {
                 "  claude plugin uninstall playbook@x".into(),
             ],
             errors: vec!["rc left unchanged: denied".into()],
+            ..Report::default()
         }
     }
 
@@ -106,6 +107,7 @@ mod tests {
         let r = Report {
             lines: vec!["removed /h/.ae/playbook/plugin-seen".into()],
             errors: vec![],
+            ..Report::default()
         };
         let got = render(&Caps::plain(80), &r, false);
         assert!(got.contains("[ok] "), "{got}");

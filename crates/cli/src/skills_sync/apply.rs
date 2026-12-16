@@ -401,6 +401,8 @@ fn remove_all(root: &Path, target_root: &Path, dry_run: bool) -> Removed {
                 continue;
             }
         };
+        let claim = super::refresh_key(agent);
+        let has_claim = rows.iter().any(|(key, _)| *key == claim);
         let mut kept = 0;
         for (key, value) in rows {
             let Some(name) = key.strip_prefix(&run.prefix()) else {
@@ -427,8 +429,10 @@ fn remove_all(root: &Path, target_root: &Path, dry_run: bool) -> Removed {
             }
         }
         // The claim only means something while the agent has synced folders.
-        if !dry_run && kept == 0 {
-            if let Err(e) = crate::state::delete(root, &super::refresh_key(agent)) {
+        // Deleting a claim that is not there would open, and so create, the
+        // state database in a root uninstall is about to remove.
+        if !dry_run && kept == 0 && has_claim {
+            if let Err(e) = crate::state::delete(root, &claim) {
                 out.errors
                     .push(format!("could not delete the refresh claim: {e}"));
             }
@@ -1251,5 +1255,19 @@ mod tests {
         assert_eq!(skill_md(&s, NAME), "one");
         assert!(record(&s, NAME).is_some());
         assert!(s.target.join(LOCK_NAME).is_dir());
+    }
+
+    #[test]
+    fn remove_synced_with_no_records_creates_no_state_database() {
+        // Arrange
+        let s = setup("remove-nothing");
+        fs::create_dir_all(&s.target).unwrap();
+
+        // Act
+        let out = remove_synced(&s.data, &s.target, false);
+
+        // Assert
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+        assert!(!crate::config::store::db_path(&s.data).exists());
     }
 }
