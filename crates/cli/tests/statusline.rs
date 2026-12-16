@@ -153,6 +153,98 @@ fn a_failing_pr_prints_the_branch_the_pr_and_the_ci_badge() {
     assert!(line1.ends_with(&right), "{line1:?}");
 }
 
+// ---- the background gh refresh ----------------------------------------------
+
+/// How long a test waits for a detached refresh to finish.
+const REFRESH_DEADLINE: std::time::Duration = std::time::Duration::from_secs(20);
+/// An hour later: past both the cache TTL and the wait after a failed refresh.
+const AN_HOUR: i64 = 3600;
+
+/// A `gh` that appends a line to `calls` on each run, then prints `{}` and
+/// exits 0, or exits 1 when the file `fail` exists.
+fn counting_gh(root: &Path, calls: &Path, fail: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = root.join("counting-stub");
+    std::fs::create_dir_all(&dir).unwrap();
+    let gh = dir.join("gh");
+    let script = format!(
+        "#!/bin/sh\necho call >> '{}'\n[ -e '{}' ] && exit 1\necho '{{}}'\n",
+        calls.display(),
+        fail.display()
+    );
+    std::fs::write(&gh, script).unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
+
+/// Renders at `at`, then waits until the refresh it started, if any, is done.
+fn render_and_settle(input: &str, env: &Env, at: i64, lock: &Path) {
+    render(input, env, at);
+    let start = std::time::Instant::now();
+    while lock.exists() {
+        assert!(start.elapsed() < REFRESH_DEADLINE, "refresh never finished");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn call_count(calls: &Path) -> usize {
+    std::fs::read_to_string(calls).map_or(0, |s| s.lines().count())
+}
+
+#[test]
+fn a_branch_with_no_pr_calls_gh_once_until_the_retry_wait_passes() {
+    if !have("git") {
+        return;
+    }
+    let s = Scratch::new();
+    let r = repo(
+        &s.0,
+        "feat/no-pr",
+        "https://github.com/testowner/testrepo.git",
+    );
+    let calls = s.0.join("gh-calls");
+    let fail = s.0.join("gh-fails");
+    std::fs::write(&fail, "").unwrap();
+    let stub = counting_gh(&s.0, &calls, &fail);
+    let home = s.0.to_str().unwrap();
+    let path = format!("{}:/usr/bin:/bin", stub.display());
+    let env = Env::from_pairs([
+        ("HOME", home),
+        ("CLAUDE_CONFIG_DIR", home),
+        ("PATH", path.as_str()),
+        ("STATUSLINE_SHOW_CI", "false"),
+        ("STATUSLINE_PR_CACHE_TTL", "60"),
+    ]);
+    let dir = s.0.join(".cache/statusline");
+    let cache = dir.join(format!(
+        "pr-{}.json",
+        slug(&format!("{}::feat/no-pr", r.display()))
+    ));
+    let lock = dir.join(format!(
+        "{}.lock",
+        cache.file_name().unwrap().to_str().unwrap()
+    ));
+    let input = payload(&r, "");
+    let now = playbook::common::time::now_secs();
+
+    render_and_settle(&input, &env, now, &lock);
+    assert_eq!(call_count(&calls), 1);
+    for later in [1, 60, 120] {
+        render_and_settle(&input, &env, now + later, &lock);
+    }
+    assert_eq!(call_count(&calls), 1, "a failed refresh must not repeat");
+
+    std::fs::remove_file(&fail).unwrap();
+    render_and_settle(&input, &env, now + AN_HOUR, &lock);
+    assert_eq!(call_count(&calls), 2);
+    assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), "{}");
+    let failed = dir.join(format!(
+        "{}.failed",
+        cache.file_name().unwrap().to_str().unwrap()
+    ));
+    assert!(!failed.exists(), "a good refresh clears the failure");
+}
+
 // ---- behaviours ported from the retired shell status line tests -------------
 
 #[test]
