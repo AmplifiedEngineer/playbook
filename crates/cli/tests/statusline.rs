@@ -2052,3 +2052,358 @@ fn without_a_stdin_cache_the_transcript_decides() {
         "{line:?}"
     );
 }
+
+// ---- the usage probe ---------------------------------------------------------
+
+/// `fetchedAtMs` of `ENTERPRISE_CACHE`.
+const FIXTURE_FETCHED_MS: &str = "1788400000000";
+const MILLIS: i64 = 1000;
+const TWO_HOURS: i64 = 2 * AN_HOUR;
+const HALF_HOUR: i64 = AN_HOUR / 2;
+/// Past the hourly wait by more than one-second file times can move.
+const PAST_THE_WAIT: i64 = AN_HOUR + 120;
+const FORTY_DAYS: i64 = 40 * DAY_SECS;
+/// How long a test waits to be sure a probe did not start.
+const NO_PROBE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const PROBE_PREFIX: &str = "usage-probe-";
+/// Args file name for a call that carries no `CLAUDE_CONFIG_DIR`.
+const NO_CONFIG_NAME: &str = "no-config";
+const PROBE_SETTINGS: &str =
+    r#"{"disableAllHooks":true,"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"0"}}"#;
+const PROBE_ARGS: [&str; 8] = [
+    "-p",
+    "/usage",
+    "--output-format",
+    "json",
+    "--no-session-persistence",
+    "--strict-mcp-config",
+    "--settings",
+    PROBE_SETTINGS,
+];
+
+fn cache_fetched(now: i64, age: i64) -> String {
+    ENTERPRISE_CACHE.replace(FIXTURE_FETCHED_MS, &((now - age) * MILLIS).to_string())
+}
+
+/// A scratch home, a counting `claude` stub and helpers to render against it.
+struct Probe {
+    s: Scratch,
+    stub: PathBuf,
+}
+
+impl Probe {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let s = Scratch::new();
+        let stub = s.0.join("probe-stub");
+        std::fs::create_dir_all(&stub).unwrap();
+        let script = format!(
+            "#!/bin/sh\nname=$(basename \"${{CLAUDE_CONFIG_DIR:-{NO_CONFIG_NAME}}}\")\n\
+             echo \"call|$CLAUDE_CONFIG_DIR|$HOME\" >> '{d}/calls'\n\
+             printf '%s\\n' \"$@\" > \"{d}/args-$name\"\n\
+             pwd -P > \"{d}/cwd-$name\"\n\
+             [ -e '{d}/fail' ] && exit 1\n\
+             echo '{{}}'\n",
+            d = stub.display()
+        );
+        let claude = stub.join("claude");
+        std::fs::write(&claude, script).unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        for dir in ["/usr/bin", "/bin"] {
+            assert!(
+                !Path::new(dir).join("claude").exists(),
+                "a real claude is on the test PATH"
+            );
+        }
+        Probe { s, stub }
+    }
+
+    fn home(&self) -> &Path {
+        &self.s.0
+    }
+
+    fn cache_dir(&self) -> PathBuf {
+        self.home().join(".cache/statusline")
+    }
+
+    fn fail_file(&self) -> PathBuf {
+        self.stub.join("fail")
+    }
+
+    /// An env whose `PATH` holds the stub. `config` is `CLAUDE_CONFIG_DIR`.
+    fn env(&self, config: Option<&Path>, extra: &[(&str, &str)]) -> Env {
+        let home = self.home().to_str().unwrap().to_string();
+        let path = format!("{}:/usr/bin:/bin", self.stub.display());
+        let mut pairs = vec![
+            ("HOME".to_string(), home.clone()),
+            ("PWD".to_string(), home),
+            ("PATH".to_string(), path),
+            ("STATUSLINE_SHOW_GIT".to_string(), "false".to_string()),
+            ("PLAYBOOK_TELEMETRY_TZ".to_string(), "utc".to_string()),
+        ];
+        if let Some(config) = config {
+            pairs.push((
+                "CLAUDE_CONFIG_DIR".to_string(),
+                config.to_str().unwrap().to_string(),
+            ));
+        }
+        pairs.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        Env::from_pairs(pairs)
+    }
+
+    fn write_cache(&self, config_dir: &Path, body: &str) {
+        std::fs::create_dir_all(config_dir).unwrap();
+        std::fs::write(config_dir.join(".claude.json"), body).unwrap();
+    }
+
+    fn entries(&self, suffix: &str) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(self.cache_dir())
+            .map(|dir| dir.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        found.retain(|p| {
+            let name = p.file_name().unwrap().to_string_lossy();
+            name.starts_with(PROBE_PREFIX) && name.ends_with(suffix)
+        });
+        found.sort();
+        found
+    }
+
+    /// Renders at `at`, then waits until no probe lock remains.
+    fn render(&self, env: &Env, at: i64) -> String {
+        let input = payload(self.home(), "");
+        let out = text(&render(&input, env, at));
+        let start = std::time::Instant::now();
+        while !self.entries(".json.lock").is_empty() {
+            assert!(start.elapsed() < REFRESH_DEADLINE, "probe never finished");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        out
+    }
+
+    /// Each call as `[config tag, HOME]`; every call must carry this home.
+    fn calls(&self) -> Vec<String> {
+        let body = std::fs::read_to_string(self.stub.join("calls")).unwrap_or_default();
+        body.lines()
+            .map(|line| {
+                let parts: Vec<&str> = line.split('|').collect();
+                assert_eq!(parts[0], "call", "{line}");
+                assert_eq!(parts[2], self.home().to_str().unwrap(), "{line}");
+                parts[1].to_string()
+            })
+            .collect()
+    }
+
+    fn lines_of(&self, file: &str) -> Vec<String> {
+        std::fs::read_to_string(self.stub.join(file))
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn config_name(config: &Path) -> String {
+        config.file_name().unwrap().to_string_lossy().into_owned()
+    }
+}
+
+#[test]
+fn a_stale_spend_cache_runs_one_hooks_off_probe_in_a_private_empty_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, TWO_HOURS));
+    let env = p.env(Some(p.home()), &[]);
+    p.render(&env, now);
+    assert_eq!(p.calls(), [p.home().to_str().unwrap()]);
+
+    let name = Probe::config_name(p.home());
+    assert_eq!(p.lines_of(&format!("args-{name}")), PROBE_ARGS);
+    let settings: serde_json::Value = serde_json::from_str(PROBE_ARGS[7]).unwrap();
+    assert_eq!(settings["disableAllHooks"], true);
+    assert_eq!(settings["env"]["CLAUDE_CODE_ENABLE_TELEMETRY"], "0");
+
+    let work = p.cache_dir().join("usage-probe-work");
+    let want = work.canonicalize().unwrap();
+    assert_eq!(p.lines_of(&format!("cwd-{name}")), [want.to_str().unwrap()]);
+    assert_eq!(
+        std::fs::metadata(&work).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+}
+
+#[test]
+fn the_probe_runs_at_most_once_an_hour_even_when_the_cache_stays_old() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, TWO_HOURS));
+    let env = p.env(Some(p.home()), &[]);
+    p.render(&env, now);
+    p.render(&env, now);
+    p.render(&env, now + HALF_HOUR);
+    assert_eq!(p.calls().len(), 1);
+}
+
+/// A home that must not probe, then the change that must make it probe.
+fn assert_no_probe_until(
+    tag: &str,
+    cache: Option<String>,
+    extra: &[(&str, &str)],
+    fix: impl FnOnce(&Probe, i64) -> Env,
+) {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    if let Some(cache) = cache {
+        p.write_cache(p.home(), &cache);
+    }
+    p.render(&p.env(Some(p.home()), extra), now);
+    assert!(p.calls().is_empty(), "{tag}");
+    assert!(
+        std::fs::read_dir(p.cache_dir()).unwrap().all(|e| {
+            !e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(PROBE_PREFIX)
+        }),
+        "{tag}: nothing of the probe may exist"
+    );
+    let env = fix(&p, now);
+    p.render(&env, now);
+    assert_eq!(p.calls().len(), 1, "{tag}: the control must probe");
+}
+
+#[test]
+fn no_probe_starts_for_a_fresh_cache_a_disabled_flag_or_no_usable_spend() {
+    let stale = |now: i64| cache_fetched(now, TWO_HOURS);
+    let now = playbook::common::time::now_secs();
+    assert_no_probe_until(
+        "fresh",
+        Some(cache_fetched(now, HALF_HOUR)),
+        &[],
+        |p, now| {
+            p.write_cache(p.home(), &stale(now));
+            p.env(Some(p.home()), &[])
+        },
+    );
+    assert_no_probe_until(
+        "flag off",
+        Some(stale(now)),
+        &[("STATUSLINE_USAGE_PROBE", "false")],
+        |p, _| p.env(Some(p.home()), &[]),
+    );
+    let old = stale(now);
+    let no_spend = [
+        ("absent", None),
+        (
+            "disabled",
+            Some(old.replace("\"enabled\":true", "\"enabled\":false")),
+        ),
+        (
+            "zero limit",
+            Some(old.replace("\"amount_minor\":150000", "\"amount_minor\":0")),
+        ),
+    ];
+    for (tag, cache) in no_spend {
+        assert_no_probe_until(tag, cache, &[], |p, now| {
+            p.write_cache(p.home(), &stale(now));
+            p.env(Some(p.home()), &[])
+        });
+    }
+}
+
+#[test]
+fn a_cache_from_before_this_month_probes() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, FORTY_DAYS));
+    p.render(&p.env(Some(p.home()), &[]), now);
+    assert_eq!(p.calls().len(), 1);
+}
+
+#[test]
+fn a_failed_probe_waits_an_hour_and_a_good_one_clears_the_marker() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, TWO_HOURS));
+    std::fs::write(p.fail_file(), "").unwrap();
+    let env = p.env(Some(p.home()), &[]);
+    p.render(&env, now);
+    assert_eq!(p.calls().len(), 1);
+    assert_eq!(p.entries(".json.failed").len(), 1);
+    p.render(&env, now + HALF_HOUR);
+    assert_eq!(p.calls().len(), 1, "a failed probe must not repeat early");
+    std::fs::remove_file(p.fail_file()).unwrap();
+    p.render(&env, now + PAST_THE_WAIT);
+    assert_eq!(p.calls().len(), 2);
+    assert!(p.entries(".json.failed").is_empty());
+}
+
+#[test]
+fn a_probe_already_in_flight_is_not_started_twice() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, TWO_HOURS));
+    let env = p.env(Some(p.home()), &[]);
+    p.render(&env, now);
+    let cache = p.entries(".json").pop().expect("a probe cache file");
+    std::fs::remove_file(&cache).unwrap();
+    let lock = with_suffix(&cache, ".lock");
+    std::fs::write(&lock, "").unwrap();
+    let input = payload(p.home(), "");
+    render(&input, &env, playbook::common::time::now_secs());
+    std::thread::sleep(NO_PROBE_WAIT);
+    assert_eq!(p.calls().len(), 1);
+    assert!(lock.exists());
+    std::fs::remove_file(&lock).unwrap();
+}
+
+#[test]
+fn each_claude_config_has_its_own_hourly_limit() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    let a = p.home().join("cfg-a");
+    let b = p.home().join("cfg-b");
+    for config in [&a, &b] {
+        p.write_cache(config, &cache_fetched(now, TWO_HOURS));
+        p.render(&p.env(Some(config), &[]), now);
+    }
+    assert_eq!(p.entries(".json").len(), 2);
+    assert_eq!(p.calls(), [a.to_str().unwrap(), b.to_str().unwrap()]);
+}
+
+#[test]
+fn without_claude_config_dir_the_probe_targets_the_home_config() {
+    let p = Probe::new();
+    let now = playbook::common::time::now_secs();
+    p.write_cache(p.home(), &cache_fetched(now, TWO_HOURS));
+    p.render(&p.env(None, &[]), now);
+    assert_eq!(p.calls(), [""]);
+    assert_eq!(p.lines_of(&format!("args-{NO_CONFIG_NAME}")), PROBE_ARGS);
+}
+
+#[test]
+fn with_no_claude_on_the_path_the_line_is_the_same_and_nothing_is_left() {
+    let p = Probe::new();
+    let now = FETCHED + TWO_HOURS;
+    p.write_cache(p.home(), ENTERPRISE_CACHE);
+    let bare = |flag: Option<&str>| {
+        let home = p.home().to_str().unwrap();
+        let mut pairs = vec![
+            ("HOME", home),
+            ("CLAUDE_CONFIG_DIR", home),
+            ("PWD", home),
+            ("PATH", "/usr/bin:/bin"),
+            ("STATUSLINE_SHOW_GIT", "false"),
+            ("PLAYBOOK_TELEMETRY_TZ", "utc"),
+        ];
+        if let Some(flag) = flag {
+            pairs.push(("STATUSLINE_USAGE_PROBE", flag));
+        }
+        Env::from_pairs(pairs)
+    };
+    let input = payload(p.home(), "");
+    let with = strip_ansi(&text(&render(&input, &bare(None), now)));
+    let without = strip_ansi(&text(&render(&input, &bare(Some("false")), now)));
+    assert_eq!(with, without);
+    assert!(p.entries("").is_empty());
+}

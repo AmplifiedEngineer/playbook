@@ -29,6 +29,9 @@ pub const PRIORITY_MONTHLY: u8 = 1;
 /// This chat's cost goes first on a narrow terminal: line 3 already shows it.
 pub const PRIORITY_CHAT: u8 = 3;
 
+/// Seconds after which a cached monthly spend figure is worth refreshing.
+pub(crate) const PROBE_AFTER_SECS: i64 = 3600;
+
 /// The longest Claude config file the statusline reads. A larger file is
 /// skipped, so the line stays cheap whatever Claude Code keeps in there.
 pub const MAX_CONFIG_BYTES: u64 = 512 * 1024;
@@ -52,7 +55,9 @@ pub struct Segment {
 /// Claude reports. `claude_json` is Claude Code's config file, read only when
 /// stdin carries no monthly dollar figure, and `home` is where the manual
 /// budget is kept. `zone` decides which day and month a cost belongs to.
-/// Empty when nothing is worth saying, which is the usual case.
+/// `on_stale_cache` runs when that file's spend figure is at least
+/// [`PROBE_AFTER_SECS`] old. Empty when nothing is worth saying, which is the
+/// usual case.
 pub fn build(
     snapshot: Option<&Snapshot>,
     chat_usd: f64,
@@ -61,9 +66,18 @@ pub fn build(
     home: &Path,
     cache_dir: &Path,
     zone: Zone,
+    on_stale_cache: impl FnOnce(),
 ) -> Vec<Segment> {
     let window = |period| snapshot.and_then(|s| window(s, period, now));
-    let monthly = monthly(snapshot, now, claude_json, home, cache_dir, zone);
+    let monthly = monthly(
+        snapshot,
+        now,
+        claude_json,
+        home,
+        cache_dir,
+        zone,
+        on_stale_cache,
+    );
     let figure = monthly.as_ref().and_then(|m| monthly_segment(m, now));
     let by_claude = monthly.is_some_and(|m| m.source != Source::Local);
     let chat = figure
@@ -101,15 +115,29 @@ fn monthly(
     home: &Path,
     cache_dir: &Path,
     zone: Zone,
+    on_stale_cache: impl FnOnce(),
 ) -> Option<MonthlyUse> {
     let mut account = Account::default();
     if detect(snapshot, &account, now).is_none() {
         account = plan::read_limited(claude_json, MAX_CONFIG_BYTES).unwrap_or_default();
+        if has_stale_spend(&account, now) {
+            on_stale_cache();
+        }
     }
     let db = cost_store::cost_db(home);
     let cache = cache_dir.join(cost_store::LOCAL_TOTAL_FILE);
     monthly_use(snapshot, &account, &manual_budgets(home), now, || {
         cost_store::month_used(&db, &cache, zone, now)
+    })
+}
+
+/// Whether the config file carries a usable spend figure that is old enough
+/// to refresh. A cache from last month is old enough.
+fn has_stale_spend(account: &Account, now: i64) -> bool {
+    account.cache.as_ref().is_some_and(|cache| {
+        cache.spend.is_some_and(|spend| spend.limit_usd > 0.0)
+            && !cache.is_from_the_future(now)
+            && cache.age(now) >= PROBE_AFTER_SECS
     })
 }
 
@@ -188,4 +216,86 @@ fn window(snapshot: &Snapshot, period: LimitPeriod, now: i64) -> Option<Segment>
         priority,
         alarm: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    const ENTERPRISE_CACHE: &str =
+        include_str!("../../../telemetry/tests/fixtures/spend/enterprise-usage-based.json");
+    const FIXTURE_FETCHED_MS: &str = "1788400000000";
+    const MILLIS: i64 = 1000;
+    const NOW: i64 = 1_800_000_000;
+    /// More than the clock skew the cache reader allows.
+    const TEN_DAYS_SECS: i64 = 10 * 24 * 3600;
+    const WELL_AHEAD_SECS: i64 = 3600;
+
+    fn cache_fetched(age: i64) -> String {
+        ENTERPRISE_CACHE.replace(FIXTURE_FETCHED_MS, &((NOW - age) * MILLIS).to_string())
+    }
+
+    /// How many times the stale hook ran for `claude_json` content, with
+    /// optional stdin dollars.
+    fn calls(tag: &str, body: &str, snapshot: Option<&Snapshot>) -> usize {
+        let dir = crate::testing::scratch_root(tag);
+        let claude_json = dir.join(".claude.json");
+        std::fs::write(&claude_json, body).unwrap();
+        let count = Cell::new(0);
+        build(snapshot, 0.0, NOW, &claude_json, &dir, &dir, || {
+            count.set(count.get() + 1)
+        });
+        count.get()
+    }
+
+    #[test]
+    fn the_hook_runs_once_from_an_hour_old_and_not_before() {
+        for (age, want) in [
+            (PROBE_AFTER_SECS - 1, 0),
+            (PROBE_AFTER_SECS, 1),
+            (PROBE_AFTER_SECS + 1, 1),
+        ] {
+            let got = calls("budget-stale-age", &cache_fetched(age), None);
+            assert_eq!(got, want, "age {age}");
+        }
+    }
+
+    #[test]
+    fn a_cache_from_last_month_is_stale() {
+        let month = 40 * 24 * 3600;
+        assert_eq!(calls("budget-stale-month", &cache_fetched(month), None), 1);
+    }
+
+    #[test]
+    fn the_hook_does_not_run_without_a_usable_spend_figure() {
+        let old = cache_fetched(PROBE_AFTER_SECS * 2);
+        let disabled = old.replace("\"enabled\":true", "\"enabled\":false");
+        let no_limit = old.replace("\"amount_minor\":150000", "\"amount_minor\":0");
+        for (tag, body) in [
+            ("budget-no-spend-disabled", disabled),
+            ("budget-no-spend-zero-limit", no_limit),
+            ("budget-no-spend-empty", "{}".to_string()),
+            ("budget-no-spend-bad-json", "{not json".to_string()),
+        ] {
+            assert_eq!(calls(tag, &body, None), 0, "{tag}");
+        }
+    }
+
+    #[test]
+    fn the_hook_does_not_run_for_a_cache_from_the_future() {
+        let body = cache_fetched(-WELL_AHEAD_SECS);
+        assert_eq!(calls("budget-stale-future", &body, None), 0);
+    }
+
+    #[test]
+    fn the_hook_does_not_run_when_stdin_carries_the_monthly_dollars() {
+        let input = format!(
+            r#"{{"rate_limits":{{"spend_limit":{{"used_percentage":82,"resets_at":{},"used_usd":410,"limit_usd":500,"period":"monthly"}}}}}}"#,
+            NOW + TEN_DAYS_SECS
+        );
+        let snapshot = Snapshot::from_statusline(&input, NOW).expect("stdin snapshot");
+        let old = cache_fetched(PROBE_AFTER_SECS * 2);
+        assert_eq!(calls("budget-stdin-dollars", &old, Some(&snapshot)), 0);
+    }
 }
