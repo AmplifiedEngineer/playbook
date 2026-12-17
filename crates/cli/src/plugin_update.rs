@@ -409,7 +409,7 @@ impl Probe {
         let path = std::env::var("PATH").unwrap_or_default();
         Probe {
             home: home.to_path_buf(),
-            claude: crate::statusline::gh::find_in_path("claude", &path),
+            claude: crate::statusline::refresh::find_in_path("claude", &path),
         }
     }
 }
