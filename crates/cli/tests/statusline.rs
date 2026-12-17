@@ -187,6 +187,12 @@ fn render_and_settle(input: &str, env: &Env, at: i64, lock: &Path) {
     }
 }
 
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
 fn call_count(calls: &Path) -> usize {
     std::fs::read_to_string(calls).map_or(0, |s| s.lines().count())
 }
@@ -220,10 +226,7 @@ fn a_branch_with_no_pr_calls_gh_once_until_the_retry_wait_passes() {
         "pr-{}.json",
         slug(&format!("{}::feat/no-pr", r.display()))
     ));
-    let lock = dir.join(format!(
-        "{}.lock",
-        cache.file_name().unwrap().to_str().unwrap()
-    ));
+    let lock = with_suffix(&cache, ".lock");
     let input = payload(&r, "");
     let now = playbook::common::time::now_secs();
 
@@ -238,10 +241,7 @@ fn a_branch_with_no_pr_calls_gh_once_until_the_retry_wait_passes() {
     render_and_settle(&input, &env, now + AN_HOUR, &lock);
     assert_eq!(call_count(&calls), 2);
     assert_eq!(std::fs::read_to_string(&cache).unwrap().trim(), "{}");
-    let failed = dir.join(format!(
-        "{}.failed",
-        cache.file_name().unwrap().to_str().unwrap()
-    ));
+    let failed = with_suffix(&cache, ".failed");
     assert!(!failed.exists(), "a good refresh clears the failure");
 }
 

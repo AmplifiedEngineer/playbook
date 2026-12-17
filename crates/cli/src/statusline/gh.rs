@@ -26,7 +26,7 @@ NO_COLOR=1 GIT_TERMINAL_PROMPT=0 "$@" >"$tmp" 2>/dev/null &
 pid=$!
 ( sleep "$limit"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 &
 dog=$!
-if wait "$pid"; then mv "$tmp" "$cache" && rm -f "$failed"; else rm -f "$tmp"; : >"$failed"; fi
+if wait "$pid" && mv "$tmp" "$cache"; then rm -f "$failed"; else rm -f "$tmp"; : >"$failed"; fi
 pkill -P "$dog" 2>/dev/null; kill "$dog" 2>/dev/null
 "#;
 
@@ -130,7 +130,6 @@ pub(crate) fn age_of(p: &Path, now: i64, missing: i64) -> i64 {
     }
 }
 
-/// `cache` with `suffix` appended to its file name.
 fn beside(cache: &Path, suffix: &str) -> PathBuf {
     let mut path = cache.as_os_str().to_owned();
     path.push(suffix);
@@ -145,8 +144,12 @@ fn failed_marker(cache: &Path) -> PathBuf {
 /// Whether `cache` is older than `ttl` and no refresh failed within the last
 /// [`FAILED_RETRY_SECS`], or within `ttl` when that is longer.
 pub(crate) fn refresh_due(cache: &Path, now: i64, ttl: i64) -> bool {
-    age_of(cache, now, MISSING_AGE_SECS) >= ttl
-        && age_of(&failed_marker(cache), now, MISSING_AGE_SECS) >= ttl.max(FAILED_RETRY_SECS)
+    let wait = ttl.max(FAILED_RETRY_SECS);
+    let failed_age = age_of(&failed_marker(cache), now, MISSING_AGE_SECS);
+    // A marker dated further ahead than the whole wait means the clock went
+    // back; without this it would hold every refresh until the clock caught up.
+    let failure_settled = failed_age >= wait || failed_age < -wait;
+    age_of(cache, now, MISSING_AGE_SECS) >= ttl && failure_settled
 }
 
 /// Runs `gh` in the background to refresh `cache`, guarded by `cache.lock` so
@@ -276,6 +279,30 @@ mod tests {
         assert!(!refresh_due(&cache, now, 60));
         assert!(!refresh_due(&cache, now + FAILED_RETRY_SECS - 1, 60));
         assert!(refresh_due(&cache, now + FAILED_RETRY_SECS, 60));
+    }
+
+    #[test]
+    fn a_fresh_cache_is_not_due_even_after_an_old_failure() {
+        let dir = crate::testing::scratch_root("statusline-due-fresh-after-failure");
+        let cache = dir.join("pr-x.json");
+        let now = crate::common::time::now_secs();
+        std::fs::write(failed_marker(&cache), "").unwrap();
+        std::fs::write(&cache, "{}").unwrap();
+        assert!(!refresh_due(
+            &cache,
+            now + FAILED_RETRY_SECS,
+            FAILED_RETRY_SECS * 2
+        ));
+    }
+
+    #[test]
+    fn a_marker_far_in_the_future_after_a_clock_change_does_not_hold_refreshes() {
+        let dir = crate::testing::scratch_root("statusline-due-clock-back");
+        let cache = dir.join("pr-x.json");
+        let now = crate::common::time::now_secs();
+        std::fs::write(failed_marker(&cache), "").unwrap();
+        assert!(!refresh_due(&cache, now - 1, 60));
+        assert!(refresh_due(&cache, now - FAILED_RETRY_SECS - 1, 60));
     }
 
     #[test]
