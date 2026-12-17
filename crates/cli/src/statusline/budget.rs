@@ -131,14 +131,14 @@ fn monthly(
     })
 }
 
-/// Whether the config file carries a usable spend figure that is old enough
-/// to refresh. A cache from last month is old enough.
+/// Whether the config file carries a spend figure old enough to refresh. A
+/// cache from last month is old enough. The parser keeps only a spend figure
+/// with a limit above zero, and `age` is zero for a cache from the future.
 fn has_stale_spend(account: &Account, now: i64) -> bool {
-    account.cache.as_ref().is_some_and(|cache| {
-        cache.spend.is_some_and(|spend| spend.limit_usd > 0.0)
-            && !cache.is_from_the_future(now)
-            && cache.age(now) >= PROBE_AFTER_SECS
-    })
+    account
+        .cache
+        .as_ref()
+        .is_some_and(|cache| cache.spend.is_some() && cache.age(now) >= PROBE_AFTER_SECS)
 }
 
 /// The words for a monthly figure. A stale cache projects nothing: it only
