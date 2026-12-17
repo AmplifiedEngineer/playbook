@@ -14,6 +14,7 @@ mod git;
 mod lines;
 mod next_cost;
 mod projection;
+pub(crate) mod refresh;
 mod telemetry;
 
 use crate::common::slug::slugify;
@@ -174,7 +175,7 @@ fn read_cache(path: &Path, now: i64, ttl: i64, refresh: impl FnOnce()) -> String
                 .to_string()
         })
         .unwrap_or_default();
-    if gh::refresh_due(path, now, ttl) {
+    if refresh::refresh_due(path, now, ttl) {
         refresh();
     }
     body
@@ -468,7 +469,7 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         }
     }
 
-    let gh_bin = env.get("PATH").and_then(|p| gh::find_in_path("gh", p));
+    let gh_bin = env.get("PATH").and_then(|p| refresh::find_in_path("gh", p));
     let (mut right, mut ci) = pr_right(env, &repo, &cwd, &cache_dir, gh_bin.as_deref(), now);
 
     let standalone = env.flag("STATUSLINE_SHOW_CI")
