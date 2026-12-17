@@ -16,6 +16,7 @@ mod next_cost;
 mod projection;
 pub(crate) mod refresh;
 mod telemetry;
+mod usage_probe;
 
 use crate::common::slug::slugify;
 use crate::json::statusline as pr_json;
@@ -518,6 +519,7 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         &claude_json,
         Path::new(&home),
         &cache_dir,
+        || usage_probe::start(env, &home, &claude_json, &cache_dir, now),
     );
     let next = next_message(input, &session, now);
     let opts = Opts {
