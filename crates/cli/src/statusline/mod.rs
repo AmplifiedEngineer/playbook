@@ -417,6 +417,10 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         session.cwd.clone()
     };
 
+    let zone = env
+        .get(tz::ENV_VAR)
+        .and_then(Zone::parse)
+        .unwrap_or(Zone::Local);
     if !session.session_id.is_empty() {
         telemetry::record(
             &home,
@@ -426,6 +430,15 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
             env.int("CC_CAPTURE_AT", 70),
             now,
         );
+        if let Ok(cost) = session.cost_usd.trim().parse::<f64>() {
+            cost_store::record(
+                &cost_store::cost_db(Path::new(&home)),
+                zone,
+                &session.session_id,
+                cost,
+                now,
+            );
+        }
     }
 
     let display = if cwd.starts_with(&home) {
@@ -518,6 +531,7 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         &claude_json,
         Path::new(&home),
         &cache_dir,
+        zone,
     );
     let next = next_message(input, &session, now);
     let opts = Opts {
@@ -535,10 +549,7 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         now,
         next,
         projections: projection::build(snapshot.as_ref(), now),
-        zone: env
-            .get(tz::ENV_VAR)
-            .and_then(Zone::parse)
-            .unwrap_or(Zone::Local),
+        zone,
     };
     for line in [
         lines::line_2(&session, &opts),

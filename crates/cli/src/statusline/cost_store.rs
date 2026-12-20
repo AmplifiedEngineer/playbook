@@ -5,11 +5,13 @@
 //! session's cost to today's row, so the month total is a sum over days.
 
 use crate::common::atomic::{ensure_private_dir, make_db_file_private};
+use crate::usage::aggregate::civil_from_days;
+use crate::usage::data::data_dir;
 use crate::usage::tz::Zone;
 use playbook_store::{
     Connection, OpenFlags, OptionalExtension, Result, Transaction, TransactionBehavior,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The file name of the cost database inside the data folder.
@@ -142,6 +144,44 @@ fn prune(tx: &Transaction, zone: Zone, now: i64) -> Result<()> {
         (PRUNED_AT_KEY, now),
     )?;
     Ok(())
+}
+
+/// The file under the status line cache folder that holds the month total.
+pub const LOCAL_TOTAL_FILE: &str = "monthly-local-total";
+/// How long a stored month total is trusted before the database is read again.
+pub const LOCAL_TOTAL_CACHE_SECONDS: i64 = 10;
+
+/// The cost database for the user at `home`.
+pub fn cost_db(home: &Path) -> PathBuf {
+    data_dir(home).join(COST_DB_FILE)
+}
+
+/// The first instant of the calendar month holding `now` in `zone`.
+pub fn month_start(zone: Zone, now: i64) -> i64 {
+    let day = zone.day_of(now);
+    let (_, _, day_of_month) = civil_from_days(day);
+    zone.day_start(day - (day_of_month - 1))
+}
+
+/// The month total at `now`, from `cache` when it is fresh, else from the
+/// database at `path` (stored in `cache` for next time).
+pub fn month_used(path: &Path, cache: &Path, zone: Zone, now: i64) -> Option<f64> {
+    let start = month_start(zone, now);
+    if let Some(total) = cached(cache, now, start) {
+        return Some(total);
+    }
+    let total = month_total(path, start)?;
+    let _ = std::fs::write(cache, format!("{now} {total}"));
+    Some(total)
+}
+
+fn cached(cache: &Path, now: i64, month_start: i64) -> Option<f64> {
+    let text = std::fs::read_to_string(cache).ok()?;
+    let (stamp, total) = text.trim().split_once(' ')?;
+    let stamp: i64 = stamp.parse().ok()?;
+    let total: f64 = total.parse().ok()?;
+    let fresh = (0..LOCAL_TOTAL_CACHE_SECONDS).contains(&(now - stamp));
+    (fresh && stamp >= month_start && total.is_finite()).then_some(total)
 }
 
 /// Dollars recorded on days starting at or after `month_start`, or `None`
@@ -408,5 +448,59 @@ mod tests {
         record(&path, UTC, SESSION, 3.0, NOON + PRUNE_EVERY_SECS);
         let days: Vec<i64> = day_rows(&path).into_iter().map(|r| r.0).collect();
         assert!(!days.contains(&older), "{days:?}");
+    }
+
+    /// 2026-09-30 22:00 UTC, which is 03:00 on 1 October at UTC+5.
+    const LAST_NIGHT_UTC: i64 = 1_790_805_600;
+    const MONTH_FILE: &str = "month-cache";
+
+    fn cache(tag: &str) -> PathBuf {
+        scratch_root(tag).join(MONTH_FILE)
+    }
+
+    #[test]
+    fn the_month_starts_at_local_midnight_on_the_first() {
+        let sept_1_utc = LAST_NIGHT_UTC - 22 * SECS_PER_HOUR - 29 * SECS_PER_DAY;
+        let oct_1_east = LAST_NIGHT_UTC - 3 * SECS_PER_HOUR;
+        assert_eq!(month_start(UTC, LAST_NIGHT_UTC), sept_1_utc);
+        assert_eq!(month_start(EAST_5H, LAST_NIGHT_UTC), oct_1_east);
+    }
+
+    #[test]
+    fn a_cost_just_before_local_month_end_is_in_the_old_month() {
+        let path = db("cs-edge-month");
+        let before = LAST_NIGHT_UTC - 4 * SECS_PER_HOUR;
+        record(&path, EAST_5H, SESSION, 3.0, before);
+        record(&path, EAST_5H, OTHER, 4.0, LAST_NIGHT_UTC);
+        let used = month_used(&path, &cache("cs-edge-cache"), EAST_5H, LAST_NIGHT_UTC);
+        assert_eq!(used, Some(4.0));
+    }
+
+    #[test]
+    fn a_fresh_cached_total_is_used_and_a_stale_one_is_read_again() {
+        let path = db("cs-cache");
+        let file = cache("cs-cache-file");
+        record(&path, UTC, SESSION, 2.0, NOON);
+        assert_eq!(month_used(&path, &file, UTC, NOON), Some(2.0));
+        record(&path, UTC, SESSION, 6.0, NOON + 1);
+        let fresh = NOON + LOCAL_TOTAL_CACHE_SECONDS - 1;
+        assert_eq!(month_used(&path, &file, UTC, fresh), Some(2.0));
+        let stale = NOON + LOCAL_TOTAL_CACHE_SECONDS;
+        assert_eq!(month_used(&path, &file, UTC, stale), Some(6.0));
+    }
+
+    #[test]
+    fn a_cached_total_from_an_earlier_month_is_not_used() {
+        let path = db("cs-cache-month");
+        let file = cache("cs-cache-month-file");
+        let start = month_start(UTC, NOON);
+        std::fs::write(&file, format!("{} 99", start - 1)).unwrap();
+        assert_eq!(month_used(&path, &file, UTC, start), None);
+    }
+
+    #[test]
+    fn the_cost_database_sits_in_the_data_folder() {
+        let home = Path::new("/home/x");
+        assert_eq!(cost_db(home), data_dir(home).join(COST_DB_FILE));
     }
 }
