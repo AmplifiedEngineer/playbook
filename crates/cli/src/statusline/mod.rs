@@ -8,6 +8,7 @@
 //! script is still what runs.
 
 pub mod budget;
+pub mod cost_store;
 mod fmt;
 pub(crate) mod gh;
 mod git;
