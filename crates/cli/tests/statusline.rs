@@ -1380,7 +1380,7 @@ fn a_cache_is_paced_from_its_fetch_time_not_from_now() {
 // ---- line 4: a manual budget against this machine's own spend --------------
 
 use playbook::statusline::cost_store::{
-    self, COST_DB_FILE, LOCAL_TOTAL_CACHE_SECONDS as LOCAL_TOTAL_TTL, LOCAL_TOTAL_FILE,
+    self, LOCAL_TOTAL_CACHE_SECONDS as LOCAL_TOTAL_TTL, LOCAL_TOTAL_FILE,
 };
 use playbook::usage::tz::Zone;
 
@@ -1623,7 +1623,6 @@ fn a_cost_database_that_is_not_sqlite_prints_without_a_total() {
     let lines = lines_for(&s, &session_members("a", 2.0), FETCHED + HOUR_SECS);
     assert!(!lines.join("\n").contains("mo budget"), "{lines:?}");
     assert_eq!(std::fs::read(&path).unwrap(), b"junk junk junk junk");
-    assert!(path.ends_with(COST_DB_FILE));
 }
 
 // ---- next message estimate on line 3 ---------------------------------------

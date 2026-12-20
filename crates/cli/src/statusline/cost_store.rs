@@ -27,6 +27,10 @@ pub const PRUNE_EVERY_SECS: i64 = 86_400;
 /// A drop in cost larger than this means the session started over.
 pub const RESTART_DROP_USD: f64 = 0.10;
 
+/// The file under the status line cache folder that holds the month total.
+pub const LOCAL_TOTAL_FILE: &str = "monthly-local-total";
+/// How long a stored month total is trusted before the database is read again.
+pub const LOCAL_TOTAL_CACHE_SECONDS: i64 = 10;
 /// The meta key that holds the time of the last prune.
 const PRUNED_AT_KEY: &str = "pruned_at";
 /// Cents in a dollar. Costs are compared in whole cents so a drop of exactly
@@ -146,11 +150,6 @@ fn prune(tx: &Transaction, zone: Zone, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// The file under the status line cache folder that holds the month total.
-pub const LOCAL_TOTAL_FILE: &str = "monthly-local-total";
-/// How long a stored month total is trusted before the database is read again.
-pub const LOCAL_TOTAL_CACHE_SECONDS: i64 = 10;
-
 /// The cost database for the user at `home`.
 pub fn cost_db(home: &Path) -> PathBuf {
     data_dir(home).join(COST_DB_FILE)
@@ -203,7 +202,6 @@ pub fn month_total(path: &Path, month_start: i64) -> Option<f64> {
 mod tests {
     use super::*;
     use crate::testing::scratch_root;
-    use std::path::PathBuf;
 
     const SECS_PER_DAY: i64 = 86_400;
     const SECS_PER_HOUR: i64 = 3_600;
@@ -214,6 +212,8 @@ mod tests {
     const SESSION: &str = "s1";
     const OTHER: &str = "s2";
     const ONE_CENT: f64 = 0.01;
+    const RACE_WRITERS: usize = 4;
+    const RACE_ROUNDS: usize = 5;
 
     fn db(tag: &str) -> PathBuf {
         scratch_root(tag).join("data").join(COST_DB_FILE)
@@ -317,6 +317,30 @@ mod tests {
             day_rows(&path),
             vec![(midnight - SECS_PER_DAY, 2.0), (midnight, 3.0)]
         );
+    }
+
+    #[test]
+    fn writers_that_start_together_all_land() {
+        let path = db("cs-race");
+        drop(open(&path).unwrap());
+        for round in 0..RACE_ROUNDS {
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(RACE_WRITERS));
+            let handles: Vec<_> = (0..RACE_WRITERS)
+                .map(|n| {
+                    let (path, barrier) = (path.clone(), barrier.clone());
+                    std::thread::spawn(move || {
+                        let sid = format!("r{round}-{n}");
+                        barrier.wait();
+                        record(&path, UTC, &sid, 1.0, NOON);
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
+            }
+        }
+        let total = RACE_ROUNDS * RACE_WRITERS;
+        assert_eq!(day_rows(&path), vec![(today(UTC, NOON), total as f64)]);
     }
 
     #[test]
