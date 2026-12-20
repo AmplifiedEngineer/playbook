@@ -793,9 +793,10 @@ fn rm_guard_simplified_notice(ctx: &Ctx) -> Outcome {
     Outcome::Done(StepReport::wired(RM_GUARD_NOTICE_STEP, RM_GUARD_NOTICE))
 }
 
-/// Removes the retired `no-slop-guard` and `no-dash-guard` entries older
-/// setups wrote. The hook is gone; the subcommand stays a no-op for one
-/// release. It writes settings.json, so only `init` does it.
+/// Removes the retired `no-slop-guard`, `no-dash-guard` and `usage-warm`
+/// entries older setups wrote. The hooks are gone; `no-slop-guard` stays a
+/// no-op subcommand for one release. It writes settings.json, so only `init`
+/// does it.
 fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
     let settings = ctx.claude_home.join("settings.json");
     match crate::init::retired_hooks::remove(&settings, ctx.epoch) {
@@ -803,7 +804,7 @@ fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
         Ok(n) => Outcome::Repeat(StepReport::wired(
             "retired-hooks",
             format!(
-                "removed {n} retired hook entries (no-slop-guard, no-dash-guard); their rules live in the prompt and skills"
+                "removed {n} retired hook entries (no-slop-guard, no-dash-guard, usage-warm)"
             ),
         )),
         Err(err) => Outcome::Failed(StepReport::failed("retired-hooks", err.to_string())),

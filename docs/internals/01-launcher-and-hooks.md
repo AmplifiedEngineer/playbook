@@ -51,7 +51,7 @@ Every hook is a module under `crates/cli/src/hooks/`, run as `playbook hook <nam
 - **5 guards** (`rm-workspace-guard`, `bg-await-guard`, `precommit-check`, `commit-message-sanitizer`, `policy-guard`) are in `settings.shared.json`, which `playbook setup` seeds or three-way merges into `settings.json`. All five are `PreToolUse` on `Bash`. `policy-guard` is also on `Edit|Write`, and is wired but allows every call until `hooks.policyGuard.enabled` is true.
   - `precommit-check` carries an `if` condition (`Bash(git commit:*)`). `rm-workspace-guard` runs for every Bash command and reads the words of each command itself.
   - The `no-slop-guard` hook is retired: `playbook hook no-slop-guard` stays a hidden no-op for one release, and the `no-slop-guard-entry` migration removes the old settings entry.
-- **20 functional hooks** (`session-init`, `preread-edit-check`, `preread-size-check`, `search-counter`, `memory-anchors`, `post-edit-track`, `rebuild-memory-graph`, `auto-model-detect`, `auto-guard`, `auto-cost`, `precompact-warn`, `session-clean-exit`, `memory-capture`, `context-hygiene`, `doc-read-hint`, `usage-warm`, `handoff-on-clear`, `session-activity`, `worktree-create`, `worktree-remove`) have no static JSON. `playbook setup` runs a `wire` step (`crates/cli/src/init/wire.rs`) that upserts them from two tables, `PORTED_HOOK_SPECS` and `GUARD_SPECS`. The `PostToolUse` backstop of `commit-message-sanitizer` lives in `GUARD_SPECS` only, so `wire` adds it on every `setup`.
+- **19 functional hooks** (`session-init`, `preread-edit-check`, `preread-size-check`, `search-counter`, `memory-anchors`, `post-edit-track`, `rebuild-memory-graph`, `auto-model-detect`, `auto-guard`, `auto-cost`, `precompact-warn`, `session-clean-exit`, `memory-capture`, `context-hygiene`, `doc-read-hint`, `handoff-on-clear`, `session-activity`, `worktree-create`, `worktree-remove`) have no static JSON. `playbook setup` runs a `wire` step (`crates/cli/src/init/wire.rs`) that upserts them from two tables, `PORTED_HOOK_SPECS` and `GUARD_SPECS`. The `PostToolUse` backstop of `commit-message-sanitizer` lives in `GUARD_SPECS` only, so `wire` adds it on every `setup`.
 
 `setup` runs the settings step before the hooks step, so `wire` always has a `.hooks` object. `wire` rewrites only an entry whose command is exactly `playbook hook <name>`, so a repeat `setup` self-heals. A user's own `.py` or `.sh` command is never touched, so an older install's `~/.claude/hooks/<guard>.sh` entries stay next to the new bare commands until you delete them by hand. All the old shell and Python scripts are gone.
 
@@ -68,7 +68,6 @@ Every hook is a module under `crates/cli/src/hooks/`, run as `playbook hook <nam
 | Hook | Purpose |
 |---|---|
 | `session-init` | Creates the per-session runtime dir and zeros its counters. Clears the statusline PR/CI cache for the current branch. Checks the config hash and warns on drift when a resumed session is running on stale config. Injects `additionalContext` (list below). Read only: it never writes to the memory store. |
-| `usage-warm` | Starts a detached, low priority, time bounded `playbook usage warm` when the last finished run is older than 10 minutes, so the usage store is filled before you open `playbook usage`. Returns at once with no output. |
 
 `session-init` injects the tool map (what `playbook tools map` prints, on every start including headless, ending with a pointer to `playbook commands`), an auto-learn nudge, a handoff (after `/clear` or `/compact`, the one the session saved for itself, see `context-hygiene`) and one small ranked memory block (pinned, most used, most linked facts, capped near 2,500 characters). The whole string stays under 9,000 characters because Claude Code replaces a hook string over 10,000 with a 2,000 character preview.
 
@@ -171,8 +170,7 @@ It reads the command text, so heredoc scripts, script files and paths built at r
 | `Stop` | `session-clean-exit` | Refreshes `last-clean-ts` after every assistant turn, so a stale-session check only fires when a session is genuinely abandoned. |
 | `Stop` | `memory-capture` | When the statusline has dropped a `capture-due` marker in the session dir, pauses the turn with a block decision asking the model to persist durable facts before continuing. |
 | `SessionEnd` | `session-clean-exit` | Writes a clean-exit marker so the next session's `session-init` hook can tell a graceful exit from an orphaned, crashed one. |
-| `SessionEnd` | `usage-warm` | The same background read, so a finished session is already stored. |
-| `SessionEnd` (matcher `clear`) | `handoff-on-clear` | With `handoff.onClear` true, writes the handoff for the session that `/clear` ends. See the handoff loop. Timeout 60 seconds. |
+| `SessionEnd` | `SessionEnd` (matcher `clear`) | `handoff-on-clear` | With `handoff.onClear` true, writes the handoff for the session that `/clear` ends. See the handoff loop. Timeout 60 seconds. |
 
 ### WorktreeCreate / WorktreeRemove
 

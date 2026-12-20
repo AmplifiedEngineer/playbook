@@ -8,8 +8,9 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Hook names setup no longer writes. `no-slop-guard` keeps a hidden no-op
-/// subcommand for one release; `no-dash-guard` (its old name) has none.
-const RETIRED: [&str; 2] = ["no-slop-guard", "no-dash-guard"];
+/// subcommand for one release; `no-dash-guard` (its old name) and
+/// `usage-warm` have none.
+const RETIRED: [&str; 3] = ["no-slop-guard", "no-dash-guard", "usage-warm"];
 
 /// Whether `command` is the bare entry setup wrote for a retired hook.
 pub fn is_retired_command(command: &str) -> bool {
@@ -28,7 +29,7 @@ pub fn pending(settings_path: &Path) -> Option<String> {
     let mut settings = super::dead_hooks::read_settings(settings_path)?;
     let n = super::dead_hooks::drop_entries(&mut settings, is_retired_entry);
     (n > 0).then(|| {
-        format!("{n} hook entries run a retired playbook hook (no-slop-guard or no-dash-guard); setup removes them")
+        format!("{n} hook entries run a retired playbook hook (no-slop-guard, no-dash-guard or usage-warm); setup removes them")
     })
 }
 

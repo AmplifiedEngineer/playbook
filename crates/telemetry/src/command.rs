@@ -8,9 +8,6 @@ use clap::Subcommand;
 /// `playbook usage` subcommands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum UsageCommand {
-    /// Warm the usage store in the background (run by the `usage-warm` hook)
-    #[command(hide = true)]
-    Warm,
     /// Run the local OpenTelemetry receiver in the foreground
     ///
     /// Listens on 127.0.0.1 only (default port 47318, chosen once and then kept; a

@@ -49,10 +49,6 @@ impl Host for Standalone {
         self.command("usage collect")
     }
 
-    fn launch_args(&self) -> Vec<String> {
-        Vec::new()
-    }
-
     fn repos_marker(&self) -> Option<&str> {
         None
     }

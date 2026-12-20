@@ -218,7 +218,7 @@ impl Cache {
 }
 
 /// Whether `command` may run the check. Hooks, the status line, `version`,
-/// `json`, `commands`, `update` itself, the background `usage warm` and `usage collect`
+/// `json`, `commands`, `update` itself, the background `usage collect`
 /// runs that the session hooks start, and any run with a `--json` argument
 /// never do.
 pub fn applies(command: &Command, args: &[OsString]) -> bool {
@@ -228,7 +228,7 @@ pub fn applies(command: &Command, args: &[OsString]) -> bool {
             command,
             Command::Upgrade { .. }
                 | Command::Usage {
-                    sub: Some(UsageCommand::Warm | UsageCommand::Collect { .. }),
+                    sub: Some(UsageCommand::Collect { .. }),
                     ..
                 }
         );
@@ -962,7 +962,6 @@ mod tests {
             &["playbook", "update", "--check"],
             &["playbook", "upgrade"],
             &["playbook", "version"],
-            &["playbook", "usage", "warm"],
             &["playbook", "usage", "collect"],
         ] {
             assert!(!applies_to(parts), "{parts:?}");

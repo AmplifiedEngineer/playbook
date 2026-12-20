@@ -142,7 +142,6 @@ const PORTED_HOOK_NAMES: &[&str] = &[
     "memory-capture",
     "context-hygiene",
     "doc-read-hint",
-    "usage-warm",
     "handoff-on-clear",
     "session-activity",
     "auto-guard",
@@ -923,6 +922,33 @@ fn the_entry_of_the_removed_disk_guard_hook_is_dropped_by_composed_init() {
         TEST_HOOK_DIR,
         "policy-guard"
     )));
+}
+
+#[test]
+fn the_entries_of_the_removed_usage_warm_hook_are_dropped_by_composed_init() {
+    // Arrange: an install that wired the hook under both events, next to a
+    // hook that still exists.
+    let home = scratch_home("retired-usage-warm");
+    let claude_home = claude_home_of(&home);
+    let retired = "playbook hook usage-warm";
+    let entry = json!({"type": "command", "command": retired});
+    write_json(
+        &claude_home.join("settings.json"),
+        &json!({
+            "hooks": {
+                "SessionStart": [{"hooks": [entry.clone()]}],
+                "SessionEnd": [{"hooks": [entry]}]
+            }
+        }),
+    );
+
+    // Act
+    let outcome = run(&base_paths(&home));
+
+    // Assert
+    assert!(outcome.ok());
+    let commands = all_hook_commands(&read_json(&claude_home.join("settings.json")));
+    assert!(!commands.contains(&retired.to_string()), "{commands:?}");
 }
 
 #[test]
