@@ -75,7 +75,47 @@ pub fn record(path: &Path, zone: Zone, session_id: &str, cost_usd: f64, now: i64
         return;
     }
     let Some(mut conn) = open(path) else { return };
+    if !needs_write(&conn, session_id, cost_usd, now) {
+        return;
+    }
     let _ = write(&mut conn, zone, session_id, cost_usd, now);
+}
+
+/// Whether a write is due, found with plain reads so an unchanged cost never
+/// takes the write lock. A failed read counts as due; the transaction then
+/// decides.
+fn needs_write(conn: &Connection, session_id: &str, cost_usd: f64, now: i64) -> bool {
+    let Ok(stored) = stored_cost(conn, session_id) else {
+        return true;
+    };
+    let Ok(last) = last_prune(conn) else {
+        return true;
+    };
+    cost_delta(stored, cost_usd) > 0.0 || prune_due(last, now)
+}
+
+fn stored_cost(conn: &Connection, session_id: &str) -> Result<f64> {
+    let stored = conn
+        .query_row(
+            "SELECT cost_usd FROM sessions WHERE session_id = ?1",
+            [session_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(stored.unwrap_or(0.0))
+}
+
+fn last_prune(conn: &Connection) -> Result<Option<i64>> {
+    conn.query_row(
+        "SELECT value FROM meta WHERE key = ?1",
+        [PRUNED_AT_KEY],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+fn prune_due(last: Option<i64>, now: i64) -> bool {
+    last.is_none_or(|at| now - at >= PRUNE_EVERY_SECS)
 }
 
 fn write(
@@ -86,14 +126,7 @@ fn write(
     now: i64,
 ) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let stored: f64 = tx
-        .query_row(
-            "SELECT cost_usd FROM sessions WHERE session_id = ?1",
-            [session_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .unwrap_or(0.0);
+    let stored = stored_cost(&tx, session_id)?;
     let delta = cost_delta(stored, cost_usd);
     if delta > 0.0 {
         tx.execute(
@@ -129,14 +162,7 @@ fn cost_delta(stored: f64, cost: f64) -> f64 {
 /// Removes rows older than [`KEEP_DAYS`], at most once per
 /// [`PRUNE_EVERY_SECS`].
 fn prune(tx: &Transaction, zone: Zone, now: i64) -> Result<()> {
-    let last: Option<i64> = tx
-        .query_row(
-            "SELECT value FROM meta WHERE key = ?1",
-            [PRUNED_AT_KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if last.is_some_and(|at| now - at < PRUNE_EVERY_SECS) {
+    if !prune_due(last_prune(tx)?, now) {
         return Ok(());
     }
     let cutoff = zone.day_start(zone.day_of(now) - KEEP_DAYS);
@@ -317,6 +343,22 @@ mod tests {
             day_rows(&path),
             vec![(midnight - SECS_PER_DAY, 2.0), (midnight, 3.0)]
         );
+    }
+
+    #[test]
+    fn an_unchanged_cost_does_not_wait_for_the_write_lock() {
+        let path = db("cs-unchanged");
+        record(&path, UTC, SESSION, 2.0, NOON);
+        let blocker = raw(&path);
+        blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let started = std::time::Instant::now();
+        record(&path, UTC, SESSION, 2.0, NOON + 5);
+        record(&path, UTC, SESSION, 2.0 - ONE_CENT, NOON + 10);
+        let waited = started.elapsed();
+        blocker.execute_batch("ROLLBACK").unwrap();
+        assert!(waited < Duration::from_millis(WRITE_BUSY_MS), "{waited:?}");
+        assert_eq!(day_rows(&path), vec![(today(UTC, NOON), 2.0)]);
+        assert_eq!(stored(&path, SESSION), Some(2.0));
     }
 
     #[test]
