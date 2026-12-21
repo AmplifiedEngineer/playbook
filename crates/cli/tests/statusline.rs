@@ -1379,60 +1379,83 @@ fn a_cache_is_paced_from_its_fetch_time_not_from_now() {
 
 // ---- line 4: a manual budget against this machine's own spend --------------
 
-/// The file the local month total is kept in, under the statusline cache.
-const LOCAL_TOTAL_FILE: &str = "monthly-local-total";
-use playbook::usage::local_total::LOCAL_TOTAL_CACHE_SECONDS as LOCAL_TOTAL_TTL;
+use playbook::statusline::cost_store::{
+    self, LOCAL_TOTAL_CACHE_SECONDS as LOCAL_TOTAL_TTL, LOCAL_TOTAL_FILE,
+};
+use playbook::usage::tz::Zone;
 
-/// A home with `usage.budget.monthlyUsd` 1000 and one usage event 1 hour before
-/// `FETCHED + HOUR_SECS`, in the current month at that time.
+/// The cost the scratch home starts with, in whole dollars so the printed
+/// figure is exact.
+const SEEDED_COST: f64 = 15.0;
+const MONTHLY_BUDGET: u32 = 1000;
+const SEED_SESSION: &str = "seed";
+
+fn costs_db(s: &Scratch) -> PathBuf {
+    cost_store::cost_db(&s.0)
+}
+
+fn local_line(total: f64) -> String {
+    format!("${total:.0}/${MONTHLY_BUDGET} mo budget (local)")
+}
+
+/// A home with `usage.budget.monthlyUsd` 1000 and, when `db` is set, one
+/// session that cost `SEEDED_COST` at `FETCHED`.
 fn local_home(db: bool) -> (Scratch, f64) {
     let s = Scratch::new();
     let dir = s.0.join(".ae/playbook");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("config.json"),
-        r#"{"usage":{"budget":{"monthlyUsd":1000}}}"#,
+        format!(r#"{{"usage":{{"budget":{{"monthlyUsd":{MONTHLY_BUDGET}}}}}}}"#),
     )
     .unwrap();
-    let mut event = playbook::usage::UsageEvent {
-        event_id: "e1".to_string(),
-        timestamp: FETCHED,
-        account: "a".to_string(),
-        agent: "claude-code".to_string(),
-        model: "claude-opus-4-1".to_string(),
-        input_tokens: 1_000_000,
-        ..playbook::usage::UsageEvent::default()
-    };
-    event.apply_pricing();
     if db {
-        let path = playbook::usage::data::usage_db(&s.0);
-        let conn = playbook::usage::db::open_db(&path).unwrap();
-        playbook::usage::db::upsert_usage_event(&conn, &event).unwrap();
+        cost_store::record(&costs_db(&s), Zone::Utc, SEED_SESSION, SEEDED_COST, FETCHED);
     }
-    (s, event.cost_usd)
+    (s, SEEDED_COST)
 }
 
 fn lines_of(s: &Scratch, now: i64) -> Vec<String> {
-    let body = payload(&s.0, "");
+    lines_for(s, "", now)
+}
+
+/// The colour-stripped lines for a payload with the given members.
+fn lines_for(s: &Scratch, members: &str, now: i64) -> Vec<String> {
+    let body = payload(&s.0, members);
     strip_ansi(&text(&render(&body, &env_for(&s.0), now)))
         .lines()
         .map(str::to_string)
         .collect()
 }
 
+fn session_members(id: &str, cost: f64) -> String {
+    format!(r#""session_id":"{id}","cost":{{"total_cost_usd":{cost}}}"#)
+}
+
+fn day_total(s: &Scratch) -> f64 {
+    let conn = playbook_store::Connection::open(costs_db(s)).unwrap();
+    conn.query_row("SELECT COALESCE(SUM(cost_usd), 0) FROM day_cost", [], |r| {
+        r.get(0)
+    })
+    .unwrap()
+}
+
 #[test]
 fn a_manual_budget_alone_shows_this_machines_spend_marked_local() {
     let (s, cost) = local_home(true);
     let lines = lines_of(&s, FETCHED + HOUR_SECS);
-    let want = format!("${cost:.0}/$1000 mo budget (local)");
-    assert!(lines.last().unwrap().starts_with(&want), "{lines:?}");
+    assert!(
+        lines.last().unwrap().starts_with(&local_line(cost)),
+        "{lines:?}"
+    );
 }
 
 #[test]
-fn without_a_usage_database_a_manual_budget_still_shows_nothing() {
+fn without_a_cost_database_a_manual_budget_still_shows_nothing() {
     let (s, _) = local_home(false);
     let lines = lines_of(&s, FETCHED + HOUR_SECS);
     assert!(!lines.join("\n").contains("mo budget"), "{lines:?}");
+    assert!(!costs_db(&s).exists());
     assert!(!s.0.join(".ae/playbook/data/usage.db").exists());
 }
 
@@ -1466,18 +1489,140 @@ fn the_gateway_reading_keeps_priority_over_local_spend() {
 fn the_local_total_is_reused_within_its_ttl_without_reading_the_database() {
     let (s, cost) = local_home(true);
     let now = FETCHED + HOUR_SECS;
-    let want = format!("${cost:.0}/$1000 mo budget (local)");
-    assert!(lines_of(&s, now).last().unwrap().starts_with(&want));
+    assert!(lines_of(&s, now)
+        .last()
+        .unwrap()
+        .starts_with(&local_line(cost)));
     assert!(s
         .0
         .join(".cache/statusline")
         .join(LOCAL_TOTAL_FILE)
         .is_file());
-    std::fs::remove_file(playbook::usage::data::usage_db(&s.0)).unwrap();
+    let more = 7.0;
+    cost_store::record(&costs_db(&s), Zone::Utc, "late", more, now);
     let hit = lines_of(&s, now + LOCAL_TOTAL_TTL - 1);
-    assert!(hit.last().unwrap().starts_with(&want), "{hit:?}");
+    assert!(
+        hit.last().unwrap().starts_with(&local_line(cost)),
+        "{hit:?}"
+    );
+    std::fs::remove_file(s.0.join(".cache/statusline").join(LOCAL_TOTAL_FILE)).unwrap();
     let miss = lines_of(&s, now + LOCAL_TOTAL_TTL);
-    assert!(!miss.join("\n").contains("mo budget"), "{miss:?}");
+    assert!(
+        miss.last().unwrap().starts_with(&local_line(cost + more)),
+        "{miss:?}"
+    );
+}
+
+#[test]
+fn a_render_after_the_ttl_shows_the_cost_a_render_wrote() {
+    let (s, _) = local_home(false);
+    let now = FETCHED + HOUR_SECS;
+    let first = lines_for(&s, &session_members("a", 2.0), now);
+    assert!(
+        first.last().unwrap().starts_with(&local_line(2.0)),
+        "{first:?}"
+    );
+    let cached = lines_for(&s, &session_members("a", 6.0), now + LOCAL_TOTAL_TTL - 1);
+    assert!(
+        cached.last().unwrap().starts_with(&local_line(2.0)),
+        "{cached:?}"
+    );
+    let later = lines_for(&s, &session_members("a", 6.0), now + LOCAL_TOTAL_TTL);
+    assert!(
+        later.last().unwrap().starts_with(&local_line(6.0)),
+        "{later:?}"
+    );
+    assert_eq!(day_total(&s), 6.0);
+}
+
+#[test]
+fn two_sessions_add_up() {
+    let (s, _) = local_home(false);
+    let now = FETCHED + HOUR_SECS;
+    lines_for(&s, &session_members("a", 2.0), now);
+    let lines = lines_for(&s, &session_members("b", 3.0), now + LOCAL_TOTAL_TTL);
+    assert!(
+        lines.last().unwrap().starts_with(&local_line(5.0)),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_render_without_a_session_or_a_cost_writes_nothing() {
+    let (s, _) = local_home(false);
+    let now = FETCHED + HOUR_SECS;
+    lines_for(&s, r#""session_id":"a""#, now);
+    lines_for(&s, r#""cost":{"total_cost_usd":4.0}"#, now);
+    lines_for(&s, &session_members("a", 0.0), now);
+    assert!(!costs_db(&s).exists());
+}
+
+#[test]
+fn a_render_never_opens_or_changes_the_old_usage_database() {
+    let (s, _) = local_home(true);
+    let old = playbook::usage::data::usage_db(&s.0);
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"pbtop era bytes").unwrap();
+    let before = std::fs::metadata(&old).unwrap().modified().unwrap();
+    lines_for(&s, &session_members("a", 2.0), FETCHED + HOUR_SECS);
+    assert_eq!(std::fs::read(&old).unwrap(), b"pbtop era bytes");
+    assert_eq!(std::fs::metadata(&old).unwrap().modified().unwrap(), before);
+}
+
+#[test]
+fn rows_written_by_hand_are_read_by_a_render() {
+    let (s, _) = local_home(false);
+    let now = FETCHED + HOUR_SECS;
+    let conn = cost_store::open(&costs_db(&s)).unwrap();
+    conn.execute(
+        "INSERT INTO day_cost (session_id, day_start, cost_usd) VALUES ('x', ?1, 9.0)",
+        [cost_store::month_start(Zone::Utc, now)],
+    )
+    .unwrap();
+    let lines = lines_of(&s, now);
+    assert!(
+        lines.last().unwrap().starts_with(&local_line(9.0)),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn the_new_month_starts_again_at_zero() {
+    let (s, _) = local_home(false);
+    let month_start = cost_store::month_start(Zone::Utc, FETCHED);
+    let last_minute = month_start - 60;
+    let first_minute = month_start + 60;
+    lines_for(&s, &session_members("a", 4.0), last_minute);
+    let old = lines_of(&s, last_minute + LOCAL_TOTAL_TTL);
+    assert!(old.last().unwrap().starts_with(&local_line(4.0)), "{old:?}");
+    let new = lines_for(&s, &session_members("a", 6.0), first_minute);
+    assert!(new.last().unwrap().starts_with(&local_line(2.0)), "{new:?}");
+}
+
+#[test]
+fn a_locked_cost_database_does_not_change_what_a_render_prints() {
+    let (s, cost) = local_home(true);
+    let now = FETCHED + HOUR_SECS;
+    let conn = cost_store::open(&costs_db(&s)).unwrap();
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let lines = lines_for(&s, &session_members("a", 2.0), now);
+    conn.execute_batch("ROLLBACK").unwrap();
+    assert!(
+        lines.last().unwrap().starts_with(&local_line(cost)),
+        "{lines:?}"
+    );
+    assert_eq!(day_total(&s), cost);
+}
+
+#[test]
+fn a_cost_database_that_is_not_sqlite_prints_without_a_total() {
+    let (s, _) = local_home(false);
+    let path = costs_db(&s);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"junk junk junk junk").unwrap();
+    let lines = lines_for(&s, &session_members("a", 2.0), FETCHED + HOUR_SECS);
+    assert!(!lines.join("\n").contains("mo budget"), "{lines:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), b"junk junk junk junk");
 }
 
 // ---- next message estimate on line 3 ---------------------------------------

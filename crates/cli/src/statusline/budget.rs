@@ -6,18 +6,14 @@
 //! by [`super::lines::line_4`]. The words and the leading `!` carry the
 //! meaning, so nothing relies on colour alone.
 
-use crate::usage::data::usage_db;
+use super::cost_store;
 use crate::usage::limits::{brief, fmt_span, LimitPeriod, State};
 use crate::usage::limits_source::{manual_budgets, Snapshot};
-use crate::usage::local_total::LocalTotal;
 use crate::usage::monthly_use::{detect, monthly_use, MonthlyUse, Source};
 use crate::usage::plan::{self, Account};
 use crate::usage::tui::fmt::{money, money_whole};
+use crate::usage::tz::Zone;
 use std::path::Path;
-
-/// The file under the statusline cache folder that holds the month's local
-/// total between renders.
-const LOCAL_TOTAL_FILE: &str = "monthly-local-total";
 
 /// Placed before the words of a segment that is an alarm.
 pub const ALARM_MARK: &str = "! ";
@@ -55,7 +51,8 @@ pub struct Segment {
 /// `chat_usd` is this chat's cost, shown only beside an account figure that
 /// Claude reports. `claude_json` is Claude Code's config file, read only when
 /// stdin carries no monthly dollar figure, and `home` is where the manual
-/// budget is kept. Empty when nothing is worth saying, which is the usual case.
+/// budget is kept. `zone` decides which day and month a cost belongs to.
+/// Empty when nothing is worth saying, which is the usual case.
 pub fn build(
     snapshot: Option<&Snapshot>,
     chat_usd: f64,
@@ -63,9 +60,10 @@ pub fn build(
     claude_json: &Path,
     home: &Path,
     cache_dir: &Path,
+    zone: Zone,
 ) -> Vec<Segment> {
     let window = |period| snapshot.and_then(|s| window(s, period, now));
-    let monthly = monthly(snapshot, now, claude_json, home, cache_dir);
+    let monthly = monthly(snapshot, now, claude_json, home, cache_dir, zone);
     let figure = monthly.as_ref().and_then(|m| monthly_segment(m, now));
     let by_claude = monthly.is_some_and(|m| m.source != Source::Local);
     let chat = figure
@@ -102,17 +100,16 @@ fn monthly(
     claude_json: &Path,
     home: &Path,
     cache_dir: &Path,
+    zone: Zone,
 ) -> Option<MonthlyUse> {
     let mut account = Account::default();
     if detect(snapshot, &account, now).is_none() {
         account = plan::read_limited(claude_json, MAX_CONFIG_BYTES).unwrap_or_default();
     }
-    let local = LocalTotal {
-        db: usage_db(home),
-        cache: Some(cache_dir.join(LOCAL_TOTAL_FILE)),
-    };
+    let db = cost_store::cost_db(home);
+    let cache = cache_dir.join(cost_store::LOCAL_TOTAL_FILE);
     monthly_use(snapshot, &account, &manual_budgets(home), now, || {
-        local.month_used(now)
+        cost_store::month_used(&db, &cache, zone, now)
     })
 }
 
