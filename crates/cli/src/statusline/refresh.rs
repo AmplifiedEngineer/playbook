@@ -9,8 +9,10 @@ use std::process::{Command, Stdio};
 
 /// Seconds a background command may run before its watchdog kills it.
 const REFRESH_TIMEOUT_SECS: u32 = 60;
+/// Slack after the watchdog fires, so a lock is never stale while its run lives.
+const LOCK_GRACE_SECS: i64 = 10;
 /// Age after which a refresh lock is treated as abandoned.
-const LOCK_STALE_SECS: i64 = 30;
+const LOCK_STALE_SECS: i64 = REFRESH_TIMEOUT_SECS as i64 + LOCK_GRACE_SECS;
 /// Seconds to wait after a failed refresh before calling the command again. A
 /// branch with no PR fails on every call, and the status line renders every
 /// few seconds. Without this wait, each render spends GitHub rate limit.
@@ -144,6 +146,11 @@ pub(crate) fn fire(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_lock_stays_fresh_for_longer_than_the_watchdog_allows_the_run() {
+        assert!(LOCK_STALE_SECS > i64::from(REFRESH_TIMEOUT_SECS));
+    }
+
     use super::*;
 
     const FIRE_WAIT_SECS: u64 = 10;

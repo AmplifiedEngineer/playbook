@@ -49,6 +49,13 @@ pub struct Segment {
     pub alarm: bool,
 }
 
+/// The files the budget reads.
+pub struct Files<'a> {
+    pub claude_json: &'a Path,
+    pub home: &'a Path,
+    pub cache_dir: &'a Path,
+}
+
 /// The segments for the statusline reading at `now`, in the order they show:
 /// the 7 day window, this chat's cost, the monthly dollars, the 5 hour window.
 /// `chat_usd` is this chat's cost, shown only beside an account figure that
@@ -58,13 +65,6 @@ pub struct Segment {
 /// `on_stale_cache` runs when that file's spend figure is at least
 /// [`PROBE_AFTER_SECS`] old. Empty when nothing is worth saying, which is the
 /// usual case.
-/// The files the budget reads.
-pub struct Files<'a> {
-    pub claude_json: &'a Path,
-    pub home: &'a Path,
-    pub cache_dir: &'a Path,
-}
-
 pub fn build(
     snapshot: Option<&Snapshot>,
     chat_usd: f64,
