@@ -803,9 +803,7 @@ fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
         Ok(0) => Outcome::Quiet,
         Ok(n) => Outcome::Repeat(StepReport::wired(
             "retired-hooks",
-            format!(
-                "removed {n} retired hook entries (no-slop-guard, no-dash-guard, usage-warm)"
-            ),
+            format!("removed {n} retired hook entries (no-slop-guard, no-dash-guard, usage-warm)"),
         )),
         Err(err) => Outcome::Failed(StepReport::failed("retired-hooks", err.to_string())),
     }
