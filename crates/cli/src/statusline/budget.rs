@@ -52,32 +52,29 @@ pub struct Segment {
 /// The segments for the statusline reading at `now`, in the order they show:
 /// the 7 day window, this chat's cost, the monthly dollars, the 5 hour window.
 /// `chat_usd` is this chat's cost, shown only beside an account figure that
-/// Claude reports. `claude_json` is Claude Code's config file, read only when
-/// stdin carries no monthly dollar figure, and `home` is where the manual
-/// budget is kept. `zone` decides which day and month a cost belongs to.
+/// Claude reports. `files.claude_json` is Claude Code's config file, read only
+/// when stdin carries no monthly dollar figure, and `files.home` is where the
+/// manual budget is kept. `zone` decides which day and month a cost belongs to.
 /// `on_stale_cache` runs when that file's spend figure is at least
 /// [`PROBE_AFTER_SECS`] old. Empty when nothing is worth saying, which is the
 /// usual case.
+/// The files the budget reads.
+pub struct Files<'a> {
+    pub claude_json: &'a Path,
+    pub home: &'a Path,
+    pub cache_dir: &'a Path,
+}
+
 pub fn build(
     snapshot: Option<&Snapshot>,
     chat_usd: f64,
     now: i64,
-    claude_json: &Path,
-    home: &Path,
-    cache_dir: &Path,
+    files: &Files,
     zone: Zone,
     on_stale_cache: impl FnOnce(),
 ) -> Vec<Segment> {
     let window = |period| snapshot.and_then(|s| window(s, period, now));
-    let monthly = monthly(
-        snapshot,
-        now,
-        claude_json,
-        home,
-        cache_dir,
-        zone,
-        on_stale_cache,
-    );
+    let monthly = monthly(snapshot, now, files, zone, on_stale_cache);
     let figure = monthly.as_ref().and_then(|m| monthly_segment(m, now));
     let by_claude = monthly.is_some_and(|m| m.source != Source::Local);
     let chat = figure
@@ -111,12 +108,15 @@ fn chat(usd: f64) -> Option<Segment> {
 fn monthly(
     snapshot: Option<&Snapshot>,
     now: i64,
-    claude_json: &Path,
-    home: &Path,
-    cache_dir: &Path,
+    files: &Files,
     zone: Zone,
     on_stale_cache: impl FnOnce(),
 ) -> Option<MonthlyUse> {
+    let Files {
+        claude_json,
+        home,
+        cache_dir,
+    } = *files;
     let mut account = Account::default();
     if detect(snapshot, &account, now).is_none() {
         account = plan::read_limited(claude_json, MAX_CONFIG_BYTES).unwrap_or_default();
@@ -243,7 +243,12 @@ mod tests {
         let claude_json = dir.join(".claude.json");
         std::fs::write(&claude_json, body).unwrap();
         let count = Cell::new(0);
-        build(snapshot, 0.0, NOW, &claude_json, &dir, &dir, || {
+        let files = Files {
+            claude_json: &claude_json,
+            home: &dir,
+            cache_dir: &dir,
+        };
+        build(snapshot, 0.0, NOW, &files, Zone::Utc, || {
             count.set(count.get() + 1)
         });
         count.get()

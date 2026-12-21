@@ -526,16 +526,14 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         .join(".claude.json");
     let snapshot = Snapshot::from_statusline(input, now);
     let chat_usd = session.cost_usd.trim().parse().unwrap_or(0.0);
-    let budget = budget::build(
-        snapshot.as_ref(),
-        chat_usd,
-        now,
-        &claude_json,
-        Path::new(&home),
-        &cache_dir,
-        zone,
-        || usage_probe::start(env, &home, &claude_json, &cache_dir, now),
-    );
+    let files = budget::Files {
+        claude_json: &claude_json,
+        home: Path::new(&home),
+        cache_dir: &cache_dir,
+    };
+    let budget = budget::build(snapshot.as_ref(), chat_usd, now, &files, zone, || {
+        usage_probe::start(env, &home, &claude_json, &cache_dir, now)
+    });
     let next = next_message(input, &session, now);
     let opts = Opts {
         show_model: env.flag("STATUSLINE_SHOW_MODEL"),
