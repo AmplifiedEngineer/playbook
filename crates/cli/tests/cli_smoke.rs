@@ -420,7 +420,7 @@ const SESSION_PAYLOAD: &str = r#"{"session_id":"smoke","hook_event_name":"Sessio
 /// Every hook name, with the JSON Claude Code would send it.
 #[rustfmt::skip]
 fn hook_cases() -> Vec<Case> {
-    let hooks: [(&str, &str); 28] = [
+    let hooks: [(&str, &str); 27] = [
         ("session-init", SESSION_PAYLOAD),
         ("preread-edit-check", EDIT_PAYLOAD),
         ("preread-size-check", EDIT_PAYLOAD),
@@ -444,7 +444,6 @@ fn hook_cases() -> Vec<Case> {
         ("worktree-remove", SESSION_PAYLOAD),
         ("context-hygiene", SESSION_PAYLOAD),
         ("doc-read-hint", EDIT_PAYLOAD),
-        ("usage-warm", SESSION_PAYLOAD),
         ("handoff-on-clear", SESSION_PAYLOAD),
         ("session-activity", SESSION_PAYLOAD),
         // Retired, kept so an old plugin cache or settings entry stays quiet:
@@ -461,8 +460,7 @@ fn hook_cases() -> Vec<Case> {
                 // Off by default and ignores a payload with no clear reason.
                 "migration-check" | "disk-guard" | "no-slop-guard" | "handoff-on-clear" => c,
                 // These keep a log or a counter, so a second run adds to it.
-                "session-init" | "session-clean-exit" | "search-counter" | "precompact-warn"
-                | "usage-warm" => c.grows(),
+                "session-init" | "session-clean-exit" | "search-counter" | "precompact-warn" => c.grows(),
                 _ => c.writes(),
             }
         }).collect()
@@ -559,7 +557,6 @@ fn table() -> Vec<Case> {
         case("ccd", &["ccd"]).writes(),
         // usage and sessions
         case("usage status", &["usage", "status"]).out("telemetry: off").writes(),
-        case("usage warm", &["usage", "warm"]).writes(),
         case("usage prune", &["usage", "prune"]).out("removed 0").writes(),
         case("usage doctor", &["usage", "doctor"]).out("Where pbtop can read limits"),
         case("usage machine", &["usage", "machine"]).out("id: ").writes(),

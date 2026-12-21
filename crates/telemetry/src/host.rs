@@ -37,10 +37,6 @@ pub trait Host: Send + Sync {
     /// [`daemon::START_HINT`](super::daemon::START_HINT).
     fn start_hint(&self) -> String;
 
-    /// The arguments, before any usage subcommand, that make the program run
-    /// usage. Used to start a detached `warm` run of the same program.
-    fn launch_args(&self) -> Vec<String>;
-
     /// Path fragment under which the host keeps one folder per cloned repo
     /// (`<marker><owner>/<repo>/<worktree>`), used to name a repo from a cwd.
     /// `None` when the host has no such layout.
@@ -133,10 +129,6 @@ impl Host for TestHost {
         super::daemon::START_HINT.to_string()
     }
 
-    fn launch_args(&self) -> Vec<String> {
-        vec!["usage".to_string()]
-    }
-
     fn repos_marker(&self) -> Option<&str> {
         Some("/.ae/playbook/repos/")
     }
@@ -188,11 +180,6 @@ pub fn setup_command(part: &str) -> String {
 /// What to do while the collector is down, for messages.
 pub fn start_hint() -> String {
     current().start_hint()
-}
-
-/// The arguments that make the program run usage, for a detached child.
-pub fn launch_args() -> Vec<String> {
-    current().launch_args()
 }
 
 /// The host's repo folder marker, if it has one.

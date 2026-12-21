@@ -254,14 +254,13 @@ arg playbook cc worktree id=branch long=- short=- value_names=BRANCH possible=- 
 arg playbook cc worktree id=env_base long=- short=- value_names=ENV_BASE possible=- defaults=- aliases=- required=false hidden=false global=false action=Set num_args=- parser=alloc::string::String conflicts=-
 command playbook ccd subcommands=- aliases=- groups=Ccd[args]
 arg playbook ccd id=args long=- short=- value_names=ARGS possible=- defaults=- aliases=- required=false hidden=false global=false action=Append num_args=1.. parser=alloc::string::String conflicts=-
-command playbook usage subcommands=warm,collect,status,stop,doctor,prune,account,machine aliases=- groups=Usage[json,summary,range,account,utc,local]
+command playbook usage subcommands=collect,status,stop,doctor,prune,account,machine aliases=- groups=Usage[json,summary,range,account,utc,local]
 arg playbook usage id=json long=json short=- value_names=JSON possible=true,false defaults=- aliases=- required=false hidden=false global=false action=SetTrue num_args=- parser=bool conflicts=summary
 arg playbook usage id=summary long=summary short=- value_names=SUMMARY possible=true,false defaults=- aliases=- required=false hidden=false global=false action=SetTrue num_args=- parser=bool conflicts=json
 arg playbook usage id=range long=range short=- value_names=RANGE possible=- defaults=- aliases=- required=false hidden=false global=false action=Set num_args=- parser=alloc::string::String conflicts=-
 arg playbook usage id=account long=account short=- value_names=KEY_OR_NAME possible=- defaults=- aliases=- required=false hidden=false global=false action=Set num_args=- parser=alloc::string::String conflicts=-
 arg playbook usage id=utc long=utc short=- value_names=UTC possible=true,false defaults=- aliases=- required=false hidden=false global=true action=SetTrue num_args=- parser=bool conflicts=local
 arg playbook usage id=local long=local short=- value_names=LOCAL possible=true,false defaults=- aliases=- required=false hidden=false global=true action=SetTrue num_args=- parser=bool conflicts=utc
-command playbook usage warm subcommands=- aliases=- groups=-
 command playbook usage collect subcommands=- aliases=- groups=Collect[port,idle_seconds]
 arg playbook usage collect id=port long=port short=- value_names=PORT possible=- defaults=- aliases=- required=false hidden=false global=false action=Set num_args=- parser=u16 conflicts=-
 arg playbook usage collect id=idle_seconds long=idle-seconds short=- value_names=IDLE_SECONDS possible=- defaults=600 aliases=- required=false hidden=false global=false action=Set num_args=- parser=u64 conflicts=-
@@ -481,7 +480,7 @@ command playbook handoff facts subcommands=- aliases=- groups=Facts[dir]
 arg playbook handoff facts id=dir long=dir short=- value_names=DIR possible=- defaults=- aliases=- required=false hidden=false global=false action=Set num_args=- parser=alloc::string::String conflicts=-
 command playbook handoff check subcommands=- aliases=- groups=-
 command playbook hook subcommands=- aliases=- groups=Hook[name]
-arg playbook hook id=name long=- short=- value_names=NAME possible=session-init,preread-edit-check,preread-size-check,search-counter,memory-anchors,post-edit-track,rebuild-memory-graph,auto-model-detect,precompact-warn,session-clean-exit,memory-capture,rm-workspace-guard,bg-await-guard,no-slop-guard,commit-message-sanitizer,policy-guard,precommit-check,auto-guard,auto-cost,worktree-create,worktree-remove,context-hygiene,doc-read-hint,usage-warm,handoff-on-clear,session-activity,disk-guard,migration-check defaults=- aliases=- required=true hidden=false global=false action=Set num_args=- parser=playbook::HookName conflicts=-
+arg playbook hook id=name long=- short=- value_names=NAME possible=session-init,preread-edit-check,preread-size-check,search-counter,memory-anchors,post-edit-track,rebuild-memory-graph,auto-model-detect,precompact-warn,session-clean-exit,memory-capture,rm-workspace-guard,bg-await-guard,no-slop-guard,commit-message-sanitizer,policy-guard,precommit-check,auto-guard,auto-cost,worktree-create,worktree-remove,context-hygiene,doc-read-hint,handoff-on-clear,session-activity,disk-guard,migration-check defaults=- aliases=- required=true hidden=false global=false action=Set num_args=- parser=playbook::HookName conflicts=-
 command playbook statusline subcommands=- aliases=- groups=-
 command playbook settings subcommands=gen,check aliases=- groups=Settings[-]
 command playbook settings gen subcommands=- aliases=- groups=Gen[src,seed]

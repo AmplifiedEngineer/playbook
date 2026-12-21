@@ -15,7 +15,9 @@ mod git;
 mod lines;
 mod next_cost;
 mod projection;
+pub(crate) mod refresh;
 mod telemetry;
+mod usage_probe;
 
 use crate::common::slug::slugify;
 use crate::json::statusline as pr_json;
@@ -175,7 +177,7 @@ fn read_cache(path: &Path, now: i64, ttl: i64, refresh: impl FnOnce()) -> String
                 .to_string()
         })
         .unwrap_or_default();
-    if gh::refresh_due(path, now, ttl) {
+    if refresh::refresh_due(path, now, ttl) {
         refresh();
     }
     body
@@ -482,7 +484,7 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         }
     }
 
-    let gh_bin = env.get("PATH").and_then(|p| gh::find_in_path("gh", p));
+    let gh_bin = env.get("PATH").and_then(|p| refresh::find_in_path("gh", p));
     let (mut right, mut ci) = pr_right(env, &repo, &cwd, &cache_dir, gh_bin.as_deref(), now);
 
     let standalone = env.flag("STATUSLINE_SHOW_CI")
@@ -524,15 +526,14 @@ pub fn render(input: &str, env: &Env, now: i64) -> Vec<u8> {
         .join(".claude.json");
     let snapshot = Snapshot::from_statusline(input, now);
     let chat_usd = session.cost_usd.trim().parse().unwrap_or(0.0);
-    let budget = budget::build(
-        snapshot.as_ref(),
-        chat_usd,
-        now,
-        &claude_json,
-        Path::new(&home),
-        &cache_dir,
-        zone,
-    );
+    let files = budget::Files {
+        claude_json: &claude_json,
+        home: Path::new(&home),
+        cache_dir: &cache_dir,
+    };
+    let budget = budget::build(snapshot.as_ref(), chat_usd, now, &files, zone, || {
+        usage_probe::start(env, &home, &claude_json, &cache_dir, now)
+    });
     let next = next_message(input, &session, now);
     let opts = Opts {
         show_model: env.flag("STATUSLINE_SHOW_MODEL"),

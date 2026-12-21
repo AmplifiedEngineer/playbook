@@ -723,7 +723,6 @@ mod tests {
             &["hook", "session-init"][..],
             &["statusline"],
             &["version"],
-            &["usage", "warm"],
             &["migrate"],
             &["init", "--yes"],
             &["setup", "--yes"],

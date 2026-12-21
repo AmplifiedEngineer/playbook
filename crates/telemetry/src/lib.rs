@@ -61,7 +61,6 @@ pub mod telemetry_status;
 pub mod tui;
 pub mod tz;
 pub mod util;
-pub mod warm;
 pub mod writer;
 
 /// Where an event's cost came from. Only a telemetry cost is exact: the other

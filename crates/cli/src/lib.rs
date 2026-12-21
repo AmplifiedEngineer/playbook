@@ -3006,7 +3006,6 @@ pub enum HookName {
     WorktreeRemove,
     ContextHygiene,
     DocReadHint,
-    UsageWarm,
     HandoffOnClear,
     SessionActivity,
     /// Retired with the disk guard. A `settings.json` entry written by
@@ -3173,7 +3172,6 @@ mod tests {
             "memory-capture",
             "context-hygiene",
             "doc-read-hint",
-            "usage-warm",
             "handoff-on-clear",
             "session-activity",
             "rm-workspace-guard",

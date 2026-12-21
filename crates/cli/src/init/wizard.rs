@@ -81,7 +81,7 @@ fn extra_lines(id: &str) -> Vec<String> {
 pub fn decline_line(id: &str) -> &'static str {
     match id {
         "plugin" => "The plugin is left as it is. Install or update it later with `playbook setup --only plugin`.",
-        "hooks" => "No hooks are added. The safety guards, session helpers and usage warm-up do not run.",
+        "hooks" => "No hooks are added. The safety guards and session helpers do not run.",
         "statusline" => "Your status line stays as it is.",
         "system-prompt" => "No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt.",
         "telemetry" => "No variables are written. `playbook usage` reads transcripts instead.",
