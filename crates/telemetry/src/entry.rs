@@ -146,7 +146,6 @@ pub fn run(
     match sub {
         // Answered above, before the data file is created.
         Some(UsageCommand::Doctor { .. } | UsageCommand::Stop) => Ok(String::new()),
-        Some(UsageCommand::Warm) => super::warm::run_warm(paths).map(|()| String::new()),
         Some(UsageCommand::Collect { port, idle_seconds }) => {
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             super::collector::run_collect(paths, port, idle_seconds, &stop)

@@ -314,7 +314,7 @@ fn skips_start(command: &crate::Command) -> bool {
                 | C::Init { .. }
                 | C::State { .. }
                 | C::Usage {
-                    sub: Some(U::Collect { .. } | U::Warm | U::Prune { .. } | U::Stop),
+                    sub: Some(U::Collect { .. } | U::Prune { .. } | U::Stop),
                     ..
                 }
         )
@@ -490,7 +490,6 @@ mod tests {
             &["state", "list"],
             &["usage", "collect"],
             &["usage", "stop"],
-            &["usage", "warm"],
             &["usage", "prune"],
             &["hook", "context-hygiene"],
         ] {

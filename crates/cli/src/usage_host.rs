@@ -30,10 +30,6 @@ impl Host for Playbook {
         crate::usage::daemon::START_HINT.to_string()
     }
 
-    fn launch_args(&self) -> Vec<String> {
-        vec!["usage".to_string()]
-    }
-
     fn repos_marker(&self) -> Option<&str> {
         Some("/.ae/playbook/repos/")
     }

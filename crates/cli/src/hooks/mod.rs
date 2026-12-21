@@ -33,7 +33,6 @@ pub mod session_activity;
 pub mod session_clean_exit;
 pub mod session_init;
 pub mod staleness;
-pub mod usage_warm;
 pub mod worktree_create;
 pub mod worktree_remove;
 pub mod worktree_setup;
@@ -96,7 +95,6 @@ pub fn dispatch(name: HookName, payload: &Payload) {
         HookName::WorktreeRemove => worktree_remove::run(payload),
         HookName::ContextHygiene => context_hygiene::run(payload),
         HookName::DocReadHint => doc_read_hint::run(payload),
-        HookName::UsageWarm => usage_warm::run(payload),
         HookName::HandoffOnClear => handoff_on_clear::run(payload),
         // Retired. Old plugin caches and settings.json entries still call
         // these; succeed without output.

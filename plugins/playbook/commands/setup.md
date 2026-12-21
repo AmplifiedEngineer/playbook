@@ -164,7 +164,7 @@ The questions `playbook setup` asks in a terminal, in order, with defaults. A te
 | Order | Part | Header | Question | Default | If no |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `plugin` | Plugin | Install or update the playbook plugin in Claude Code with the `claude` command? Claude Code keeps its plugins in ~/.claude/plugins. | Yes | The plugin is left as it is. Install or update it later with `playbook setup --only plugin`. |
-| 2 | `hooks` | Hooks | Wire the playbook hooks into ~/.claude/settings.json? (see them with `playbook hooks list`) | Yes | No hooks are added. The safety guards, session helpers and usage warm-up do not run. |
+| 2 | `hooks` | Hooks | Wire the playbook hooks into ~/.claude/settings.json? (see them with `playbook hooks list`) | Yes | No hooks are added. The safety guards and session helpers do not run. |
 | 3 | `statusline` | Status line | Set the status line in ~/.claude/settings.json to `playbook statusline`? | Yes | Your status line stays as it is. |
 | 4 | `system-prompt` | Prompt | Copy the playbook system prompt to ~/.ae/playbook/prompts/SYSTEM_PROMPT.md? | Yes | No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt. |
 | 5 | `telemetry` | Telemetry | Turn on Claude Code telemetry by writing the OpenTelemetry variables for the local usage collector into the env block of ~/.claude/settings.json, so plain claude, the IDE and the desktop app feed `playbook usage`? (skipped with one line when telemetry is on with every key in place, set up by you, or switched off by a setting `playbook setup` will not change) | Yes | No variables are written. `playbook usage` reads transcripts instead. |

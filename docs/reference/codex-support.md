@@ -12,7 +12,7 @@ Playbook runs best in Claude Code. Codex gets the skills and, if you register th
 | Bash guards as hooks | Registered by `setup --only codex-hooks`, except the sanitizer | `rm-workspace-guard`, `precommit-check` and `commit-message-sanitizer` read `tool_input.command` and print JSON shapes that Codex documents. Tests feed them Codex-shaped payloads (`crates/cli/tests/hooks_codex_payloads.rs`). `playbook setup --only codex-hooks` registers the first two. The sanitizer is not registered. |
 | Edit and read hooks | Not supported | Codex has no `Read` tool, and `apply_patch` carries patch text in `tool_input.command` with no `file_path`. These hooks would need a patch parser. |
 | `policy-guard` | Not supported | Its rules guard Claude paths such as `~/.claude/projects/*/memory` and `.claude/settings*.json`. Registering it would look like protection and do nothing. |
-| `session-init`, `usage-warm` | Not supported | `session-init` reads `~/.claude`, runs the Claude plugin update and writes Claude restart hints. Not safe to register as is. |
+| `session-init` | Not supported | `session-init` reads `~/.claude`, runs the Claude plugin update and writes Claude restart hints. Not safe to register as is. |
 | `memory-capture`, `session-clean-exit` | Not supported | `memory-capture` fires on a marker the Claude statusline writes. Codex has no statusline. |
 | `auto-guard`, `auto-cost`, `auto-model-detect`, `bg-await-guard` | Not supported | They depend on `AskUserQuestion`, Claude model aliases and `run_in_background`, which Codex does not have. |
 | `WorktreeCreate`, `WorktreeRemove` | Not supported | Codex has no worktree event. |
