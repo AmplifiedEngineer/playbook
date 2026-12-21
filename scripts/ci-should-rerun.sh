@@ -6,7 +6,13 @@
 # the CI infrastructure (a setup step could not run, or a job hit its timeout)
 # and not because of the code.
 #
-# Usage: ci-should-rerun.sh --json-file FILE
+# Usage: ci-should-rerun.sh --json-file FILE [--run-conclusion CONCLUSION]
+#
+# With --run-conclusion cancelled, the run was cancelled, and it is rerun only
+# when some job has no steps: no runner picked it up, because hosted runner
+# capacity ran out. The other jobs of such a run were cancelled by fail-fast. A
+# run whose cancelled jobs all started was stopped by a newer push or a person.
+# The caller checks that the run's commit is still the branch head.
 #
 # FILE holds the output of `gh run view <id> --json jobs`. The script reads no
 # network and no stdin. It prints one line per failed job, "rerun <job>: <why>"
@@ -23,6 +29,7 @@ TIMEOUT_STEP_CONCLUSION='cancelled'
 # Step names (lowercased) that are setup work, as shell glob patterns. An
 # unnamed `uses:` step is named "Run <action>@<ref>" by GitHub.
 SETUP_STEP_PATTERNS='set up job|initialize containers|run step-security/harden-runner*|harden runner*|run actions/checkout*|checkout*|run actions/setup-*|set up *|run actions/cache*|run actions/download-artifact*|download*|restore cache*'
+CANCELLED_RUN='cancelled'
 EXIT_RERUN=0
 EXIT_SKIP=1
 EXIT_USAGE=2
@@ -33,11 +40,17 @@ die() {
 }
 
 json_file=''
+run_conclusion=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --json-file)
       [ "$#" -ge 2 ] || die "--json-file needs a value"
       json_file="$2"
+      shift 2
+      ;;
+    --run-conclusion)
+      [ "$#" -ge 2 ] || die "--run-conclusion needs a value"
+      run_conclusion="$2"
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -73,6 +86,16 @@ rows="$(jq -r --arg sep "$unit" --arg jc "$FAILED_JOB_CONCLUSIONS" --arg sc "$FA
 
 if [ -z "$rows" ]; then
   echo "skip: no failed job found"
+  exit "$EXIT_SKIP"
+fi
+
+if [ "$run_conclusion" = "$CANCELLED_RUN" ]; then
+  unacquired="$(jq -r '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length) == 0) | .name] | join(", ")' "$json_file")"
+  if [ -n "$unacquired" ]; then
+    echo "rerun: no runner picked up $unacquired"
+    exit "$EXIT_RERUN"
+  fi
+  echo "skip: every cancelled job had started"
   exit "$EXIT_SKIP"
 fi
 

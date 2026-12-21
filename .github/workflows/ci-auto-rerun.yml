@@ -3,7 +3,7 @@
 #
 # Reruns the failed jobs of a CI run once when the failure came from the
 # infrastructure (checkout could not reach github.com, a setup step broke, a
-# job hit its timeout) and not from the code. GitHub Actions has no native job
+# job hit its timeout, no hosted runner picked up a job) and not from the code. GitHub Actions has no native job
 # retry. scripts/ci-should-rerun.sh holds the rules.
 #
 # The workflow looks for runs on a schedule and does not use the `workflow_run`
@@ -71,11 +71,11 @@ jobs:
           ids="$(
             gh api --paginate "repos/$GH_REPO/actions/runs?status=completed&created=>=$since&per_page=100" \
               --jq ".workflow_runs[]
-                | select(.conclusion == \"failure\" or .conclusion == \"timed_out\")
+                | select(.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"cancelled\")
                 | select(.run_attempt == 1)
                 | select(.head_repository.full_name == \"$GH_REPO\")
                 | select(.name as \$n | \"$watched\" | split(\",\") | index(\$n))
-                | .id"
+                | [.id, .conclusion, .head_sha, .head_branch] | @tsv"
           )"
 
           if [ -z "$ids" ]; then
@@ -83,16 +83,25 @@ jobs:
             exit 0
           fi
 
-          for id in $ids; do
+          while IFS=$'\t' read -r id conclusion head_sha head_branch; do
             case "$id" in
               ''|*[!0-9]*) echo "run id is not numeric" >&2; exit 1 ;;
             esac
             url="https://github.com/$GH_REPO/actions/runs/$id"
+            # A newer push cancels the older run through concurrency. Rerun a
+            # cancelled run only while its commit is still the branch head.
+            if [ "$conclusion" = "cancelled" ]; then
+              branch_sha="$(gh api "repos/$GH_REPO/git/ref/heads/$head_branch" --jq .object.sha 2>/dev/null || true)"
+              if [ "$branch_sha" != "$head_sha" ]; then
+                echo "No rerun of $url: a newer commit replaced it, or the branch is gone." >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+            fi
             jobs_file="$RUNNER_TEMP/jobs-$id.json"
             gh run view "$id" --json jobs > "$jobs_file"
 
             decision=0
-            report="$(bash scripts/ci-should-rerun.sh --json-file "$jobs_file")" || decision=$?
+            report="$(bash scripts/ci-should-rerun.sh --json-file "$jobs_file" --run-conclusion "$conclusion")" || decision=$?
             {
               echo "### $url"
               echo
@@ -110,4 +119,4 @@ jobs:
               echo "The decision script failed (exit $decision)." >&2
               exit "$decision"
             fi
-          done
+          done <<<"$ids"
