@@ -4,8 +4,9 @@
 //! Which credential each session used. The transcripts do not say, and
 //! `~/.claude.json` names only the account Claude Code is signed in to, which
 //! a `CLAUDE_CODE_OAUTH_TOKEN` in the environment overrides. A session start
-//! hook sees that environment, so it appends one line per session to a small
-//! log, with the time of the line. Ingest reads the log into the
+//! hook saw that environment and appended one line per session to a small
+//! log, with the time of the line. No shipped hook writes the log now; ingest
+//! still reads the lines already there. Ingest reads the log into the
 //! `session_account_spans` table and labels each event with the account of the
 //! latest span that began at or before the event, so a session that moves from
 //! one account to another is split at the move.
@@ -17,6 +18,7 @@
 use crate::account_store::err;
 use playbook_store::Connection;
 use sha2::{Digest, Sha256};
+#[cfg(test)]
 use std::io::Write;
 use std::path::Path;
 
@@ -63,28 +65,18 @@ pub fn env_fingerprint() -> Option<String> {
         .map(|t| fingerprint(&t))
 }
 
-fn plain(text: &str) -> bool {
-    !text.is_empty() && !text.chars().any(|c| c.is_whitespace() || c.is_control())
-}
-
-/// Appends the account of `session_id` to the log in `dir`, stamped with the
-/// unix time `at`: the fingerprint when one is given, else the signed in
-/// marker. Never fails the caller.
-pub fn record(dir: &Path, session_id: &str, fingerprint: Option<&str>, at: i64) {
+/// Appends one log line, as a session start once did. Tests only: no
+/// shipped code writes the log now.
+#[cfg(test)]
+pub(crate) fn seed(dir: &Path, session_id: &str, fingerprint: Option<&str>, at: i64) {
     let key = fingerprint.unwrap_or(SIGNED_IN);
-    if !plain(session_id) || !plain(key) {
-        return;
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    if let Ok(mut file) = options.open(dir.join(LOG)) {
-        let _ = file.write_all(format!("{session_id}\t{key}\t{at}\n").as_bytes());
-    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(LOG))
+        .unwrap();
+    file.write_all(format!("{session_id}\t{key}\t{at}\n").as_bytes())
+        .unwrap();
 }
 
 /// Reads the log lines added since the last import into `session_accounts`.
@@ -287,8 +279,8 @@ mod tests {
     fn a_session_is_labeled_by_its_recorded_credential() {
         let dir = scratch_dir("session-account");
         let conn = open_db(&dir.join("u.db")).unwrap();
-        record(&dir, "s1", Some("token:aaaa1111"), 10);
-        record(&dir, "s2", None, 10);
+        seed(&dir, "s1", Some("token:aaaa1111"), 10);
+        seed(&dir, "s2", None, 10);
         assert_eq!(import(&conn, &dir).unwrap(), 2);
         assert_eq!(account(&conn, "s1", 99).as_deref(), Some("token:aaaa1111"));
         assert_eq!(account(&conn, "s2", 99), None);
@@ -299,8 +291,8 @@ mod tests {
     fn a_session_moves_to_the_account_in_effect_at_each_time() {
         let dir = scratch_dir("session-account-move");
         let conn = open_db(&dir.join("u.db")).unwrap();
-        record(&dir, "s1", Some("token:aaaa1111"), 0);
-        record(&dir, "s1", Some("token:bbbb2222"), 250);
+        seed(&dir, "s1", Some("token:aaaa1111"), 0);
+        seed(&dir, "s1", Some("token:bbbb2222"), 250);
         import(&conn, &dir).unwrap();
         let at = |ts| account(&conn, "s1", ts).unwrap();
         assert_eq!(at(200), "token:aaaa1111");
@@ -312,8 +304,8 @@ mod tests {
     fn an_event_before_the_first_span_takes_the_earliest_span() {
         let dir = scratch_dir("session-account-early");
         let conn = open_db(&dir.join("u.db")).unwrap();
-        record(&dir, "s1", Some("token:aaaa1111"), 500);
-        record(&dir, "s1", Some("token:bbbb2222"), 900);
+        seed(&dir, "s1", Some("token:aaaa1111"), 500);
+        seed(&dir, "s1", Some("token:bbbb2222"), 900);
         import(&conn, &dir).unwrap();
         assert_eq!(account(&conn, "s1", 100).as_deref(), Some("token:aaaa1111"));
     }
@@ -383,21 +375,12 @@ mod tests {
     }
 
     #[test]
-    fn odd_ids_and_keys_are_not_recorded() {
-        let dir = scratch_dir("session-account-odd");
-        record(&dir, "a b", Some("token:aaaa1111"), 1);
-        record(&dir, "s", Some("x\ny"), 1);
-        record(&dir, "", None, 1);
-        assert!(!dir.join(LOG).exists());
-    }
-
-    #[test]
     fn the_token_text_never_reaches_the_log_the_database_or_the_output() {
         let dir = scratch_dir("session-account-leak");
         let conn = open_db(&dir.join("u.db")).unwrap();
         let key = fingerprint(SENTINEL);
         assert!(!key.contains(SENTINEL));
-        record(&dir, "s1", Some(&key), 1);
+        seed(&dir, "s1", Some(&key), 1);
         import(&conn, &dir).unwrap();
         conn.execute(
             "INSERT INTO usage_events (event_id, timestamp, session_id, account, model, effort,
