@@ -183,6 +183,8 @@ impl Transport for GitTransport {
     fn clone_at(&self, url: &str, commit: &str, dest: &Path) -> Result<(), String> {
         fs::create_dir_all(dest).map_err(|e| e.to_string())?;
         Self::git(dest, &["init", "--quiet"])?;
+        // `playbook code index` names its store after the `origin` remote.
+        Self::git(dest, &["remote", "add", "origin", url])?;
         Self::git(
             dest,
             &[
@@ -535,5 +537,16 @@ mod tests {
         assert!(dest.join("main.rs").is_file());
         assert!(dest.join(".gitmodules").is_file());
         assert!(!dest.join("dep").join("lib.rs").exists());
+    }
+
+    #[test]
+    fn a_clone_names_its_source_as_origin() {
+        let (upstream, commit) = committed_repo("clone-origin-src", &[("a.rs", b"fn a() {}\n")]);
+        let dest = scratch_dir("clone-origin-dest");
+        let url = upstream.to_str().unwrap();
+        GitTransport.clone_at(url, &commit, &dest).unwrap();
+        assert_eq!(git(&dest, &["remote", "get-url", "origin"]), url);
+        let _ = fs::remove_dir_all(&upstream);
+        let _ = fs::remove_dir_all(&dest);
     }
 }
