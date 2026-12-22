@@ -45,6 +45,16 @@ fn split_language(args: &[String]) -> Result<(Option<String>, &[String]), String
     }
 }
 
+/// Queries run inside a clone, where a relative path to the binary would not
+/// resolve. A bare name stays as it is, for the lookup on `PATH`.
+fn resolve_program(value: &str) -> Result<PathBuf, String> {
+    let path = Path::new(value);
+    if path.components().count() == 1 {
+        return Ok(path.to_path_buf());
+    }
+    std::path::absolute(path).map_err(|e| format!("{value}: {e}"))
+}
+
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let (language, args) = split_language(args)?;
     let [cache, out, rest @ ..] = args else {
@@ -54,7 +64,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         language,
         cache: PathBuf::from(cache),
         out: PathBuf::from(out),
-        program: PathBuf::from(rest.first().map_or(DEFAULT_PROGRAM, String::as_str)),
+        program: resolve_program(rest.first().map_or(DEFAULT_PROGRAM, String::as_str))?,
     })
 }
 
@@ -195,7 +205,8 @@ fn end_to_end(args: &[String]) -> Result<(), String> {
     let [cache, out, rest @ ..] = args else {
         return Err(USAGE.to_string());
     };
-    let program = rest.first().map_or(DEFAULT_PROGRAM, String::as_str);
+    let program = resolve_program(rest.first().map_or(DEFAULT_PROGRAM, String::as_str))?;
+    let program = program.to_str().ok_or("the binary path is not UTF-8")?;
     let cache = Path::new(cache);
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let manifest = Manifest::bundled().map_err(|e| e.to_string())?;
@@ -283,5 +294,20 @@ mod tests {
     #[test]
     fn pilot_needs_a_cache_and_a_report() {
         assert!(parse_args(&strings(&["cache"])).is_err());
+    }
+
+    #[test]
+    fn a_relative_binary_path_becomes_absolute() {
+        let args = parse_args(&strings(&["cache", "out", "target/release/playbook"])).unwrap();
+        let expected = std::env::current_dir()
+            .unwrap()
+            .join("target/release/playbook");
+        assert_eq!(args.program, expected);
+    }
+
+    #[test]
+    fn a_bare_binary_name_is_left_for_the_path_lookup() {
+        let args = parse_args(&strings(&["cache", "out"])).unwrap();
+        assert_eq!(args.program, Path::new(DEFAULT_PROGRAM));
     }
 }
