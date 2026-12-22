@@ -89,6 +89,28 @@ run --json-file "$f"
 expect "mixed failures" "$EXIT_SKIP" "rerun links"
 expect "mixed failures skip line" "$EXIT_SKIP" "skip lint"
 
+f="$(fixture unacquired '{"jobs":[
+  {"name":"test (macos-latest)","conclusion":"cancelled","steps":[]},
+  {"name":"test (ubuntu-latest)","conclusion":"success","steps":[{"name":"Run tests","conclusion":"success"}]}]}')"
+run --json-file "$f" --run-conclusion cancelled
+expect "cancelled run, job never got a runner" "$EXIT_RERUN" "rerun: no runner picked up test (macos-latest)"
+
+f="$(fixture superseded '{"jobs":[
+  {"name":"test","conclusion":"cancelled","steps":[
+    {"name":"Run actions/checkout@abc","conclusion":"success"},
+    {"name":"Run tests","conclusion":"cancelled"}]}]}')"
+run --json-file "$f" --run-conclusion cancelled
+expect "cancelled run, every job had started" "$EXIT_SKIP" "skip: every cancelled job had started"
+
+f="$(fixture cancelled_mixed '{"jobs":[
+  {"name":"a","conclusion":"cancelled","steps":[]},
+  {"name":"b","conclusion":"cancelled","steps":[{"name":"Set up job","conclusion":"cancelled"}]}]}')"
+run --json-file "$f" --run-conclusion cancelled
+expect "cancelled run, fail-fast stopped the started job" "$EXIT_RERUN" "rerun: no runner picked up a"
+
+run --json-file "$f" --run-conclusion
+expect "run conclusion without value" "$EXIT_USAGE" "--run-conclusion needs a value"
+
 f="$(fixture green '{"jobs":[{"name":"ok","conclusion":"success","steps":[]}]}')"
 run --json-file "$f"
 expect "no failed job" "$EXIT_SKIP" "no failed job"
