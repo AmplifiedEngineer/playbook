@@ -108,6 +108,81 @@ mod tests {
         assert_eq!(pending(&dir.join("none.json")), None);
     }
 
+    fn entry(command: &str) -> Value {
+        json!({"type": "command", "command": command})
+    }
+
+    #[test]
+    fn usage_warm_entries_go_and_the_users_own_hooks_in_the_same_events_stay() {
+        // Arrange
+        let dir = scratch_dir("retired-usage-warm");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let own_start = entry("playbook hook session-init");
+        let own_end = entry("my-cleanup --now");
+        let settings = json!({"hooks": {
+            "SessionStart": [{"hooks": [entry("playbook hook usage-warm"), own_start.clone()]}],
+            "SessionEnd": [{"hooks": [own_end.clone(), entry("playbook hook usage-warm")]}]
+        }});
+        fs::write(&path, format!("{settings:#}\n")).unwrap();
+
+        // Act
+        let removed = remove(&path, 100).unwrap();
+
+        // Assert
+        assert_eq!(removed, 2);
+        let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let expected = json!({"hooks": {
+            "SessionStart": [{"hooks": [own_start]}],
+            "SessionEnd": [{"hooks": [own_end]}]
+        }});
+        assert_eq!(after, expected);
+    }
+
+    #[test]
+    fn a_second_usage_warm_removal_changes_nothing() {
+        // Arrange
+        let dir = scratch_dir("retired-usage-warm-twice");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let settings = json!({"hooks": {"SessionStart": [{"hooks": [
+            entry("playbook hook usage-warm"), entry("my-tool")]}]}});
+        fs::write(&path, format!("{settings:#}\n")).unwrap();
+        remove(&path, 100).unwrap();
+        let once = fs::read_to_string(&path).unwrap();
+
+        // Act
+        let second = remove(&path, 101).unwrap();
+
+        // Assert
+        assert_eq!(second, 0);
+        assert_eq!(fs::read_to_string(&path).unwrap(), once);
+        assert!(!dir.join("settings.json.bak.101").exists());
+    }
+
+    #[test]
+    fn the_absolute_path_form_goes_and_a_wrapped_user_command_stays() {
+        // Arrange
+        let dir = scratch_dir("retired-usage-warm-path");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let wrapped = "my-wrapper playbook hook usage-warm";
+        let settings = json!({"hooks": {"SessionStart": [{"hooks": [
+            entry("/opt/homebrew/bin/playbook hook usage-warm"), entry(wrapped)]}]}});
+        fs::write(&path, format!("{settings:#}\n")).unwrap();
+
+        // Act
+        let removed = remove(&path, 100).unwrap();
+
+        // Assert
+        assert_eq!(removed, 1);
+        let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            after["hooks"]["SessionStart"][0]["hooks"],
+            json!([entry(wrapped)])
+        );
+    }
+
     #[test]
     fn a_missing_file_is_left_alone() {
         let dir = scratch_dir("retired-hooks-none");
