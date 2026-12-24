@@ -29,6 +29,9 @@ TIMEOUT_STEP_CONCLUSION='cancelled'
 # Step names (lowercased) that are setup work, as shell glob patterns. An
 # unnamed `uses:` step is named "Run <action>@<ref>" by GitHub.
 SETUP_STEP_PATTERNS='set up job|initialize containers|run step-security/harden-runner*|harden runner*|run actions/checkout*|checkout*|run actions/setup-*|set up *|run actions/cache*|run actions/download-artifact*|download*|restore cache*'
+# Step names (lowercased) of a job that only reports on other jobs. Such a job
+# fails for whatever reason the others did, so it does not count either way.
+GATE_STEP_PATTERNS='require the * jobs to succeed'
 CANCELLED_RUN='cancelled'
 EXIT_RERUN=0
 EXIT_SKIP=1
@@ -60,13 +63,15 @@ done
 [ -r "$json_file" ] || die "cannot read $json_file"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
-# is_setup <step name>: true when the name matches a setup pattern.
-is_setup() {
-  local name pat
+# matches <patterns> <step name>: true when the name matches one of the glob
+# patterns, which are separated by "|".
+matches() {
+  local name pat patterns="$1"
+  shift
   name="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
   local IFS='|'
   # shellcheck disable=SC2086 # splitting on IFS is the point
-  set -- $SETUP_STEP_PATTERNS
+  set -- $patterns
   for pat in "$@"; do
     # shellcheck disable=SC2254 # the pattern is a glob on purpose
     case "$name" in $pat) return 0 ;; esac
@@ -100,9 +105,11 @@ if [ "$run_conclusion" = "$CANCELLED_RUN" ]; then
 fi
 
 verdict=$EXIT_RERUN
+judged=0
 while IFS=$'\t' read -r job steps; do
   why=''
   code_step=''
+  gate_step=''
   if [ -z "$steps" ]; then
     why='the job failed with no failed step (runner or setup)'
   else
@@ -113,14 +120,21 @@ while IFS=$'\t' read -r job steps; do
       name="${entry#*:}"
       if [ "$concl" = "$TIMEOUT_STEP_CONCLUSION" ]; then
         why="step \"$name\" was cancelled (job timeout)"
-      elif is_setup "$name"; then
+      elif matches "$SETUP_STEP_PATTERNS" "$name"; then
         [ -n "$why" ] || why="setup step \"$name\" failed"
+      elif matches "$GATE_STEP_PATTERNS" "$name"; then
+        gate_step="$name"
       else
         code_step="$name"
       fi
     done
     IFS="$old_ifs"
   fi
+  if [ -n "$gate_step" ] && [ -z "$code_step$why" ]; then
+    echo "ignore $job: it only reports on other jobs"
+    continue
+  fi
+  judged=1
   if [ -n "$code_step" ]; then
     echo "skip $job: step \"$code_step\" failed"
     verdict=$EXIT_SKIP
@@ -131,4 +145,8 @@ done <<EOF_ROWS
 $rows
 EOF_ROWS
 
+if [ "$judged" -eq 0 ]; then
+  echo "skip: only a reporting job failed"
+  exit "$EXIT_SKIP"
+fi
 exit "$verdict"
