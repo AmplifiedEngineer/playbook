@@ -11,6 +11,12 @@ use std::ffi::OsString;
 
 /// Exit code for a usage error.
 pub const EXIT_USAGE: i32 = 2;
+
+const HOOK_COMMAND: &str = "hook";
+
+/// The exit code of a bad `playbook hook` call. Claude Code reads 2 from a hook
+/// as "block this prompt or tool call", which a stale entry must not do.
+const EXIT_HOOK_USAGE: i32 = 1;
 /// Prefix of the one error line printed after a command's help.
 pub const ERROR_PREFIX: &str = "error: ";
 const MISSING_ARGUMENTS: &str = "the following required arguments were not provided:";
@@ -58,8 +64,17 @@ pub fn parse_with_notice(args: &[OsString]) -> Result<(Cli, Option<String>), Par
 /// Parses `args`, or prints the failure and exits like `Cli::parse` does.
 /// Returns the deprecation line for a renamed command path, if any.
 pub fn parse_or_exit(args: &[OsString]) -> (Cli, Option<String>) {
+    let is_hook = args.get(1).is_some_and(|arg| arg == HOOK_COMMAND);
     match parse_renamed(args, COMMAND_RENAMES) {
         Ok(parsed) => parsed,
+        Err(Failure::Clap(err)) if is_hook && err.exit_code() == EXIT_USAGE => {
+            let _ = err.print();
+            std::process::exit(EXIT_HOOK_USAGE)
+        }
+        Err(Failure::Exit(exit)) if is_hook && exit.code == EXIT_USAGE => {
+            eprint!("{}", exit.stderr);
+            std::process::exit(EXIT_HOOK_USAGE)
+        }
         Err(Failure::Clap(err)) => err.exit(),
         Err(Failure::Exit(exit)) => {
             eprint!("{}", exit.stderr);

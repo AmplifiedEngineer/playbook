@@ -180,6 +180,7 @@ fn real_main() {
             run_hook(name);
             return;
         }
+        Some(playbook::fastpath::Fast::RetiredHook) => return,
         Some(playbook::fastpath::Fast::Statusline) => std::process::exit(statusline::run()),
         Some(playbook::fastpath::Fast::Version) => {
             print!("{}", playbook::fastpath::version_text());

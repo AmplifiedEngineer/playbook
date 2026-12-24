@@ -77,8 +77,33 @@ fn help_and_error_output_still_come_from_clap() {
     assert_eq!(code, 0);
     assert!(out.contains("Usage"), "{out}");
     let (code, _, err) = run(&["hook", "nope"]);
-    assert_ne!(code, 0);
+    assert_eq!(code, 1);
     assert!(err.contains("invalid value"), "{err}");
+}
+
+#[test]
+fn a_retired_hook_exits_0_and_prints_nothing() {
+    for name in ["no-slop-guard", "no-dash-guard", "usage-warm", "disk-guard"] {
+        assert_eq!(
+            run(&["hook", name]),
+            (0, String::new(), String::new()),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_bad_hook_call_never_exits_with_the_code_that_blocks() {
+    for args in [
+        &["hook"][..],
+        &["hook", "nope"],
+        &["hook", "session-init", "extra"],
+        &["hook", "--bogus"],
+    ] {
+        let (code, _, err) = run(args);
+        assert_eq!(code, 1, "{args:?}: {err}");
+        assert!(!err.is_empty(), "{args:?}");
+    }
 }
 
 #[test]
