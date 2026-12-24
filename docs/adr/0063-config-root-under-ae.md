@@ -1,8 +1,8 @@
 # ADR-0063: Keep Playbook's Files Under `~/.config/ae/playbook`
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0066](0066-config-root-under-home-ae.md) (decisions 1 to 4; decision 5 carries over)
 - **Date created:** 2026-12-02
-- **Date modified:** 2026-12-02
+- **Date modified:** 2026-12-11
 
 ## Context
 
