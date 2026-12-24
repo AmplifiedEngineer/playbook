@@ -16,7 +16,7 @@
 # That's consistent with the goal (one pinned version everywhere), but
 # release.yml only runs on a pushed tag or workflow_dispatch, never on a
 # pull request, so a target release.yml builds that rust-ci.yml doesn't
-# exercise on PRs (x86_64-apple-darwin, the two Windows/musl cross legs)
+# exercise on PRs (the two Windows/musl cross legs)
 # gets no PR-time signal that this exact pin works there; its first real
 # exposure is the next actual release tag.
 
