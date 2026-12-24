@@ -14,6 +14,7 @@
 //! gets one line on stderr, nothing on stdout and exit 0 in place of clap's
 //! error. Remove this case at the 1.0 release.
 
+use crate::init::retired_hooks;
 use crate::HookName;
 use clap::ValueEnum;
 use std::ffi::OsString;
@@ -22,6 +23,9 @@ use std::ffi::OsString;
 #[derive(Debug, Clone, Copy)]
 pub enum Fast {
     Hook(HookName),
+    /// A removed hook that an old settings.json entry still runs: exit 0 and
+    /// print nothing. Claude Code reads exit 2 as a block on some events.
+    RetiredHook,
     Statusline,
     Version,
     /// `playbook shell-init`, removed: print `SHELL_INIT_REMOVED` on stderr
@@ -39,7 +43,10 @@ pub fn classify(args: &[OsString]) -> Option<Fast> {
     match (first, args.len()) {
         ("hook", 3) => {
             let name = args.get(2)?.to_str()?;
-            HookName::from_str(name, false).ok().map(Fast::Hook)
+            match HookName::from_str(name, false) {
+                Ok(hook) => Some(Fast::Hook(hook)),
+                Err(_) => retired_hooks::is_retired_name(name).then_some(Fast::RetiredHook),
+            }
         }
         ("statusline", 2) => Some(Fast::Statusline),
         ("--version" | "-V", 2) => Some(Fast::Version),

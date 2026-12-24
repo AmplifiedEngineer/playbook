@@ -9,12 +9,17 @@ use std::path::Path;
 
 /// Hook names setup no longer writes. `no-slop-guard` keeps a hidden no-op
 /// subcommand for one release; `no-dash-guard` (its old name) and
-/// `usage-warm` have none.
+/// `usage-warm` have none, and `fastpath` answers them with exit 0.
 const RETIRED: [&str; 3] = ["no-slop-guard", "no-dash-guard", "usage-warm"];
+
+/// Whether `name` is a hook this binary no longer has.
+pub fn is_retired_name(name: &str) -> bool {
+    RETIRED.contains(&name)
+}
 
 /// Whether `command` is the bare entry setup wrote for a retired hook.
 pub fn is_retired_command(command: &str) -> bool {
-    super::wire::hook_name(command).is_some_and(|name| RETIRED.contains(&name))
+    super::wire::hook_name(command).is_some_and(is_retired_name)
 }
 
 fn is_retired_entry(entry: &Value) -> bool {
