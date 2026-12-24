@@ -1,7 +1,7 @@
 ---
 description: Use on first install or to repair the local setup. Wires safety guards, settings.json, the pb short name and system prompt.
 allowed-tools: Bash, Read, AskUserQuestion
-argument-hint: "[--only <PART>...] [--yes] [--dry-run] [--explain [<PART>]] [--plugin|--no-plugin] [--hooks|--no-hooks] [--statusline|--no-statusline] [--security|--no-security] [--system-prompt|--no-system-prompt] [--telemetry|--no-telemetry] [--short-name|--no-short-name] [--completions|--no-completions] [--policy-guard|--no-policy-guard] [--attribution|--no-attribution] [--codex-hooks|--no-codex-hooks] [--help] [--auto] [--ask]"
+argument-hint: "[--only <PART>...] [--yes] [--dry-run] [--explain [<PART>]] [--plugin|--no-plugin] [--hooks|--no-hooks] [--statusline|--no-statusline] [--security|--no-security] [--system-prompt|--no-system-prompt] [--short-name|--no-short-name] [--completions|--no-completions] [--policy-guard|--no-policy-guard] [--attribution|--no-attribution] [--codex-hooks|--no-codex-hooks] [--help] [--auto] [--ask]"
 
 model: haiku
 effort: low
@@ -9,7 +9,7 @@ effort: low
 
 # Setup
 
-Wire the playbook binary into Claude Code: the safety guards and hooks in settings.json, the status line, the system prompt, the `pb` short name, and telemetry for `playbook usage`. Each part is safe to run again and only changes what is missing.
+Wire the playbook binary into Claude Code: the safety guards and hooks in settings.json, the status line, the system prompt and the `pb` short name. Each part is safe to run again and only changes what is missing.
 
 This command is the `playbook setup` binary command in a Claude Code session. It takes the same flags, and its questions match the binary's in text, order and defaults. Only the binary writes files. Never edit `~/.claude/settings.json`, a shell file or the playbook config yourself: every change goes through `playbook setup`, and only after the user said yes to it.
 
@@ -46,7 +46,8 @@ Take `$ARGUMENTS` word by word:
 - Replace the old names from 0.36 and 0.37: `--attribution-off` with `--no-attribution` (attribution OFF), `--no-attribution-off` with `--attribution` (attribution ON), and `attribution-off` inside an `--only` or `--explain` value with `attribution`. When an `--only` value names neither `attribution` nor `attribution-off`, drop `--no-attribution-off` instead, as the binary does. Say so in one line.
 - Drop the retired words `--install-aliases`, `--aliases`, `--no-aliases`, `--claude-override` and `--no-claude-override`, and the names `aliases` and `claude-override` inside an `--only` value. Say in one line that they are retired and that `playbook cc` and `pb cc` need no shell line (ADR 0044).
 - Drop the retired words `--disk-ballast` and `--no-disk-ballast`, and the name `disk-ballast` inside an `--only` value. Say in one line that the disk feature was removed.
-- Drop the retired words `--collector-service` and `--no-collector-service`, and the name `collector-service` inside an `--only` value. Say in one line that the collector service is no longer needed, as playbook starts the collector itself.
+- Drop the retired words `--collector-service` and `--no-collector-service`, and the name `collector-service` inside an `--only` value. Say in one line that the usage collector was removed.
+- Drop the retired words `--telemetry` and `--no-telemetry`, and the name `telemetry` inside an `--only` value. Say in one line that the usage collector was removed.
 - Drop the retired words `--path` and `--no-path`, and the name `path` inside an `--only` value. Say in one line that setup no longer edits shell files for PATH.
 - When an `--only` value had only retired names, stop there and run nothing.
 - Every other word must be a flag from the Flags table below, or the value after `--only` or `--explain`. A value is part names from the Questions table or `security`, joined by commas. When a word is neither, stop with one line that names it and points to `/playbook:setup --help`. Ask nothing and run nothing.
@@ -57,8 +58,8 @@ The rest of this file calls the kept words the arguments. A part flag is any fla
 
 These runs ask no question in a terminal either, so pass the arguments straight to the binary:
 
-- The arguments hold `--dry-run` or `--explain`: run `playbook setup` with the arguments, print the output verbatim, and stop. Neither changes any part. When the arguments hold `--dry-run` and none of `--yes`, `-y`, `--defaults` or `--only`, add one line after the output: "This session has no terminal, so this preview shows the plugin, the hooks, the status line, the system prompt, telemetry and the pb short name off unless a flag turns them on, and leaves attribution as it is unless a flag sets it. Answering the questions with the defaults turns them on and sets attribution OFF."
-- The arguments hold `--yes`, `-y`, `--defaults` or `--only`, or `--telemetry` with no other part flag (a bare `--telemetry` means `--only telemetry`): the user already chose. Go to Step 6 with the arguments as they are.
+- The arguments hold `--dry-run` or `--explain`: run `playbook setup` with the arguments, print the output verbatim, and stop. Neither changes any part. When the arguments hold `--dry-run` and none of `--yes`, `-y`, `--defaults` or `--only`, add one line after the output: "This session has no terminal, so this preview shows the plugin, the hooks, the status line, the system prompt and the pb short name off unless a flag turns them on, and leaves attribution as it is unless a flag sets it. Answering the questions with the defaults turns them on and sets attribution OFF."
+- The arguments hold `--yes`, `-y`, `--defaults` or `--only`: the user already chose. Go to Step 6 with the arguments as they are.
 
 Otherwise go on to Step 4.
 
@@ -74,20 +75,19 @@ Otherwise go on to Step 4.
    ```
 
 3. Read the plugin probe. A line `plugin (off)` means setup is blocked from touching the plugin here (`upgrade.plugin` is off, a CI environment, or `PLAYBOOK_SKIP_PLUGIN_UPDATE` is set). Print "plugin: left as it is, because setup is blocked here. To run it anyway: playbook setup --only plugin", drop the plugin question and add no plugin flag. Otherwise the plugin default is Yes.
-4. Read the dry run output. A line that starts with `telemetry: already` or `telemetry: switched off` means setup would not ask about telemetry. Print that line and drop the telemetry question.
-5. Read the explain output. For each part it prints a `What it does:` line.
-6. Ask the remaining questions with the AskUserQuestion tool, in table order, at most four questions per call. For each question:
+4. Read the explain output. For each part it prints a `What it does:` line.
+5. Ask the remaining questions with the AskUserQuestion tool, in table order, at most four questions per call. For each question:
    - The header and the question are the Header and Question columns, verbatim.
    - There are two options, Yes and No. The default option comes first, and its label ends with " (Recommended)". For `attribution`, the default is Yes when the attribution probe printed true, because the user chose ON before.
-   - The Yes description is the part's `What it does:` line from sub-step 5.
+   - The Yes description is the part's `What it does:` line from sub-step 4.
    - The No description is the If no column.
    - An answer whose label starts with Yes means the part's `--x` flag. An answer whose label starts with No means its `--no-x` flag. `--plugin` forces the plugin past `upgrade.plugin` off and CI, so pass it only for an answer the user gave, never for a dropped question or a `--yes` run.
 
 ## Step 5: Summary and confirm
 
-Print "Summary of your choices", then one line per part in table order: the part, on or off, and "will be applied" or "left as it is", plus "(set by a flag)" when the arguments decided it. For `attribution`, print "ON: Claude Code adds its attribution" for a yes and "OFF (default): Claude Code adds no attribution" for a no, in place of on or off and the words after it. For a telemetry question dropped in Step 4, print the dry run line from sub-step 4 in place of on or off. For a plugin question dropped in Step 4, print "plugin: off, left as it is (blocked here)". Add the line `security: on, will be applied` when the arguments hold `--security`, or when `security.defaults` printed true and the arguments do not hold `--no-security`.
+Print "Summary of your choices", then one line per part in table order: the part, on or off, and "will be applied" or "left as it is", plus "(set by a flag)" when the arguments decided it. For `attribution`, print "ON: Claude Code adds its attribution" for a yes and "OFF (default): Claude Code adds no attribution" for a no, in place of on or off and the words after it. For a plugin question dropped in Step 4, print "plugin: off, left as it is (blocked here)". Add the line `security: on, will be applied` when the arguments hold `--security`, or when `security.defaults` printed true and the arguments do not hold `--no-security`.
 
-Build the command: `playbook setup`, then the arguments, then for each answered part its `--x` or `--no-x` flag. When Step 4 dropped the telemetry question and the arguments hold no telemetry flag, also add `--telemetry`: a terminal run keeps telemetry on in that case, and setup still leaves a setting of yours alone. Print the command in a bash block.
+Build the command: `playbook setup`, then the arguments, then for each answered part its `--x` or `--no-x` flag. Print the command in a bash block.
 
 Ask "Apply these changes?" with the AskUserQuestion tool, header "Apply", options "Yes (Recommended)" and "No". On No, print "Cancelled. Nothing was changed." and stop.
 
@@ -137,8 +137,6 @@ The same flags as `playbook setup`, with the same text as `playbook setup --help
 | `--no-security` | Do not apply the security defaults, even when `security.defaults` is true |
 | `--system-prompt` | Install the playbook system prompt (an existing copy is refreshed either way) |
 | `--no-system-prompt` | Do not install the system prompt. It stores `systemPrompt.enabled` false so `pb cc` starts with Claude Code's own |
-| `--telemetry` | Answer yes to the telemetry question. Writes the OpenTelemetry variables for the local usage collector into settings.json. Given alone it means `--only telemetry` |
-| `--no-telemetry` | Do not write telemetry variables into settings.json |
 | `--short-name` | Add `pb` as a short name for `playbook`. Makes a `pb -> playbook` symlink in the install directory, only when `pb` is free |
 | `--no-short-name` | Do not add the `pb` short name |
 | `--completions` | Install tab completion for `playbook` and `pb` in the shell named by `$SHELL` |
@@ -149,7 +147,7 @@ The same flags as `playbook setup`, with the same text as `playbook setup --help
 | `--no-attribution` | Attribution OFF. Claude Code adds no trailer, generated-by line or session link. Sets `attribution` in settings.json, replacing your own values. Setup applies this when you choose nothing and have not chosen ON before |
 | `--codex-hooks` | Register the playbook Bash guards in the hooks.json of Codex (off unless asked) |
 | `--no-codex-hooks` | Do not register guards in Codex |
-| `--only <PART>...` | Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON |
+| `--only <PART>...` | Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `--only attribution` applies attribution OFF unless you chose ON |
 | `-y`, `--yes`, `--defaults` | Never ask: use the default for every part you did not answer with a flag |
 | `--dry-run` | Print what would change for each part and change nothing |
 | `--explain [<PART>]` | Describe a part, or every part when none is named, and change nothing |
@@ -167,12 +165,11 @@ The questions `playbook setup` asks in a terminal, in order, with defaults. A te
 | 2 | `hooks` | Hooks | Wire the playbook hooks into ~/.claude/settings.json? (see them with `playbook hooks list`) | Yes | No hooks are added. The safety guards and session helpers do not run. |
 | 3 | `statusline` | Status line | Set the status line in ~/.claude/settings.json to `playbook statusline`? | Yes | Your status line stays as it is. |
 | 4 | `system-prompt` | Prompt | Copy the playbook system prompt to ~/.ae/playbook/prompts/SYSTEM_PROMPT.md? | Yes | No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt. |
-| 5 | `telemetry` | Telemetry | Turn on Claude Code telemetry by writing the OpenTelemetry variables for the local usage collector into the env block of ~/.claude/settings.json, so plain claude, the IDE and the desktop app feed `playbook usage`? (skipped with one line when telemetry is on with every key in place, set up by you, or switched off by a setting `playbook setup` will not change) | Yes | No variables are written. `playbook usage` reads transcripts instead. |
-| 6 | `short-name` | Short name | Add `pb` as a short name for `playbook`, as a symlink `pb -> playbook` in the playbook install folder (~/.local/bin or $PLAYBOOK_BIN_DIR)? No link is made when a `pb` command already exists. | Yes | No `pb` link is added, and an existing one stays. Use `playbook` in full where `pb` is missing. |
-| 7 | `completions` | Completions | Install tab completion for `playbook` and `pb` in your shell? It adds small files (bash: ~/.local/share/bash-completion/completions, fish: ~/.config/fish/completions, zsh: ~/.local/share/playbook/completions.zsh) and, for zsh, one marked line in ~/.zshrc, created when missing. | Yes | No completion files are written, and your shell files are not touched. Tab does not complete `playbook` or `pb` until you run `playbook setup --only completions`. |
-| 8 | `policy-guard` | Policy guard | Turn on the policy guard? It denies git commands that skip checks or signing, a hand-run `gh pr create`, memory writes outside playbook's store, Edit or Write on settings.json and settings.local.json, writes to Claude Code's own memory folders, and model-run changes to protected config keys. The choice is stored in ~/.ae/playbook. | No | The policy guard setting is not changed. It is off by default, and its hook entry allows every call while off. A guard you turned on stays on until `hooks.policyGuard.enabled` is set to false. Turn it on later with `playbook config set --global hooks.policyGuard.enabled true`. |
-| 9 | `attribution` | Attribution | Turn attribution ON, so Claude Code adds its Co-Authored-By trailer, generated-by line and claude.ai session link to commits and pull requests? The default is OFF: playbook sets `attribution` in ~/.claude/settings.json so Claude Code adds none of them. | No | Attribution is OFF, the default: playbook adds the missing `attribution` keys to ~/.claude/settings.json and keeps your own values, so Claude Code adds no trailer, generated-by line or session link. |
-| 10 | `codex-hooks` | Codex hooks | Register the playbook Bash guards in Codex? It adds the rm-workspace-guard and precommit-check entries to ~/.codex/hooks.json. Codex skips them until you trust them in /hooks. | No | ~/.codex/hooks.json is not touched. Entries from an earlier run stay until `playbook uninstall`, and without them the playbook guards do not run in Codex. Register them later with `playbook setup --only codex-hooks`. |
+| 5 | `short-name` | Short name | Add `pb` as a short name for `playbook`, as a symlink `pb -> playbook` in the playbook install folder (~/.local/bin or $PLAYBOOK_BIN_DIR)? No link is made when a `pb` command already exists. | Yes | No `pb` link is added, and an existing one stays. Use `playbook` in full where `pb` is missing. |
+| 6 | `completions` | Completions | Install tab completion for `playbook` and `pb` in your shell? It adds small files (bash: ~/.local/share/bash-completion/completions, fish: ~/.config/fish/completions, zsh: ~/.local/share/playbook/completions.zsh) and, for zsh, one marked line in ~/.zshrc, created when missing. | Yes | No completion files are written, and your shell files are not touched. Tab does not complete `playbook` or `pb` until you run `playbook setup --only completions`. |
+| 7 | `policy-guard` | Policy guard | Turn on the policy guard? It denies git commands that skip checks or signing, a hand-run `gh pr create`, memory writes outside playbook's store, Edit or Write on settings.json and settings.local.json, writes to Claude Code's own memory folders, and model-run changes to protected config keys. The choice is stored in ~/.ae/playbook. | No | The policy guard setting is not changed. It is off by default, and its hook entry allows every call while off. A guard you turned on stays on until `hooks.policyGuard.enabled` is set to false. Turn it on later with `playbook config set --global hooks.policyGuard.enabled true`. |
+| 8 | `attribution` | Attribution | Turn attribution ON, so Claude Code adds its Co-Authored-By trailer, generated-by line and claude.ai session link to commits and pull requests? The default is OFF: playbook sets `attribution` in ~/.claude/settings.json so Claude Code adds none of them. | No | Attribution is OFF, the default: playbook adds the missing `attribution` keys to ~/.claude/settings.json and keeps your own values, so Claude Code adds no trailer, generated-by line or session link. |
+| 9 | `codex-hooks` | Codex hooks | Register the playbook Bash guards in Codex? It adds the rm-workspace-guard and precommit-check entries to ~/.codex/hooks.json. Codex skips them until you trust them in /hooks. | No | ~/.codex/hooks.json is not touched. Entries from an earlier run stay until `playbook uninstall`, and without them the playbook guards do not run in Codex. Register them later with `playbook setup --only codex-hooks`. |
 
 The plugin question is dropped, with its default shown as No in the summary, when the plugin probe prints `plugin (off)` (Step 4, sub-step 3).
 

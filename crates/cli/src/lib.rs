@@ -336,12 +336,9 @@ pub enum Command {
     /// unanswered parts use their defaults, and every asked part is on: hooks,
     /// the status line, the system prompt and `pb`. The system prompt
     /// stays off when `systemPrompt.enabled` is false or an earlier install
-    /// had none, and `pb` stays off after a stored no. Telemetry is on by default too: the
-    /// question defaults to yes and `--yes` is a yes, but `--yes` alone never
-    /// replaces an off switch you set. Without a terminal and without `--yes`,
-    /// no part is turned on unless you pass its flag.
-    /// `--only telemetry` (or a bare `--telemetry`) runs just that part;
-    /// `--only` takes any parts and leaves everything else alone.
+    /// had none, and `pb` stays off after a stored no. Without a
+    /// terminal and without `--yes`, no part is turned on unless you pass its
+    /// flag. `--only` takes any parts and leaves everything else alone.
     ///
     /// The security defaults (permissions rules)
     /// are never asked about and stay off unless you pass `--security` or set
@@ -3373,7 +3370,7 @@ mod tests {
             "--no-hooks",
             "--short-name",
             "--only",
-            "telemetry,path",
+            "statusline,path",
             "--dry-run",
         ];
         let parse = |name: &str| {

@@ -8,7 +8,6 @@
 size commands/adr.md 299 24208
 size commands/implement.md 483 79042
 size commands/plan.md 541 60095
-size commands/setup.md 181 20215
 size skills/grounding-review/references/deep-pass.md 306 31365
 fallbacks commands/adr.md 5
 fallbacks commands/implement.md 11

@@ -477,8 +477,8 @@ fn table() -> Vec<Case> {
             .err("plugin: installing playbook@amplifiedengineer")
             .writes(),
         case("setup", &["setup", "--explain"]).plain(),
-        case("setup", &["setup", "--only", "telemetry"])
-            .out("changes only the parts you named")
+        case("setup", &["setup", "--only", "statusline"])
+            .out("settings")
             .writes(),
         // the deprecated name runs the same code
         case("init", &["init", "--dry-run"]).out("nothing is changed"),

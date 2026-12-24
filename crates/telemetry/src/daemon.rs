@@ -236,6 +236,35 @@ pub fn lock_state(paths: &Paths) -> LockState {
     }
 }
 
+/// Every file a collector leaves once it stopped: its state, lock, spawn
+/// stamp and logs, the refreshed price list and the rate-limit history.
+pub fn leftover_files(home: &Path, paths: &Paths) -> Vec<PathBuf> {
+    let state = state_path(paths);
+    let data = state.parent().unwrap_or(Path::new("")).to_path_buf();
+    let logs = [data.join(LOG_FILE), super::service::log_path(home)];
+    let rotated = logs.iter().map(|log| {
+        let mut name = log.clone().into_os_string();
+        name.push(ROTATED_SUFFIX);
+        PathBuf::from(name)
+    });
+    let rotated: Vec<PathBuf> = rotated.collect();
+    [
+        lock_path(paths),
+        stamp_path(paths),
+        super::limits_history::history_path(&data),
+        paths.price_cache.clone(),
+        super::price_refresh::stamp_of(&paths.price_cache),
+        state,
+    ]
+    .into_iter()
+    .chain(logs)
+    .chain(rotated)
+    .collect()
+}
+
+const LOG_FILE: &str = "collector.log";
+/// What `playbook gc` adds to the name of a log it rotated.
+const ROTATED_SUFFIX: &str = ".1";
 const STAMP_FILE: &str = "collector.spawned";
 /// How long one spawn holds off the next, so a crash loop does not spawn on
 /// every prompt.
@@ -419,7 +448,7 @@ pub fn stop(paths: &Paths, _budget: Duration, _may_kill: bool) -> Stopped {
 mod unix {
     use super::{
         lock_state, spawn_window, take_stamp, EnsureOpts, Ensured, LockState, Paths, Stopped,
-        TEST_VARS,
+        LOG_FILE, TEST_VARS,
     };
     use crate::collector::PROBE_DEADLINE;
     use crate::collector::{pid_alive, probe_stream, read_state, state_path, Probe, State};
@@ -464,7 +493,6 @@ mod unix {
             }
         }
     }
-    const LOG_FILE: &str = "collector.log";
 
     /// Starts a collector process.
     pub trait Spawner: Sync {

@@ -53,13 +53,13 @@ pub struct Flags {
     /// Do not install the system prompt. It stores `systemPrompt.enabled` false so `pb cc` starts with Claude Code's own
     #[arg(long, overrides_with = "system_prompt")]
     pub no_system_prompt: bool,
-    /// Answer yes to the telemetry question. Writes the OpenTelemetry variables for the local usage collector into settings.json. Given alone it means `--only telemetry`
-    #[arg(long, overrides_with = "no_telemetry")]
+    /// Retired: setup writes no telemetry variables. Accepted and ignored until 1.0
+    #[arg(long, hide = true, overrides_with = "no_telemetry")]
     pub telemetry: bool,
-    /// Do not write telemetry variables into settings.json
-    #[arg(long, overrides_with = "telemetry")]
+    /// Retired with `--telemetry`
+    #[arg(long, hide = true, overrides_with = "telemetry")]
     pub no_telemetry: bool,
-    /// Retired: playbook starts the collector itself, so no service is installed. Accepted and ignored until 1.0
+    /// Retired: the usage collector was removed. Accepted and ignored until 1.0
     #[arg(long, hide = true, overrides_with = "no_collector_service")]
     pub collector_service: bool,
     /// Retired with `--collector-service`
@@ -124,7 +124,7 @@ pub struct Flags {
         value_name = "PART",
         value_delimiter = ',',
         num_args = 1..,
-        help = "Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON"
+        help = "Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `--only attribution` applies attribution OFF unless you chose ON"
     )]
     pub only: Vec<String>,
     /// Never ask: use the default for every part you did not answer with a flag
@@ -147,7 +147,6 @@ pub struct Choices {
     pub statusline: bool,
     pub security: bool,
     pub system_prompt: bool,
-    pub telemetry: bool,
     pub short_name: bool,
     pub completions: bool,
     /// Whether to turn the policy guard on. Off unless chosen.
@@ -175,7 +174,6 @@ pub(crate) fn part_pair(flags: &Flags, id: &str) -> Option<(bool, bool)> {
         "statusline" => (flags.statusline, flags.no_statusline),
         "security" => (flags.security, flags.no_security),
         "system-prompt" => (flags.system_prompt, flags.no_system_prompt),
-        "telemetry" => (flags.telemetry, flags.no_telemetry),
         "short-name" => (flags.short_name, flags.no_short_name),
         "completions" => (flags.completions, flags.no_completions),
         "policy-guard" => (flags.policy_guard, flags.no_policy_guard),
@@ -185,26 +183,29 @@ pub(crate) fn part_pair(flags: &Flags, id: &str) -> Option<(bool, bool)> {
     })
 }
 
-/// The part `--collector-service` set up until playbook started the
-/// collector itself.
+/// The part `--collector-service` set up until the collector was retired.
 pub const COLLECTOR_SERVICE_PART: &str = "collector-service";
+
+/// The part that pointed Claude Code at the usage collector.
+pub const TELEMETRY_PART: &str = "telemetry";
 
 /// What setup prints for the retired collector-service part.
 pub const COLLECTOR_SERVICE_RETIRED: &str =
-    "the collector service is no longer needed; playbook starts the collector itself";
+    "the collector service is retired and does nothing; the usage collector was removed";
 
 /// Removal: the retired flags and part names below are dropped in 1.0.0. The
 /// flags came from releases up to 0.38.0, and a script or an old install guide
 /// may still pass them, so clap keeps accepting them until then.
 ///
 /// The part names setup took once and now ignores: the launchers ADR 0044
-/// dropped, the disk ballast and the collector service.
-pub const RETIRED_PARTS: [&str; 5] = [
+/// dropped, the disk ballast, the collector service and telemetry.
+pub const RETIRED_PARTS: [&str; 6] = [
     "aliases",
     "claude-override",
     "disk-ballast",
     COLLECTOR_SERVICE_PART,
     "path",
+    TELEMETRY_PART,
 ];
 
 /// One stderr line per retired flag or `--only` name in use, for a terminal.
@@ -215,6 +216,7 @@ pub fn retired_notes(flags: &Flags) -> Vec<String> {
         flags.disk_ballast || flags.no_disk_ballast,
         flags.collector_service || flags.no_collector_service,
         flags.path || flags.no_path,
+        flags.telemetry || flags.no_telemetry,
     ];
     RETIRED_PARTS
         .iter()
@@ -224,6 +226,9 @@ pub fn retired_notes(flags: &Flags) -> Vec<String> {
             COLLECTOR_SERVICE_PART => format!("playbook setup: {COLLECTOR_SERVICE_RETIRED}"),
             "disk-ballast" => format!(
                 "playbook setup: `{id}` is retired and does nothing; the disk feature was removed"
+            ),
+            TELEMETRY_PART => format!(
+                "playbook setup: `{id}` is retired and does nothing; the usage collector was removed"
             ),
             "path" => format!(
                 "playbook setup: `{id}` is retired and does nothing; hook commands name the binary by its folder, so no shell startup file needs a PATH line"
@@ -297,27 +302,14 @@ pub fn only_retired(flags: &Flags) -> bool {
             .all(|n| RETIRED_PARTS.contains(&n.as_str()))
 }
 
-/// The parts `--only` selects. A bare `--telemetry` (no other part flag and
-/// no `--yes`) means `--only telemetry`, so it never runs unrelated parts.
-pub fn only_parts(flags: &Flags) -> Vec<String> {
-    if !flags.only.is_empty() {
-        return flags.only.clone();
-    }
-    let others = catalog::ids()
-        .iter()
-        .any(|id| *id != "telemetry" && part_pair(flags, id).is_some_and(|(on, off)| on || off));
-    if flags.telemetry && !flags.no_telemetry && !others && !flags.yes {
-        return vec!["telemetry".to_string()];
-    }
-    Vec::new()
-}
-
 /// The choices for an `--only` run: the named parts on, every other part off.
 /// `Ok(None)` when `--only` is not in play.
 pub fn only_choices(flags: &Flags) -> Result<Option<Choices>, String> {
-    let named: Vec<String> = only_parts(flags)
-        .into_iter()
+    let named: Vec<String> = flags
+        .only
+        .iter()
         .filter(|n| !RETIRED_PARTS.contains(&n.as_str()))
+        .cloned()
         .collect();
     if named.is_empty() && flags.only.is_empty() {
         return Ok(None);
@@ -357,7 +349,6 @@ pub fn only_choices(flags: &Flags) -> Result<Option<Choices>, String> {
         statusline: has("statusline"),
         security: has("security"),
         system_prompt: has("system-prompt"),
-        telemetry: has("telemetry"),
         short_name: has("short-name"),
         completions: has("completions"),
         policy_guard: has("policy-guard"),
@@ -367,13 +358,6 @@ pub fn only_choices(flags: &Flags) -> Result<Option<Choices>, String> {
         },
         codex_hooks: has("codex-hooks"),
     }))
-}
-
-/// Whether a lone off switch the user set may be replaced: an answer to the
-/// question (a run with no `--yes`), `--only`, or an explicit `--telemetry`.
-/// `--yes` alone never replaces it.
-pub fn replace_off_ok(flags: &Flags, telemetry: bool, only_run: bool) -> bool {
-    telemetry && (flags.telemetry || only_run || !flags.yes)
 }
 
 /// The attribution state a flag picks: `--attribution` is ON, and
@@ -416,8 +400,6 @@ pub fn prompt_may_be_held_off(flags: &Flags, on: bool, asked: bool, only_run: bo
 
 /// What an unattended run found about the parts it leaves off.
 pub struct LeftOff {
-    /// Setup already printed why telemetry is not asked about.
-    pub telemetry_skipped: bool,
     /// `pb cc` would start without the playbook prompt.
     pub prompt_missing: bool,
     /// No `pb` command is on PATH.
@@ -436,10 +418,6 @@ pub fn unattended_lines(flags: &Flags, choices: &Choices, left: &LeftOff) -> Vec
     };
     if undecided(choices.plugin, flags.plugin, flags.no_plugin) {
         lines.push(only("the plugin was not installed or updated", "plugin"));
-    }
-    if undecided(choices.telemetry, flags.telemetry, flags.no_telemetry) && !left.telemetry_skipped
-    {
-        lines.push(only("telemetry was not turned on", "telemetry"));
     }
     if undecided(
         choices.system_prompt,
@@ -568,12 +546,6 @@ pub fn resolve_with(
             catalog::question("system-prompt"),
             settings_default,
         ),
-        telemetry: decide(
-            flags.telemetry,
-            flags.no_telemetry,
-            catalog::question("telemetry"),
-            settings_default,
-        ),
         short_name: decide(
             flags.short_name,
             flags.no_short_name,
@@ -639,7 +611,6 @@ pub fn defaults_notice(stdin_tty: bool, stdout_tty: bool, flags: &Flags) -> Opti
         (flags.hooks, flags.no_hooks),
         (flags.statusline, flags.no_statusline),
         (flags.system_prompt, flags.no_system_prompt),
-        (flags.telemetry, flags.no_telemetry),
         (flags.short_name, flags.no_short_name),
         (flags.completions, flags.no_completions),
         (flags.policy_guard, flags.no_policy_guard),
@@ -649,7 +620,7 @@ pub fn defaults_notice(stdin_tty: bool, stdout_tty: bool, flags: &Flags) -> Opti
     .any(|&(on, off)| pick(on, off).is_none());
     (undecided && stdin_tty && !stdout_tty && !flags.yes && !flags.dry_run).then_some(
         "setup: output is not a terminal, so no questions were asked; the plugin, hooks, status line, \
-         system-prompt, telemetry, short-name, completions and policy-guard parts stay off, attribution is left as it is and the other defaults apply; pass --yes to accept all defaults or the \
+         system-prompt, short-name, completions and policy-guard parts stay off, attribution is left as it is and the other defaults apply; pass --yes to accept all defaults or the \
          --x/--no-x flags (see --explain) to choose",
     )
 }
@@ -726,7 +697,6 @@ mod tests {
                 statusline: false,
                 security: false,
                 system_prompt: false,
-                telemetry: false,
                 short_name: false,
                 completions: false,
                 policy_guard: false,
@@ -750,7 +720,7 @@ mod tests {
             d
         });
         assert!(!c.hooks);
-        assert_eq!(asked.len(), 9, "{asked:?}");
+        assert_eq!(asked.len(), 8, "{asked:?}");
         assert!(asked.iter().all(|q| q != catalog::question("hooks")));
     }
 
@@ -971,7 +941,6 @@ mod tests {
                 statusline: true,
                 security: false,
                 system_prompt: true,
-                telemetry: true,
                 short_name: true,
                 completions: true,
                 policy_guard: false,
@@ -1036,23 +1005,9 @@ mod tests {
     }
 
     #[test]
-    fn yes_turns_telemetry_on_and_no_terminal_without_yes_leaves_it_off() {
-        let yes = Flags {
-            yes: true,
-            ..Flags::default()
-        };
-
-        let with_yes = resolve(&yes, false, false, &mut never);
-        let without = resolve(&Flags::default(), false, false, &mut never);
-
-        assert!(with_yes.telemetry);
-        assert!(!without.telemetry);
-    }
-
-    #[test]
     fn only_runs_the_named_parts_and_nothing_else() {
         let flags = Flags {
-            only: vec!["telemetry".into(), "hooks".into()],
+            only: vec!["statusline".into(), "hooks".into()],
             ..Flags::default()
         };
 
@@ -1063,10 +1018,9 @@ mod tests {
             Choices {
                 plugin: false,
                 hooks: true,
-                statusline: false,
+                statusline: true,
                 security: false,
                 system_prompt: false,
-                telemetry: true,
                 short_name: false,
                 completions: false,
                 policy_guard: false,
@@ -1202,7 +1156,7 @@ mod tests {
         let err = only_choices(&flags).unwrap_err();
 
         assert!(
-            err.contains("unknown part `nope`") && err.contains("telemetry"),
+            err.contains("unknown part `nope`") && err.contains("hooks"),
             "{err}"
         );
     }
@@ -1210,12 +1164,12 @@ mod tests {
     #[test]
     fn only_conflicts_with_the_no_flag_of_a_named_part_and_with_a_flag_for_an_unnamed_one() {
         let named = Flags {
-            only: vec!["telemetry".into()],
-            no_telemetry: true,
+            only: vec!["statusline".into()],
+            no_statusline: true,
             ..Flags::default()
         };
         let unnamed = Flags {
-            only: vec!["telemetry".into()],
+            only: vec!["statusline".into()],
             hooks: true,
             ..Flags::default()
         };
@@ -1223,50 +1177,8 @@ mod tests {
         let a = only_choices(&named).unwrap_err();
         let b = only_choices(&unnamed).unwrap_err();
 
-        assert!(a.contains("conflicts with --no-telemetry"), "{a}");
+        assert!(a.contains("conflicts with --no-statusline"), "{a}");
         assert!(b.contains("--hooks is not in --only"), "{b}");
-    }
-
-    #[test]
-    fn a_bare_telemetry_flag_means_only_telemetry_but_not_beside_other_flags() {
-        let bare = Flags {
-            telemetry: true,
-            ..Flags::default()
-        };
-        let beside = Flags {
-            telemetry: true,
-            hooks: true,
-            ..Flags::default()
-        };
-        let with_yes = Flags {
-            telemetry: true,
-            yes: true,
-            ..Flags::default()
-        };
-
-        assert_eq!(only_parts(&bare), vec!["telemetry".to_string()]);
-        assert!(only_parts(&beside).is_empty());
-        assert!(only_parts(&with_yes).is_empty());
-    }
-
-    #[test]
-    fn replacing_an_off_switch_needs_an_answer_an_explicit_flag_or_only_but_not_yes_alone() {
-        let plain = Flags::default();
-        let yes = Flags {
-            yes: true,
-            ..Flags::default()
-        };
-        let yes_flag = Flags {
-            yes: true,
-            telemetry: true,
-            ..Flags::default()
-        };
-
-        assert!(replace_off_ok(&plain, true, false));
-        assert!(!replace_off_ok(&yes, true, false));
-        assert!(replace_off_ok(&yes_flag, true, false));
-        assert!(replace_off_ok(&yes, true, true));
-        assert!(!replace_off_ok(&plain, false, false));
     }
 
     fn all_off() -> Choices {
@@ -1276,7 +1188,6 @@ mod tests {
             statusline: false,
             security: false,
             system_prompt: false,
-            telemetry: false,
             short_name: false,
             completions: false,
             policy_guard: false,
@@ -1314,7 +1225,6 @@ mod tests {
     #[test]
     fn an_unattended_run_names_each_undecided_part_it_left_off() {
         let left = LeftOff {
-            telemetry_skipped: false,
             prompt_missing: true,
             pb_missing: true,
             attribution_on: false,
@@ -1322,13 +1232,12 @@ mod tests {
 
         let lines = unattended_lines(&Flags::default(), &all_off(), &left);
 
-        assert_eq!(lines.len(), 5, "{lines:?}");
+        assert_eq!(lines.len(), 4, "{lines:?}");
         assert!(lines[0].contains("--only plugin"), "{lines:?}");
-        assert!(lines[1].contains("--only telemetry"), "{lines:?}");
-        assert!(lines[2].contains("--only system-prompt"), "{lines:?}");
-        assert!(lines[3].contains("--only short-name"), "{lines:?}");
+        assert!(lines[1].contains("--only system-prompt"), "{lines:?}");
+        assert!(lines[2].contains("--only short-name"), "{lines:?}");
         assert!(
-            lines[4].contains("hooks, status line and attribution off"),
+            lines[3].contains("hooks, status line and attribution off"),
             "{lines:?}"
         );
     }
@@ -1337,13 +1246,11 @@ mod tests {
     fn an_unattended_run_stays_quiet_about_parts_a_flag_or_the_disk_decided() {
         let flags = Flags {
             no_plugin: true,
-            no_telemetry: true,
             no_hooks: true,
             no_statusline: true,
             ..Flags::default()
         };
         let left = LeftOff {
-            telemetry_skipped: false,
             prompt_missing: false,
             pb_missing: false,
             attribution_on: true,

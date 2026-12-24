@@ -35,7 +35,7 @@ pub fn enabled(home: &Path) -> bool {
     )
 }
 
-fn stamp_of(cache: &Path) -> PathBuf {
+pub(crate) fn stamp_of(cache: &Path) -> PathBuf {
     cache.with_extension(STAMP_EXTENSION)
 }
 

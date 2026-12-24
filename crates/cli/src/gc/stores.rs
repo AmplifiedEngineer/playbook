@@ -21,6 +21,8 @@ pub const AGE_WALK_MAX_ENTRIES: usize = 10_000;
 /// How deep the leftover search goes below its root.
 pub const SCAN_MAX_DEPTH: usize = 6;
 const SECS_PER_DAY: i64 = 86_400;
+/// The file the retired usage dashboard kept its history in.
+const USAGE_HISTORY_FILE: &str = "usage.db";
 /// Markers that a storage migration leaves behind.
 const LEFTOVER_NAMES: [&str; 2] = [".copied", "MOVED.txt"];
 
@@ -242,8 +244,44 @@ pub fn small_stores(home: &Path) -> Vec<Store> {
             GATE_DB_IDLE_DAYS,
         ),
         log_store(home),
+        usage_history_store(home),
         build_output_store(),
     ]
+}
+
+/// The database of the retired usage dashboard. It holds the user's own
+/// history, so gc names it and never removes it.
+fn usage_history_store(home: &Path) -> Store {
+    let mut store = store(
+        "retired usage history",
+        data_dir_from(home),
+        scan_usage_history,
+        0,
+    );
+    store.action = Action::ReportOnly;
+    store
+}
+
+fn scan_usage_history(store: &Store, _now: i64) -> Vec<Item> {
+    let mut items = Vec::new();
+    for root in &store.roots {
+        let path = root.join(USAGE_HISTORY_FILE);
+        let Some(walked) = walk(&path) else {
+            continue;
+        };
+        items.push(Item {
+            path,
+            bytes: walked.bytes,
+            newest_mtime: walked.newest_mtime,
+            also: Vec::new(),
+            due: Some(Due {
+                reason: "no longer used; delete it by hand if you do not need the history"
+                    .to_string(),
+                retain_days: store.limits.retain_days,
+            }),
+        });
+    }
+    items
 }
 
 /// The logs the playbook writes under its data folder. The size limit is in
@@ -303,6 +341,21 @@ mod tests {
             .filter(|item| item.due.is_some())
             .map(|item| item.path.as_path())
             .collect()
+    }
+
+    #[test]
+    fn the_retired_usage_history_is_listed_and_only_reported() {
+        let home = scratch("stores-usage-history");
+        let store = usage_history_store(&home);
+        assert!(store.items(NOW).is_empty());
+        let db = data_dir_from(&home).join(USAGE_HISTORY_FILE);
+        fs::create_dir_all(db.parent().unwrap()).unwrap();
+        fs::write(&db, "x").unwrap();
+
+        let items = store.items(NOW);
+
+        assert_eq!(store.action, Action::ReportOnly);
+        assert_eq!(due_paths(&items), vec![db.as_path()]);
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //! the part catalog its wizard is built from.
 
 use clap::CommandFactory;
-use playbook::init::{catalog, choices, telemetry, wizard};
+use playbook::init::{catalog, choices, wizard};
 use playbook::Cli;
 use std::fs;
 use std::path::PathBuf;
@@ -148,31 +148,6 @@ fn the_question_table_matches_the_wizard() {
         let default = if part.default_on { "Yes" } else { "No" };
         assert_eq!(row[4], default, "{id}: default");
         assert_eq!(row[5], wizard::decline_line(id), "{id}: the line for a no");
-    }
-}
-
-/// The starts of the lines that skip the telemetry question. Older binaries
-/// word the rest of the line differently, so the command matches on these.
-const SKIP_PREFIXES: [&str; 2] = ["telemetry: already", "telemetry: switched off"];
-
-#[test]
-fn the_command_spots_every_telemetry_skip_line() {
-    let md = setup_md();
-    for prefix in SKIP_PREFIXES {
-        assert!(
-            md.contains(&format!("`{prefix}`")),
-            "setup.md must name `{prefix}`"
-        );
-    }
-    for line in [
-        telemetry::ENABLED_LINE,
-        telemetry::SET_UP_LINE,
-        telemetry::OFF_ELSEWHERE_LINE,
-    ] {
-        assert!(
-            SKIP_PREFIXES.iter().any(|p| line.starts_with(p)),
-            "no prefix in setup.md matches: {line}"
-        );
     }
 }
 

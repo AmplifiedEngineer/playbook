@@ -80,21 +80,6 @@ pub fn settings_changes(before: &Value, after: &Value) -> Vec<(&'static str, Str
                 let added = hook_entries(after).difference(&was).count();
                 out.push(("hooks", format!("add {added} hook entries")));
             }
-            ("env", old_env) => {
-                // Only the telemetry part writes `env` entries.
-                let no_env = serde_json::Map::new();
-                let old_env = old_env.and_then(Value::as_object).unwrap_or(&no_env);
-                for (k, v) in new.as_object().into_iter().flatten() {
-                    if old_env.get(k) != Some(v) {
-                        let verb = if old_env.contains_key(k) {
-                            "change"
-                        } else {
-                            "add"
-                        };
-                        out.push(("telemetry", format!("{verb} env.{k}")));
-                    }
-                }
-            }
             (_, None) => out.push((part_of_key(key), format!("add {key}"))),
             (_, Some(_)) => out.push((part_of_key(key), format!("change {key}"))),
         }
@@ -186,9 +171,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
         hooks: paths.hooks,
         statusline: paths.statusline,
         security: paths.security,
-        telemetry: paths.telemetry,
-        telemetry_replace_off: paths.telemetry_replace_off,
-        tool_details: crate::init::telemetry::ToolDetailsMode::Default,
         only: paths.only,
         short_name: paths.short_name,
         policy_guard: false,
@@ -200,17 +182,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
     };
     let epoch = crate::common::time::now_epoch_secs();
     let (settings_step, hooks_step) = run::settings_and_hooks_steps(&scratch_paths, epoch);
-    // The preview must show the answer a real run keeps.
-    if let Some(stored) = crate::init::telemetry::stored_tool_details(&paths.home) {
-        let _ = crate::config::write::set(
-            crate::config::write::Tier::Global,
-            crate::init::telemetry::TOOL_DETAILS_SETTING,
-            &serde_json::Value::Bool(stored),
-            &sh,
-            None,
-        );
-    }
-    let telemetry_step = run::telemetry_step(&scratch_paths, epoch);
     let attribution_step = run::attribution_step(&scratch_paths, epoch);
     let short_line =
         crate::init::pb_link::preview(scratch_paths.short_name, scratch_paths.pb_target.as_ref());
@@ -237,7 +208,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
         ("statusline", choices.statusline),
         ("security", choices.security),
         ("system-prompt", choices.system_prompt),
-        ("telemetry", choices.telemetry),
         ("short-name", choices.short_name),
         ("completions", choices.completions),
         ("policy-guard", choices.policy_guard),
@@ -288,7 +258,6 @@ pub fn dry_run(paths: &InitPaths, choices: &Choices) -> String {
                     mine
                 }
             }
-            "telemetry" => own_key_lines(&changes, id, &settings_file, &telemetry_step),
             "attribution" => own_key_lines(&changes, id, &settings_file, &attribution_step),
             "short-name" => vec![format!("pb: {short_line}")],
             "completions" => completions_lines(

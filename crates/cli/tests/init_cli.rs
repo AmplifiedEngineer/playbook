@@ -289,10 +289,7 @@ fn yes_turns_every_part_on_in_a_scratch_home() {
     let settings = sb.read(".claude/settings.json");
     assert!(settings.contains("playbook hook"), "hooks");
     assert!(settings.contains("playbook statusline"), "status line");
-    assert!(
-        settings.contains("OTEL_EXPORTER_OTLP_ENDPOINT"),
-        "telemetry"
-    );
+    assert!(!settings.contains("OTEL_"), "telemetry");
     assert!(settings.contains("\"attribution\""), "attribution OFF");
     assert!(
         !sb.path(".zshenv").exists(),

@@ -901,7 +901,7 @@ fn every_fixture_renders_the_same_bytes_on_two_runs() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// ---- rate limit history ----------------------------------------------------
+// ---- rate limit reading ----------------------------------------------------
 
 fn statusline_status(home: &Path, payload: &str) -> std::process::ExitStatus {
     use std::io::Write;
@@ -927,7 +927,7 @@ fn statusline_status(home: &Path, payload: &str) -> std::process::ExitStatus {
 }
 
 #[test]
-fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
+fn a_reading_is_kept_and_writes_no_history_file() {
     let s = Scratch::new();
     let data = s.0.join(".ae/playbook/data");
     // The window must still be open, or the merge ignores the reading.
@@ -940,12 +940,10 @@ fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
     );
 
     assert!(statusline_status(&s.0, &body).success());
-    assert!(statusline_status(&s.0, &body).success());
 
-    let history = std::fs::read_to_string(data.join("rate_limits.jsonl")).unwrap();
-    assert_eq!(history.lines().count(), 1, "{history}");
-    assert!(history.contains(r#""five_hour":55.4"#), "{history}");
-    assert!(!history.contains("sess-full"), "{history}");
+    let kept = std::fs::read_to_string(data.join("rate_limits.json")).unwrap();
+    assert!(kept.contains("55.4"), "{kept}");
+    assert!(!data.join("rate_limits.jsonl").exists());
 }
 
 #[test]
@@ -960,32 +958,6 @@ fn an_unwritable_data_folder_still_exits_zero() {
 
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert!(status.success(), "{status:?}");
-}
-
-#[test]
-fn a_history_file_that_cannot_be_appended_to_still_exits_zero_and_is_left_alone() {
-    use std::os::unix::fs::PermissionsExt;
-    let s = Scratch::new();
-    let data = s.0.join(".ae/playbook/data");
-    std::fs::create_dir_all(&data).unwrap();
-    let file = data.join("rate_limits.jsonl");
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let before = format!(
-        "{{\"t\":{},\"five_hour\":1.0,\"seven_day\":null}}\n",
-        secs - 1000
-    );
-    std::fs::write(&file, &before).unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
-    // a user that can write anyway (root) is not the case under test
-    let can_write = std::fs::OpenOptions::new().append(true).open(&file).is_ok();
-
-    let status = statusline_status(&s.0, &payload(&s.0, FULL));
-
-    assert!(status.success(), "{status:?}");
-    assert!(can_write || std::fs::read_to_string(&file).unwrap() == before);
 }
 
 // ---- line 4: budget projections --------------------------------------------

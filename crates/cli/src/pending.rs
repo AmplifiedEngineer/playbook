@@ -82,8 +82,9 @@ fn reason(slug: &str) -> Option<&'static str> {
         migrate::PROMPT_DEFAULT_MIGRATION => {
             "pb cc sessions start without the playbook system prompt until it is installed or turned off"
         }
-        migrate::TOOL_DETAILS_MIGRATION => {
-            "pbtop shows every skill of a third party plugin as one row with its name hidden"
+        migrate::TOOL_DETAILS_MIGRATION => "the question this asked is retired",
+        migrate::TELEMETRY_KEYS_MIGRATION => {
+            "Claude Code sends telemetry to a collector that playbook no longer runs"
         }
         migrate::PATH_BLOCK_MIGRATION => {
             "a shell start-up file still sets PATH to the playbook folder from an older setup"
