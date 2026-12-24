@@ -19,7 +19,7 @@
 #            before the tag, or before the draft when it starts at publish;
 #   tag      create the tag vX.Y.Z on the merged commit with the igorjs app
 #            token, which the "Protect release tags" ruleset lets through;
-#   publish  build the five targets, attach the assets to a draft release,
+#   publish  build the four targets, attach the assets to a draft release,
 #            write SHA256SUMS, attest, publish the release as the latest,
 #            then download it again and check it.
 #   notes    add a model-written summary above the list in the release body.
@@ -32,25 +32,23 @@
 #
 # Dry run: `dry_run=true` plans, shows the changes the release pull request
 # and the downstream pull requests would make, checks the app tokens with
-# read-only calls, runs the macOS gate, and builds the five targets from main.
+# read-only calls, runs the macOS gate, and builds the four targets from main.
 # It opens, tags, uploads and publishes nothing.
 #
-# Five targets, built on the host that matches them:
+# Four targets, built on the host that matches them:
 #   aarch64-apple-darwin        macos-latest, native
-#   x86_64-apple-darwin         macos-latest, cross
 #   x86_64-unknown-linux-musl   ubuntu-latest, native musl-gcc + rust-lld
 #   aarch64-unknown-linux-musl  ubuntu-24.04-arm, native musl-gcc + rust-lld
 #   x86_64-pc-windows-msvc      windows-latest
 # Each target gives three assets: the raw `playbook` binary,
 # pbtop-X.Y.Z-<target>.tar.gz with pbtop alone and
-# pbsync-X.Y.Z-<target>.tar.gz with pbsync alone. The four unix targets add a
+# pbsync-X.Y.Z-<target>.tar.gz with pbsync alone. The three unix targets add a
 # fourth, pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
 #
 # rusqlite's `bundled` feature compiles SQLite's C source and needs a real C
 # compiler, which is why both musl legs install `musl-tools` and still link
 # with rust-lld. Neither leg cross-compiles C code. `codesign --force` covers
-# the native macOS binary, which the linker already signs, and the cross-built
-# one, which comes out unsigned.
+# the macOS binary.
 
 name: release
 
@@ -427,8 +425,6 @@ jobs:
         include:
           - target: aarch64-apple-darwin
             os: macos-latest
-          - target: x86_64-apple-darwin
-            os: macos-latest
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
             linker: rust-lld
@@ -547,24 +543,21 @@ jobs:
           mkdir -p dist
           # Each binary must run and report the version, before anything is
           # uploaded. A dry run builds main, which still has the version
-          # before the release. The x86_64 macOS binary is cross built and
-          # cannot run on the arm64 runner.
+          # before the release.
           want="$VERSION"
           if [ "$DRY_RUN" = true ]; then want="$(scripts/check-plugin.sh cargo-version)"; fi
           bins="playbook pbtop pbsync"
           if [ "$RUNNER_OS" != Windows ]; then bins="$bins pbdoc"; fi
-          if [ "$TARGET" != x86_64-apple-darwin ]; then
-            for b in $bins; do
-              out="$("$dir/$b$EXT" --version)"
-              [ "${out##* }" = "$want" ] \
-                || { echo "::error::$b --version says '$out', not $want." >&2; exit 1; }
-            done
-            # playbook sync forwards to the pbsync beside it. With sync off,
-            # status makes no network call and must exit 0.
-            sync_home="$(mktemp -d)"
-            HOME="$sync_home" USERPROFILE="$sync_home" "$dir/playbook$EXT" sync status \
-              || { echo "::error::playbook sync status failed beside the built pbsync." >&2; exit 1; }
-          fi
+          for b in $bins; do
+            out="$("$dir/$b$EXT" --version)"
+            [ "${out##* }" = "$want" ] \
+              || { echo "::error::$b --version says '$out', not $want." >&2; exit 1; }
+          done
+          # playbook sync forwards to the pbsync beside it. With sync off,
+          # status makes no network call and must exit 0.
+          sync_home="$(mktemp -d)"
+          HOME="$sync_home" USERPROFILE="$sync_home" "$dir/playbook$EXT" sync status \
+            || { echo "::error::playbook sync status failed beside the built pbsync." >&2; exit 1; }
           cp "$dir/playbook$EXT" "dist/playbook-$VERSION-$TARGET$EXT"
           # bsdtar on macOS adds a ._name AppleDouble entry for a file with
           # extended attributes, which the updater refuses. Keep it out.
@@ -717,7 +710,7 @@ jobs:
             || { echo "::error::$TAG is not a draft. Nothing is published." >&2; exit 1; }
           mkdir -p dist && cd dist
           # The binaries, the pbtop and pbsync archives and the pbdoc archives
-          # of the four unix targets.
+          # of the three unix targets.
           for p in "playbook-$VERSION-*" "pbtop-$VERSION-*" "pbsync-$VERSION-*" "pbdoc-$VERSION-*"; do
             gh release download "$TAG" --pattern "$p" --clobber
           done
@@ -728,7 +721,7 @@ jobs:
             exit 1
           fi
           # One pbdoc archive per unix target, none for Windows.
-          for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+          for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
             [ -f "pbdoc-$VERSION-$t.tar.gz" ] \
               || { echo "::error::pbdoc-$VERSION-$t.tar.gz is missing. Refusing to publish a partial release." >&2; exit 1; }
           done
@@ -939,7 +932,7 @@ jobs:
           if [ "$DRY_RUN" = true ]; then
             sums="$RUNNER_TEMP/sums"
             mkdir -p "$sums"
-            for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+            for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
               for a in "playbook-$VERSION-$t" "pbtop-$VERSION-$t.tar.gz" "pbsync-$VERSION-$t.tar.gz" "pbdoc-$VERSION-$t.tar.gz"; do
                 printf '%s  %s\n' "$(printf '%s' "$a" | sha256sum | cut -d' ' -f1)" "$a"
               done
@@ -1404,7 +1397,7 @@ jobs:
           set -euo pipefail
           rel="$RUNNER_TEMP/rel"
           mkdir -p "$rel"
-          targets="x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-apple-darwin aarch64-apple-darwin"
+          targets="x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin"
           echo "sha=" >> "$GITHUB_OUTPUT"
           echo "skip=false" >> "$GITHUB_OUTPUT"
           flake=downstream/nix/flake.nix

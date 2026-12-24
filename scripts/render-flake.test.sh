@@ -24,7 +24,6 @@ sri_of() { printf 'sha256-%s' "$(hex_of "$1" | xxd -r -p | base64)"; }
 
 T_LINUX_X=x86_64-unknown-linux-musl
 T_LINUX_A=aarch64-unknown-linux-musl
-T_DARWIN_X=x86_64-apple-darwin
 T_DARWIN_A=aarch64-apple-darwin
 
 # new_case <name>: makes $TMP/<name> with a flake.nix, sets CASE.
@@ -39,7 +38,6 @@ new_case() {
       version = "0.0.0";
       x86_64-linux = "sha256-AAAA";
       aarch64-linux = "sha256-AAAA";
-      x86_64-darwin = "sha256-AAAA";
       aarch64-darwin = "sha256-AAAA";
     };
   in releases;
@@ -54,10 +52,9 @@ sums_full() {
   {
     printf '%s  playbook-%s-%s\n' "$(hex_of a)" "$v" "$T_DARWIN_A"
     printf '%s  playbook-%s-%s\n' "$(hex_of b)" "$v" "$T_LINUX_A"
-    printf '%s  playbook-%s-%s\n' "$(hex_of c)" "$v" "$T_DARWIN_X"
     printf '%s  playbook-%s-x86_64-pc-windows-msvc.exe\n' "$(hex_of w)" "$v"
     printf '%s *playbook-%s-%s\n' "$(hex_of d)" "$v" "$T_LINUX_X"
-    for t in "$T_DARWIN_A" "$T_LINUX_A" "$T_DARWIN_X" "$T_LINUX_X"; do
+    for t in "$T_DARWIN_A" "$T_LINUX_A" "$T_LINUX_X"; do
       printf '%s  pbtop-%s-%s.tar.gz\n' "$(hex_of "p$t")" "$v" "$t"
     done
     printf '%s  release-notes.json\n' "$(hex_of n)"
@@ -82,7 +79,7 @@ got="$("$SCRIPT" sri e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b785
 [ "$got" = 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' ] || fail "sri vector: $got"
 ok
 
-# 2 and 6a. A full-shape SHA256SUMS: only the four Nix hashes are used, each in
+# 2 and 6a. A full-shape SHA256SUMS: only the three Nix hashes are used, each in
 # its own slot, with both the "  " and " *" separators.
 new_case full
 sums_full 1.2.3 "$CASE/SHA256SUMS"
@@ -90,9 +87,8 @@ sums_full 1.2.3 "$CASE/SHA256SUMS"
 grep -qF 'version = "1.2.3";' "$CASE/flake.nix" || fail "version not rendered"
 grep -qF "x86_64-linux = \"$(sri_of d)\";" "$CASE/flake.nix" || fail "x86_64-linux hash"
 grep -qF "aarch64-linux = \"$(sri_of b)\";" "$CASE/flake.nix" || fail "aarch64-linux hash"
-grep -qF "x86_64-darwin = \"$(sri_of c)\";" "$CASE/flake.nix" || fail "x86_64-darwin hash"
 grep -qF "aarch64-darwin = \"$(sri_of a)\";" "$CASE/flake.nix" || fail "aarch64-darwin hash"
-[ "$(grep -c 'sha256-' "$CASE/flake.nix")" -eq 4 ] || fail "expected 4 hashes"
+[ "$(grep -c 'sha256-' "$CASE/flake.nix")" -eq 3 ] || fail "expected 3 hashes"
 grep -qF '# render-flake.sh rewrites' "$CASE/flake.nix" || fail "the head of the file changed"
 [ "$(tail -n 3 "$CASE/flake.nix")" = "$(printf '    };\n  in releases;\n}')" ] || fail "the tail of the file changed"
 ok

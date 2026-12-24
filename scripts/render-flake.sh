@@ -2,13 +2,13 @@
 # SPDX-FileCopyrightText: 2026 Igor Santos
 # SPDX-License-Identifier: Apache-2.0
 #
-# render-flake.sh: sets the version and the four binary hashes of flake.nix
+# render-flake.sh: sets the version and the three binary hashes of flake.nix
 # from the SHA256SUMS of a release.
 #
 #   render-flake.sh <version> <SHA256SUMS> <flake.nix>
 #     Rewrites the `releases = { ... };` block of <flake.nix> in place and
 #     nothing else. It reads only the lines for playbook-<version>-<target>
-#     of the four Nix targets and ignores every other line. A file name may
+#     of the three Nix targets and ignores every other line. A file name may
 #     follow the hash after two spaces or after " *". It refuses, with exit 1
 #     and a message, an empty file, a missing or duplicate target, a line
 #     without a hash, a hash that is not 64 hex digits, a version that is not
@@ -22,12 +22,11 @@ set -euo pipefail
 fail() { echo "FAIL $*" >&2; exit 1; }
 
 # The Nix system and the release target of each binary.
-SYSTEMS="x86_64-linux aarch64-linux x86_64-darwin aarch64-darwin"
+SYSTEMS="x86_64-linux aarch64-linux aarch64-darwin"
 target_of() {
   case "$1" in
     x86_64-linux) echo x86_64-unknown-linux-musl ;;
     aarch64-linux) echo aarch64-unknown-linux-musl ;;
-    x86_64-darwin) echo x86_64-apple-darwin ;;
     aarch64-darwin) echo aarch64-apple-darwin ;;
   esac
 }

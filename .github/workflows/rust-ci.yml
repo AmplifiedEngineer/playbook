@@ -777,7 +777,7 @@ jobs:
             target
           key: ${{ steps.cargo.outputs.cache-primary-key }}
 
-  # release.yml builds five targets, but nothing else ever compiled for
+  # release.yml builds four targets, but nothing else ever compiled for
   # Windows, so `std::os::unix` reached the lib unnoticed and every Windows
   # release leg failed on the first tag ever pushed. This lane guards exactly
   # what release.yml builds (lib and bin, not tests) on the one platform the

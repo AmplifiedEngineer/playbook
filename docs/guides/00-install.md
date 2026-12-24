@@ -159,7 +159,7 @@ nix profile install github:amplifiedengineer/nix#playbook
 playbook setup
 ```
 
-The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/nix). It fetches the release binary for `x86_64-linux`, `aarch64-linux`, `x86_64-darwin` or `aarch64-darwin` and checks it against a fixed hash. It has two outputs, `playbook` and `pbtop`, so `nix run github:amplifiedengineer/nix#pbtop` starts the dashboard. After each release a pull request in that repository moves `flake.nix` to the new version, so `main` is one release behind for a short while. A tag does not help here, because the flake has no release tags. To pin a version, use the merge commit of the `chore(release): nix flake X.Y.Z` pull request, for example `github:amplifiedengineer/nix/<commit>#playbook`. To roll back, pin the commit of the earlier flake pull request. Each release runs the flake on Linux and macOS after the pull request merges. A Nix install is read-only. The automatic update shows a notice that the install directory is not writable, and `playbook upgrade` stops with "cannot write to" the store path. Update with `nix profile upgrade playbook` instead. Your config is not touched.
+The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/nix). It fetches the release binary for `x86_64-linux`, `aarch64-linux` or `aarch64-darwin` and checks it against a fixed hash. It has two outputs, `playbook` and `pbtop`, so `nix run github:amplifiedengineer/nix#pbtop` starts the dashboard. After each release a pull request in that repository moves `flake.nix` to the new version, so `main` is one release behind for a short while. A tag does not help here, because the flake has no release tags. To pin a version, use the merge commit of the `chore(release): nix flake X.Y.Z` pull request, for example `github:amplifiedengineer/nix/<commit>#playbook`. To roll back, pin the commit of the earlier flake pull request. Each release runs the flake on Linux and macOS after the pull request merges. A Nix install is read-only. The automatic update shows a notice that the install directory is not writable, and `playbook upgrade` stops with "cannot write to" the store path. Update with `nix profile upgrade playbook` instead. Your config is not touched.
 
 ### Optional: pbtop alone
 
@@ -187,7 +187,6 @@ Then run `pbtop`. The [pbtop page](../pbtop.md) covers the flags, the views, the
    | Platform | Asset |
    |---|---|
    | macOS, Apple silicon | `playbook-<version>-aarch64-apple-darwin` |
-   | macOS, Intel | `playbook-<version>-x86_64-apple-darwin` |
    | Linux, x86_64 | `playbook-<version>-x86_64-unknown-linux-musl` |
    | Linux, arm64 | `playbook-<version>-aarch64-unknown-linux-musl` |
    | Windows (experimental) | `playbook-<version>-x86_64-pc-windows-msvc.exe` |

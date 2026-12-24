@@ -151,14 +151,14 @@ _fetch() {
 }
 
 # Sets TARGET to this machine's release target. macOS reports arm64, never
-# aarch64. Under Rosetta, uname -m reports x86_64, and that binary runs there.
+# aarch64.
 release_target() {
     local version="$1" os arch
     os="$(uname -s)"
     arch="$(uname -m)"
     case "$os-$arch" in
         Darwin-arm64)  TARGET="aarch64-apple-darwin" ;;
-        Darwin-x86_64) TARGET="x86_64-apple-darwin" ;;
+        Darwin-x86_64) die "unsupported platform: Intel Macs have no release binary" ;;
         Linux-aarch64) TARGET="aarch64-unknown-linux-musl" ;;
         Linux-x86_64)  TARGET="x86_64-unknown-linux-musl" ;;
         *) die "unsupported platform: $os $arch (a Windows binary is published as playbook-${version}-x86_64-pc-windows-msvc.exe, but this bash installer cannot select it)" ;;
