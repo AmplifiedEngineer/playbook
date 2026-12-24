@@ -98,7 +98,6 @@ pub fn run(payload: &Payload) {
     }
     clear_statusline_cache();
     record_session_start(payload, &home);
-    ensure_telemetry_collector();
     // Headless runs (CI, `claude -p`) have no stale worktrees, no person to nudge,
     // and no handoff to consume: they get the tool map and the auto mode note,
     // and memory only when it is opted in.
@@ -117,11 +116,6 @@ pub fn run(payload: &Payload) {
     };
     for line in heal_line(&home).into_iter().chain(plugin_lines) {
         push_message_line(&mut system_message, &line);
-    }
-    if !headless {
-        if let Some(line) = missing_keys_line(&home) {
-            push_message_line(&mut system_message, line);
-        }
     }
     append_auto_mode_note(&mut extra_context);
     // Always on, headless included: skills ask for a task by name, and this map
@@ -249,24 +243,6 @@ fn plugin_update_lines(home: &str) -> Vec<String> {
         lines
     })
     .unwrap_or_default()
-}
-
-/// The warning for a session that started without the OpenTelemetry keys, or
-/// nothing. A panic is dropped so the hook cannot fail.
-fn missing_keys_line(home: &str) -> Option<&'static str> {
-    std::panic::catch_unwind(|| crate::cc::telemetry::missing_keys_line(Path::new(home)))
-        .ok()
-        .flatten()
-}
-
-/// Starts the telemetry collector when Claude Code's settings point at it and
-/// none runs at this version, so plain `claude` sessions reach it. It waits a
-/// short, fixed time at most and never fails the hook: any panic or error is
-/// dropped, and the collector writes its own messages to `collector.log`.
-fn ensure_telemetry_collector() {
-    let _ = std::panic::catch_unwind(|| {
-        crate::cc::telemetry::ensure_for(crate::cc::telemetry::Trigger::SessionStart)
-    });
 }
 
 /// Tells the model it is running unattended and tells the user how to turn

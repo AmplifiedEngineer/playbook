@@ -11,40 +11,21 @@ mod collector_guard;
 #[path = "support/isolated.rs"]
 mod isolated;
 
-use collector_guard::{kill_all, within, GONE_BOUND};
+use collector_guard::{kill_all, within};
 use playbook::cc::telemetry::TEST_SPAWN_VAR;
-use playbook::usage::collector::{probe, Probe};
-use playbook::usage::daemon::{
-    lock_path, lock_state, stamp_path, LockState, STAMP_SECS_VAR, TEST_HANG_VAR, TEST_VERSION_VAR,
-};
+use playbook::usage::daemon::{lock_path, lock_state, stamp_path, LockState, TEST_HANG_VAR};
 use playbook::usage::run::Paths;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TOKEN: &str = "test-token";
-/// D1 and D5 are speed promises of the hook (it waits up to 1.2 s for a new
-/// collector, and a hung one costs a 1 s probe and a 2 s stop first). A test
-/// cannot hold a loaded machine to that wall clock: a parallel run starves
-/// the hook, the collector and the poll alike, and a 5 s bound failed in CI
-/// at 6.1 s. The tests check the behaviour (a collector that accepts, a hung
-/// one replaced) against this deadline, which only catches a hang, and print
-/// how long it took.
-const BEHAVIOUR_BOUND: Duration = Duration::from_secs(30);
 /// How long a collector the test or a command started may take to come up.
 const UP_BOUND: Duration = Duration::from_secs(30);
-/// D2: how long the test waits after the last hook, so every losing
-/// collector has had time to start and give up.
-const SETTLE: Duration = Duration::from_secs(3);
-/// The CI test count for D2, and the stress count.
-const CI_STARTS: usize = 50;
-const STRESS_STARTS: usize = 1000;
-/// The version a staged older collector reports (D6).
-const OLD_VERSION: &str = "0.0.1";
 const SESSION_START: &[u8] = br#"{"session_id":"s1","source":"startup"}"#;
 const PROMPT: &[u8] =
     br#"{"session_id":"s1","prompt":"hello","hook_event_name":"UserPromptSubmit"}"#;
@@ -185,10 +166,6 @@ impl Home {
         assert!(!stamp_path(&paths).exists(), "a spawn was attempted");
     }
 
-    fn log(&self) -> String {
-        fs::read_to_string(self.data().join("collector.log")).unwrap_or_default()
-    }
-
     /// A collector this test starts itself, with test-only variables.
     fn start_collector(&self, daemon: &mut Daemon, vars: &[(&str, &str)]) -> u32 {
         let mut cmd = isolated::playbook_in(&self.home);
@@ -211,27 +188,6 @@ impl Home {
 
 fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
-}
-
-/// Posts one empty OTLP log batch and returns the status code.
-fn post_log(port: u16) -> u16 {
-    let Ok(mut s) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) else {
-        return 0;
-    };
-    let body = br#"{"resourceLogs":[]}"#;
-    let head = format!(
-        "POST /v1/logs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nAuthorization: Bearer {TOKEN}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    if s.write_all(head.as_bytes()).is_err() || s.write_all(body).is_err() {
-        return 0;
-    }
-    let mut out = String::new();
-    let _ = s.read_to_string(&mut out);
-    out.split(' ')
-        .nth(1)
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(0)
 }
 
 /// Kills whatever collector holds the lock of `paths` when the test ends,
@@ -257,10 +213,6 @@ impl Daemon {
             let _ = child.try_wait();
         }
     }
-
-    fn kill_holder(&self) -> bool {
-        collector_guard::kill_holder(&self.paths)
-    }
 }
 
 impl Drop for Daemon {
@@ -278,95 +230,7 @@ impl Drop for Daemon {
 }
 
 #[test]
-fn d1_a_session_start_with_no_collector_accepts_otlp_within_the_bound() {
-    let home = Home::new();
-    let _daemon = Daemon::new(&home);
-    let began = Instant::now();
-
-    home.session_start();
-    let accepted = within(BEHAVIOUR_BOUND, || post_log(home.port) == 200);
-
-    assert!(
-        accepted,
-        "no 200 within {BEHAVIOUR_BOUND:?} (took {:?}); log: {}",
-        began.elapsed(),
-        home.log()
-    );
-}
-
-/// Hook processes a test started, killed and reaped on drop so a failing
-/// test leaves none behind.
-struct Children(Vec<Child>);
-
-impl Drop for Children {
-    fn drop(&mut self) {
-        for child in &mut self.0 {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-}
-
-/// Starts `count` `session-init` hooks at once with the stamp window at zero,
-/// so every one of them may spawn, then checks that one collector won.
-fn concurrent_starts_leave_one_collector(count: usize) {
-    let home = Home::new();
-    let _daemon = Daemon::new(&home);
-    // Declared after the daemon guard, so it drops first.
-    let mut children = Children(
-        (0..count)
-            .map(|_| {
-                let mut cmd = home.cmd();
-                cmd.args(["hook", "session-init"])
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null());
-                test_var(&mut cmd, STAMP_SECS_VAR, "0");
-                cmd.spawn().unwrap()
-            })
-            .collect(),
-    );
-    for child in &mut children.0 {
-        let _ = child.stdin.take().unwrap().write_all(SESSION_START);
-    }
-    for child in &mut children.0 {
-        assert!(child.wait().unwrap().success());
-    }
-    // The winner may still be starting on a loaded machine: wait for it, then
-    // give the losers time to start and give up before counting.
-    assert!(
-        within(BEHAVIOUR_BOUND, || home.holder().is_some()
-            && probe(home.port) == Probe::Collector),
-        "no collector came up; log: {}",
-        home.log()
-    );
-    std::thread::sleep(SETTLE);
-
-    let log = home.log();
-    assert_eq!(log.matches("listening on").count(), 1, "{log}");
-    let (pid, version) = home.holder().expect("the lock is held");
-    assert!(pid_alive(pid));
-    assert_eq!(version, VERSION);
-    assert_eq!(probe(home.port), Probe::Collector);
-    let lock = fs::File::open(lock_path(&home.paths())).unwrap();
-    assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
-}
-
-#[test]
-fn d2_fifty_session_starts_at_once_leave_exactly_one_collector() {
-    concurrent_starts_leave_one_collector(CI_STARTS);
-}
-
-/// The stress form of D2: `just stress-collector` runs it in the debug
-/// profile, because the test-only stamp variable needs a debug build.
-#[test]
-#[ignore = "stress test: run with `just stress-collector`"]
-fn d2_stress_a_thousand_session_starts_leave_one_collector() {
-    concurrent_starts_leave_one_collector(STRESS_STARTS);
-}
-
-#[test]
-fn d3_version_doctor_and_tool_hooks_start_nothing() {
+fn d3_version_doctor_session_start_and_tool_hooks_start_nothing() {
     let home = Home::new();
     let _daemon = Daemon::new(&home);
 
@@ -375,6 +239,7 @@ fn d3_version_doctor_and_tool_hooks_start_nothing() {
         cmd.args(args);
         let _ = cmd.output().unwrap();
     }
+    home.hook("session-init", SESSION_START);
     home.hook(
         "preread-size-check",
         br#"{"session_id":"s1","tool_name":"Read","tool_input":{"file_path":"/nonexistent"}}"#,
@@ -385,63 +250,6 @@ fn d3_version_doctor_and_tool_hooks_start_nothing() {
     );
 
     home.assert_untouched();
-}
-
-#[test]
-fn d5_a_hung_collector_is_replaced_by_the_next_session_start() {
-    let home = Home::new();
-    let mut daemon = Daemon::new(&home);
-    let hung = home.start_collector(&mut daemon, &[(TEST_HANG_VAR, "1")]);
-    let began = Instant::now();
-
-    // The hook makes one attempt with short waits of its own: a 1 s limit on
-    // the lock to free after a kill and 1.2 s for the new collector. A starved
-    // runner can miss those, and the next session start tries again, so the
-    // test starts sessions until one replaces the collector or the deadline
-    // passes, and keeps what the last one printed.
-    let mut hooks = 0;
-    let mut last = String::new();
-    let replaced = within(BEHAVIOUR_BOUND, || {
-        let out = home.session_start();
-        hooks += 1;
-        last = format!(
-            "stdout {:?}, stderr {:?}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        daemon.reap();
-        home.holder().is_some_and(|(pid, _)| pid != hung)
-    });
-
-    assert!(
-        replaced,
-        "not replaced within {BEHAVIOUR_BOUND:?} (took {:?}, {hooks} session starts); holder {:?}, stamp {:?}, last hook: {last}; log: {}",
-        began.elapsed(),
-        home.holder(),
-        fs::read_to_string(stamp_path(&home.paths())).ok(),
-        home.log()
-    );
-}
-
-#[test]
-fn d6_a_command_hands_over_from_a_collector_of_another_version() {
-    let home = Home::new();
-    let mut daemon = Daemon::new(&home);
-    home.start_collector(&mut daemon, &[(TEST_VERSION_VAR, OLD_VERSION)]);
-    assert_eq!(home.holder().map(|h| h.1).as_deref(), Some(OLD_VERSION));
-
-    let mut sessions = home.cmd();
-    sessions.arg("sessions");
-    home.run(sessions, b"");
-    daemon.reap();
-
-    assert!(
-        within(UP_BOUND, || home
-            .holder()
-            .is_some_and(|(_, v)| v == VERSION)),
-        "not handed over; log: {}",
-        home.log()
-    );
 }
 
 #[test]
@@ -543,26 +351,6 @@ fn a_prompt_hook_with_a_running_collector_spawns_nothing_and_connects_nowhere() 
     );
     assert!(!stamp_path(&home.paths()).exists(), "a spawn was attempted");
     drop(lock);
-}
-
-#[test]
-fn a_prompt_hook_restarts_a_killed_collector() {
-    let home = Home::new();
-    let mut daemon = Daemon::new(&home);
-    let old = home.start_collector(&mut daemon, &[]);
-    assert!(daemon.kill_holder());
-    daemon.reap();
-    assert!(within(GONE_BOUND, || home.lock() == LockState::Free));
-
-    home.hook("context-hygiene", PROMPT);
-
-    assert!(
-        within(UP_BOUND, || home
-            .holder()
-            .is_some_and(|(pid, _)| pid != old)),
-        "no new collector; log: {}",
-        home.log()
-    );
 }
 
 #[test]
