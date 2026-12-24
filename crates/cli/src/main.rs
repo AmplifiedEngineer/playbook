@@ -48,7 +48,6 @@ fn run_hook(name: playbook::HookName) {
     if !is_worktree && common::plugin_state::paused() {
         return;
     }
-    playbook::cc::telemetry::on_hook(name);
     let payload = Payload::parse(&raw);
     if matches!(name, playbook::HookName::WorktreeCreate) {
         std::process::exit(hooks::worktree_create::execute(&payload));
@@ -228,8 +227,6 @@ fn real_main() {
     // before most commands. Hot paths returned above or skip it.
     playbook::heal::on_start(&cli.command);
     playbook::plugin_update::on_start(&cli.command, &args);
-    // Starts the collector daemon for most commands, `cc` included.
-    playbook::cc::telemetry::on_start(&cli.command);
 
     update::check::on_start(&cli.command, &args);
 

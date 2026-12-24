@@ -47,8 +47,8 @@ pub const RETIRED_COLLECTOR_SERVICE_MIGRATION: &str = "collector-service";
 /// The `Owned` move of the collector agent to its new launchd label,
 /// shipped in 0.38.0 and retired with the service.
 pub const RETIRED_COLLECTOR_LABEL_MIGRATION: &str = "collector-service-label";
-/// The `Owned` removal of the collector service, now that playbook starts
-/// the collector itself.
+/// The `Owned` removal of the collector service, which playbook retired
+/// with the collector.
 pub const COLLECTOR_REMOVAL_MIGRATION: &str = "collector-service-removed";
 /// The `Owned` move of stored auto budgets off the old $5 default (ADR 0028).
 pub const AUTO_BUDGET_MIGRATION: &str = "auto-budget-defaults";
@@ -816,8 +816,7 @@ fn retired_hooks_pending(ctx: &Ctx) -> Option<String> {
 /// Stops and deletes every collector service file playbook wrote: the
 /// agent under the current label, the one under the 0.37.0 label and the
 /// systemd unit. Then it deletes the answers the retired setup part stored
-/// and starts a collector, because `bootout` stopped the one the service ran
-/// and open sessions still send to it, also when a removal fails part way.
+/// and starts nothing: playbook runs no collector now.
 /// `Owned`: a file goes only when playbook wrote it (its comment and the
 /// label or description it wrote); any other file at those paths stays and
 /// is reported with the commands that remove it. The service manager runs only where
@@ -834,30 +833,18 @@ fn collector_service_removed(ctx: &Ctx) -> Outcome {
         };
     }
     let manager = crate::service_manager::manager_for(&ctx.home);
-    remove_collector_service(ctx, manager.as_ref(), &start_collector)
+    remove_collector_service(ctx, manager.as_ref())
 }
 
-/// Asks for a collector the way a command does, with no wait, so the heal
-/// that runs this migration is not held up. A headless heal asks too.
-fn start_collector() {
-    let _ = crate::cc::telemetry::ensure_after_removal();
-}
-
-/// [`collector_service_removed`] with the service manager and the collector
-/// start passed in, so tests use a fake launchd and count the starts.
-fn remove_collector_service(
-    ctx: &Ctx,
-    manager: &dyn crate::service_manager::Manager,
-    start: &dyn Fn(),
-) -> Outcome {
+/// [`collector_service_removed`] with the service manager passed in, so tests
+/// use a fake launchd.
+fn remove_collector_service(ctx: &Ctx, manager: &dyn crate::service_manager::Manager) -> Outcome {
     use crate::init::collector_service::{foreign_files, forget_answers, remove_with};
     const STEP: &str = "collector service";
     let home = &ctx.home;
     let removed = match remove_with(home, manager) {
         Ok(removed) => removed,
         Err(why) => {
-            // An earlier bootout may have stopped the collector already.
-            start();
             return Outcome::Failed(StepReport::failed(
                 STEP,
                 format!("{why}; to try again, run: playbook migrate"),
@@ -872,7 +859,6 @@ fn remove_collector_service(
     let foreign = (!notes.is_empty()).then(|| notes.join("\n"));
     match (removed, foreign) {
         (Some(done), foreign) => {
-            start();
             let detail = match foreign {
                 Some(note) => format!("{done}; {note}"),
                 None => done,
@@ -3260,7 +3246,7 @@ mod tests {
         let fake = Launchd::with(&[LABEL, OLD_LABEL]);
 
         // Act
-        let out = remove_collector_service(&ctx(&h), &fake, &|| {});
+        let out = remove_collector_service(&ctx(&h), &fake);
 
         // Assert
         let Outcome::Repeat(step) = out else {
@@ -3282,12 +3268,9 @@ mod tests {
         let file = crate::usage::service::old_file(&h);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, "<plist/>").unwrap();
-        let starts = std::cell::Cell::new(0);
 
         // Act
-        let out = remove_collector_service(&ctx(&h), &Launchd::default(), &|| {
-            starts.set(starts.get() + 1)
-        });
+        let out = remove_collector_service(&ctx(&h), &Launchd::default());
 
         // Assert
         let Outcome::Warn(msg) = out else {
@@ -3298,7 +3281,6 @@ mod tests {
             "{msg}"
         );
         assert!(file.is_file());
-        assert_eq!(starts.get(), 0, "nothing was stopped, so nothing starts");
     }
 
     #[test]
@@ -3335,7 +3317,7 @@ mod tests {
         }
 
         // Act
-        remove_collector_service(&ctx(&h), &Launchd::default(), &|| {});
+        remove_collector_service(&ctx(&h), &Launchd::default());
 
         // Assert
         for key in [DECLINED_KEY, REMINDED_KEY] {
@@ -3345,24 +3327,21 @@ mod tests {
     }
 
     #[test]
-    fn removal_starts_a_collector_once_and_a_second_run_finds_nothing() {
+    fn a_second_removal_run_finds_nothing() {
         // Arrange: the heal can cut a run short, so the next one reruns it.
         use crate::service_manager::fake::Launchd;
         use crate::usage::service::{LABEL, OLD_LABEL};
         let h = service_home("remove-twice");
         let fake = Launchd::with(&[LABEL, OLD_LABEL]);
-        let starts = std::cell::Cell::new(0);
-        let start = || starts.set(starts.get() + 1);
 
         // Act
-        let first = remove_collector_service(&ctx(&h), &fake, &start);
+        let first = remove_collector_service(&ctx(&h), &fake);
         let calls_after_first = fake.calls.borrow().len();
-        let second = remove_collector_service(&ctx(&h), &fake, &start);
+        let second = remove_collector_service(&ctx(&h), &fake);
 
         // Assert
         assert!(matches!(first, Outcome::Repeat(_)));
         assert!(matches!(second, Outcome::Quiet));
-        assert_eq!(starts.get(), 1);
         assert_eq!(
             fake.calls.borrow().len(),
             calls_after_first,
@@ -3394,10 +3373,9 @@ mod tests {
         let folder = unit.parent().unwrap().to_path_buf();
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
         let fake = Launchd::with(&[LABEL]);
-        let starts = std::cell::Cell::new(0);
 
         // Act
-        let out = remove_collector_service(&ctx(&h), &fake, &|| starts.set(starts.get() + 1));
+        let out = remove_collector_service(&ctx(&h), &fake);
 
         // Assert
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
@@ -3406,7 +3384,6 @@ mod tests {
         };
         assert!(step.detail.contains("playbook migrate"), "{}", step.detail);
         assert!(!fake.has(LABEL), "{:?}", fake.calls.borrow());
-        assert_eq!(starts.get(), 1, "the stopped collector is started again");
     }
 
     #[test]
@@ -3428,7 +3405,7 @@ mod tests {
         let fake = Launchd::with(&[LABEL]);
 
         // Act
-        let out = remove_collector_service(&ctx(&h), &fake, &|| {});
+        let out = remove_collector_service(&ctx(&h), &fake);
 
         // Assert
         let Outcome::Repeat(step) = out else {
@@ -3453,10 +3430,9 @@ mod tests {
         let foreign = old_file(&h);
         fs::write(&foreign, "<plist/>").unwrap();
         let fake = Launchd::with(&[LABEL]);
-        let starts = std::cell::Cell::new(0);
 
         // Act
-        let out = remove_collector_service(&ctx(&h), &fake, &|| starts.set(starts.get() + 1));
+        let out = remove_collector_service(&ctx(&h), &fake);
 
         // Assert
         let Outcome::Repeat(step) = out else {
@@ -3467,7 +3443,6 @@ mod tests {
             "{}",
             step.detail
         );
-        assert_eq!(starts.get(), 1);
         assert!(foreign.is_file());
         assert!(!Kind::Launchd.file(&h).exists() && !Kind::Systemd.file(&h).exists());
     }
