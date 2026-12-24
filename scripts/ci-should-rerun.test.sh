@@ -89,6 +89,22 @@ run --json-file "$f"
 expect "mixed failures" "$EXIT_SKIP" "rerun links"
 expect "mixed failures skip line" "$EXIT_SKIP" "skip lint"
 
+GATE='{"name":"build-test","conclusion":"failure","steps":[
+  {"name":"Set up job","conclusion":"success"},
+  {"name":"Require the test and lint jobs to succeed","conclusion":"failure"}]}'
+f="$(fixture gate_infra '{"jobs":[{"name":"test (macos-latest)","conclusion":"cancelled","steps":[]},'"$GATE"']}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate job after a missing runner" "$EXIT_RERUN" "ignore build-test"
+
+f="$(fixture gate_code '{"jobs":[{"name":"test","conclusion":"failure","steps":[
+  {"name":"Run tests","conclusion":"failure"}]},'"$GATE"']}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate job after a test failure" "$EXIT_SKIP" 'skip test: step "Run tests" failed'
+
+f="$(fixture gate_alone '{"jobs":['"$GATE"']}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate job alone" "$EXIT_SKIP" "only a reporting job failed"
+
 f="$(fixture unacquired '{"jobs":[
   {"name":"test (macos-latest)","conclusion":"cancelled","steps":[]},
   {"name":"test (ubuntu-latest)","conclusion":"success","steps":[{"name":"Run tests","conclusion":"success"}]}]}')"

@@ -3,8 +3,9 @@
 #
 # Reruns the failed jobs of a CI run once when the failure came from the
 # infrastructure (checkout could not reach github.com, a setup step broke, a
-# job hit its timeout, no hosted runner picked up a job) and not from the code. GitHub Actions has no native job
-# retry. scripts/ci-should-rerun.sh holds the rules.
+# job hit its timeout, no hosted runner picked up a job) and not from the code.
+# GitHub Actions has no native job retry. scripts/ci-should-rerun.sh holds the
+# rules.
 #
 # The workflow looks for runs on a schedule and does not use the `workflow_run`
 # trigger. That trigger runs with a write token for fork pull requests too, and
@@ -39,6 +40,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      LOOK_BACK: 24 hours
       # Keep in step with the `name:` of each workflow. Not listed on purpose:
       # this workflow, release (a publish must not repeat on its own),
       # auto-update-pr, dependabot-auto-merge, lock, stale and scorecard.
@@ -64,9 +66,9 @@ jobs:
           set -euo pipefail
 
           # Only the first attempt is eligible, so a run is rerun at most once.
-          # Runs from forks are skipped, see the header. A run that finished
-          # more than three hours ago is left alone.
-          since="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          # Runs from forks are skipped, see the header. GitHub delays the
+          # schedule by up to seven hours, so a shorter look-back misses runs.
+          since="$(date -u -d "$LOOK_BACK ago" +%Y-%m-%dT%H:%M:%SZ)"
           watched="$(printf '%s' "$WATCHED" | tr -d '\n' | sed 's/, */,/g')"
           ids="$(
             gh api --paginate "repos/$GH_REPO/actions/runs?status=completed&created=>=$since&per_page=100" \
