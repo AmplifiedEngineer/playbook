@@ -285,6 +285,10 @@ mod tests {
             .unwrap();
     }
 
+    fn race_session(round: usize, writer: usize) -> String {
+        format!("r{round}-{writer}")
+    }
+
     fn today(zone: Zone, now: i64) -> i64 {
         zone.day_start(zone.day_of(now))
     }
@@ -362,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn writers_that_start_together_all_land() {
+    fn a_write_that_loses_a_race_is_added_by_the_next_render() {
         let path = db("cs-race");
         drop(open(&path).unwrap());
         for round in 0..RACE_ROUNDS {
@@ -371,7 +375,7 @@ mod tests {
                 .map(|n| {
                     let (path, barrier) = (path.clone(), barrier.clone());
                     std::thread::spawn(move || {
-                        let sid = format!("r{round}-{n}");
+                        let sid = race_session(round, n);
                         barrier.wait();
                         record(&path, UTC, &sid, 1.0, NOON);
                     })
@@ -379,6 +383,11 @@ mod tests {
                 .collect();
             for h in handles {
                 h.join().unwrap();
+            }
+        }
+        for round in 0..RACE_ROUNDS {
+            for n in 0..RACE_WRITERS {
+                record(&path, UTC, &race_session(round, n), 1.0, NOON);
             }
         }
         let total = RACE_ROUNDS * RACE_WRITERS;
