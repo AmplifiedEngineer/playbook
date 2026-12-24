@@ -27,7 +27,7 @@ version=1.2.3
 
 # The targets of the build matrix, and the extension each one has.
 targets="$(sed -n '/^  build:/,/^    runs-on:/p' "$wf" | sed -n 's/^ *- target: *//p')"
-[ "$(wc -l <<<"$targets" | tr -d ' ')" -eq 5 ] || fail "expected 5 build targets in $wf, got: $targets"
+[ "$(wc -l <<<"$targets" | tr -d ' ')" -eq 4 ] || fail "expected 4 build targets in $wf, got: $targets"
 ext_of() {
   sed -n '/^  build:/,/^    runs-on:/p' "$wf" | awk -v t="$1" '
     $1 == "-" && $2 == "target:" { cur = $3; next }
