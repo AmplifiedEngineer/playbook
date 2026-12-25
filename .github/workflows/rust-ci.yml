@@ -1230,7 +1230,7 @@ jobs:
     if: ${{ !inputs.ref }}
     permissions:
       contents: read
-    uses: AmplifiedEngineer/workflows/.github/workflows/zizmor.yml@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+    uses: AmplifiedEngineer/workflows/.github/workflows/zizmor.yml@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
 
   # Both gates need always(): a failed job would skip them, and GitHub counts a
   # skipped check as passed.
@@ -1248,7 +1248,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: AmplifiedEngineer/workflows/ci/gate@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+      - uses: AmplifiedEngineer/workflows/ci/gate@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
         with:
           needs: ${{ toJSON(needs) }}
           allow-skipped: "true"
@@ -1274,7 +1274,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: AmplifiedEngineer/workflows/ci/gate@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+      - uses: AmplifiedEngineer/workflows/ci/gate@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
         with:
           needs: ${{ toJSON(needs) }}
           allow-skipped: ${{ github.ref != 'refs/heads/main' }}
