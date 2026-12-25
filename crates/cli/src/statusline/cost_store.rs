@@ -224,6 +224,32 @@ pub fn month_total(path: &Path, month_start: i64) -> Option<f64> {
     .ok()
 }
 
+/// The recorded cost of each of `ids` in the database at `path`. A session
+/// with no row is missing from the map. Any read failure gives an empty map:
+/// the cost is a column of the session list, not its source.
+pub fn session_costs(path: &Path, ids: &[String]) -> std::collections::HashMap<String, f64> {
+    let mut costs = std::collections::HashMap::new();
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let Ok(conn) = Connection::open_with_flags(path, flags) else {
+        return costs;
+    };
+    if conn
+        .busy_timeout(Duration::from_millis(READ_BUSY_MS))
+        .is_err()
+    {
+        return costs;
+    }
+    let Ok(mut stmt) = conn.prepare("SELECT cost_usd FROM sessions WHERE session_id = ?1") else {
+        return costs;
+    };
+    for id in ids {
+        if let Ok(Some(cost)) = stmt.query_row([id], |r| r.get::<_, f64>(0)).optional() {
+            costs.insert(id.clone(), cost);
+        }
+    }
+    costs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

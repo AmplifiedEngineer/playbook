@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Binary-level tests for `playbook sessions`, run against an isolated scratch home.
-//! The fixture history is older than the default window, so it lists nothing.
+//! The list comes from the `sessions` rows, so a home without a database lists nothing.
 
 #[path = "support/isolated.rs"]
 mod isolated;
@@ -16,20 +16,7 @@ static CALLS: AtomicUsize = AtomicUsize::new(0);
 
 fn run(args: &[&str]) -> (bool, String) {
     let home = Home::new();
-    let project = home.0.join(".claude/projects/proj-one");
-    fs::create_dir_all(&project).unwrap();
-    let fixtures = std::path::Path::new(env!("PLAYBOOK_REPO_ROOT"))
-        .join("crates/telemetry/tests/fixtures/usage");
-    fs::copy(
-        fixtures.join("usage/proj-one/s1.jsonl"),
-        project.join("s1.jsonl"),
-    )
-    .unwrap();
-    fs::copy(
-        fixtures.join("account/claude.json"),
-        home.0.join(".claude.json"),
-    )
-    .unwrap();
+    home.event("t1", RECENT_SECS);
     let out = home.command(args).output().unwrap();
     (
         out.status.success(),
@@ -38,7 +25,7 @@ fn run(args: &[&str]) -> (bool, String) {
 }
 
 #[test]
-fn history_older_than_the_window_lists_no_sessions() {
+fn a_transcript_without_a_database_lists_no_sessions() {
     let (ok, text) = run(&["sessions"]);
     assert!(ok);
     assert_eq!(text, "No recent sessions.\n");
@@ -212,61 +199,51 @@ fn sessions_lists_a_closed_session_as_closed() {
 }
 
 #[test]
-fn sessions_without_a_database_list_as_before_and_create_none() {
+fn a_row_with_a_transcript_lists_every_column_and_no_message_counts() {
     // Arrange
     let home = Home::new();
     let at = home.event("n1", STALE_SECS);
+    playbook::testing::seed_session_row(&home.0, "n1", &[("started_at", at)]).unwrap();
 
     // Act
     let doc = home.sessions_json();
 
     // Assert
     let expected = serde_json::json!([{
-        "id": "n1", "agent": "claude-code", "repo": "n1", "branch": "feat/x",
+        "id": "n1", "agent": "claude-code", "repo": "", "branch": "feat/x",
         "cwd": "/nonexistent/n1", "worktree": null, "worktree_convention": "",
         "worktree_gone": true, "uncommitted": null, "issue_inferred": null,
         "pr": null, "state": "stale", "last_activity": at, "context_tokens": 1,
-        "cost_usd": 0.000012, "unpriced_messages": 0, "messages": 1,
-        "needs_attention": false, "hint": "stale: archive or close this session"
+        "cost_usd": null, "needs_attention": false,
+        "hint": "stale: archive or close this session"
     }]);
     assert_eq!(doc["sessions"], expected);
-    assert!(!home.db().exists());
 }
 
 #[test]
-fn a_session_with_events_and_no_row_is_listed_beside_one_with_a_row() {
+fn a_transcript_without_a_row_is_not_listed() {
     // Arrange
     let home = Home::new();
     home.event("r1", FAR_AGO_SECS);
     home.event("r2", FAR_AGO_SECS);
-    playbook::testing::seed_session_row(
-        &home.0,
-        "r1",
-        &[
-            ("waiting_after_prompt", 1),
-            ("started_at", now() - FAR_AGO_SECS),
-        ],
-    )
-    .unwrap();
+    playbook::testing::seed_session_row(&home.0, "r1", &[("started_at", now() - FAR_AGO_SECS)])
+        .unwrap();
 
     // Act
     let doc = home.sessions_json();
 
     // Assert
-    let state_of = |id: &str| {
-        doc["sessions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["id"] == id)
-            .map(|s| s["state"].clone())
-    };
-    assert_eq!(state_of("r1"), Some("waiting".into()));
-    assert_eq!(state_of("r2"), Some("idle".into()));
+    let ids: Vec<&str> = doc["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["id"].as_str())
+        .collect();
+    assert_eq!(ids, ["r1"]);
 }
 
 #[test]
-fn an_unreadable_database_still_lists_with_one_stderr_line() {
+fn an_unreadable_database_is_an_error() {
     // Arrange
     let home = Home::new();
     home.event("b1", FAR_AGO_SECS);
@@ -275,16 +252,15 @@ fn an_unreadable_database_still_lists_with_one_stderr_line() {
     fs::write(&db, "not a database").unwrap();
 
     // Act
-    let out = home.sessions();
+    let out = home.command(&["sessions"]).output().unwrap();
 
     // Assert
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1));
     assert_eq!(
-        stderr,
-        "playbook: failed to read sessions.db: file is not a database; listing sessions without it\n"
+        String::from_utf8_lossy(&out.stderr),
+        "sessions: failed to read sessions.db: file is not a database\n"
     );
-    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(doc["sessions"][0]["id"], "b1");
+    assert!(out.stdout.is_empty());
     assert!(!db.with_extension("db-wal").exists());
     assert!(!db.with_extension("db-shm").exists());
 }

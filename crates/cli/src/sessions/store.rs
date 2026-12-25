@@ -14,9 +14,8 @@ use playbook_store::{params, schema, Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The `agent` of every row a hook writes. It equals the name the usage events
-/// of the Claude Code source carry, so the two tables join on it.
-const AGENT: &str = "claude-code";
+/// The `agent` of every row a hook writes.
+pub(crate) const AGENT: &str = "claude-code";
 
 /// The `sessions.db` layout this build writes.
 pub(crate) const SCHEMA_VERSION: i64 = 1;
@@ -257,45 +256,54 @@ fn pr_kind_of(label: &str) -> Option<PrKind> {
         .find(|k| k.label() == label)
 }
 
-/// The rows of `ids` in the database at `path`, read through a read only
-/// connection. It never creates the database file; on a valid WAL database
-/// SQLite may still create the `-wal` and `-shm` side files. Empty when the
-/// file is absent.
-pub(crate) fn read_rows(
-    path: &Path,
-    ids: &[String],
-) -> Result<std::collections::HashMap<String, state::Row>, String> {
+/// One stored session as `playbook sessions` lists it.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct StoredSession {
+    pub id: String,
+    pub agent: Option<String>,
+    pub cwd: Option<String>,
+    pub repo: Option<String>,
+    /// The branch the start hook saw.
+    pub branch: Option<String>,
+    pub row: state::Row,
+}
+
+/// Every session row in the database at `path`, through a read only
+/// connection. Empty when the file is absent. A file that cannot be read is
+/// an error: the rows are the only source of the session list.
+pub(crate) fn read_sessions(path: &Path) -> Result<Vec<StoredSession>, String> {
     if !path.exists() {
-        return Ok(Default::default());
+        return Ok(Vec::new());
     }
     let conn = open_read_only(path)?;
     let mut stmt = conn
         .prepare(
-            "SELECT started_at, last_prompt_at, last_stop_at, waiting_after_prompt, \
-             ended_at, crashed_at, closed_at FROM sessions WHERE session_id = ?1",
+            "SELECT session_id, agent, cwd, repo, branch, started_at, last_prompt_at, \
+             last_stop_at, waiting_after_prompt, ended_at, crashed_at, closed_at FROM sessions",
         )
         .map_err(|e| db_error("read", e))?;
-    let mut rows = std::collections::HashMap::new();
-    for id in ids {
-        let row = stmt
-            .query_row([id], |r| {
-                Ok(state::Row {
-                    started_at: r.get(0)?,
-                    last_prompt_at: r.get(1)?,
-                    last_stop_at: r.get(2)?,
-                    waiting_after_prompt: r.get::<_, i64>(3)? != 0,
-                    ended_at: r.get(4)?,
-                    crashed_at: r.get(5)?,
-                    closed_at: r.get(6)?,
-                })
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(StoredSession {
+                id: r.get(0)?,
+                agent: r.get(1)?,
+                cwd: r.get(2)?,
+                repo: r.get(3)?,
+                branch: r.get(4)?,
+                row: state::Row {
+                    started_at: r.get(5)?,
+                    last_prompt_at: r.get(6)?,
+                    last_stop_at: r.get(7)?,
+                    waiting_after_prompt: r.get::<_, i64>(8)? != 0,
+                    ended_at: r.get(9)?,
+                    crashed_at: r.get(10)?,
+                    closed_at: r.get(11)?,
+                },
             })
-            .optional()
-            .map_err(|e| db_error("read", e))?;
-        if let Some(row) = row {
-            rows.insert(id.clone(), row);
-        }
-    }
-    Ok(rows)
+        })
+        .map_err(|e| db_error("read", e))?;
+    rows.collect::<Result<_, _>>()
+        .map_err(|e| db_error("read", e))
 }
 
 /// One session folder of the old runtime files, as the import hands it over.
@@ -1196,7 +1204,7 @@ mod tests {
     }
 
     #[test]
-    fn read_rows_returns_every_column_of_a_row() {
+    fn read_sessions_returns_every_column_of_a_row() {
         // Arrange
         let dir = scratch_dir("sessions-read-rows");
         crate::testing::seed_session_row(
@@ -1216,7 +1224,7 @@ mod tests {
         let path = db_path_from(&dir);
 
         // Act
-        let rows = read_rows(&path, &["s1".to_string(), "absent".to_string()]).expect("read");
+        let rows = read_sessions(&path).expect("read");
 
         // Assert
         let want = state::Row {
@@ -1229,14 +1237,15 @@ mod tests {
             closed_at: Some(17),
         };
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows["s1"], want);
+        assert_eq!(rows[0].id, "s1");
+        assert_eq!(rows[0].row, want);
     }
 
     /// How long the writer in the busy test holds its lock.
     const WRITER_HOLD: Duration = Duration::from_millis(300);
 
     #[test]
-    fn read_rows_waits_for_a_writer_that_releases_soon() {
+    fn read_sessions_waits_for_a_writer_that_releases_soon() {
         // Arrange: a rollback journal database, where an exclusive writer
         // blocks readers.
         let dir = scratch_dir("sessions-read-busy");
@@ -1258,7 +1267,7 @@ mod tests {
         locked_rx.recv().expect("writer locked");
 
         // Act
-        let rows = read_rows(&path, &["s1".to_string()]);
+        let rows = read_sessions(&path);
 
         // Assert
         writer.join().expect("writer thread");

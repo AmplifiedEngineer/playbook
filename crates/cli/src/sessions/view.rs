@@ -82,11 +82,11 @@ pub struct Record {
     pub pr: Option<Pr>,
     pub state: State,
     pub last_activity: i64,
-    /// Prompt size of the newest request: input plus cache read plus cache write.
-    pub context_tokens: u64,
-    pub cost_usd: f64,
-    pub unpriced: usize,
-    pub messages: usize,
+    /// Prompt size of the newest request: input plus cache read plus cache
+    /// write. `None` without a transcript.
+    pub context_tokens: Option<u64>,
+    /// `None` when the status line never recorded a cost for the session.
+    pub cost_usd: Option<f64>,
     /// A person has to look at this one: it is finished or stale and holds
     /// changes that are not committed.
     pub needs_attention: bool,
@@ -193,10 +193,8 @@ mod tests {
             pr: None,
             state: State::Idle,
             last_activity: 0,
-            context_tokens: 0,
-            cost_usd: 0.0,
-            unpriced: 0,
-            messages: 0,
+            context_tokens: None,
+            cost_usd: None,
             needs_attention: false,
             hint: String::new(),
         }
