@@ -367,7 +367,7 @@ fn write_block_audit(row: &Candidate, block: &Block, now: i64, audit: &dyn Audit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usage::session_view::PrKind;
+    use crate::sessions::PrKind;
     use std::cell::RefCell;
 
     const NOW: i64 = 10_000_000;

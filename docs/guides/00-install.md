@@ -50,9 +50,9 @@ brew install amplifiedengineer/tap/playbook
 playbook setup
 ```
 
-`playbook setup` asks before it adds the hooks to `settings.json`, Hook commands name the binary by its full folder, so hooks do not need `PATH`. Homebrew ships only the binary, so `setup` first offers to install the plugin when the `claude` command is found. When no Claude Code plugin is installed, `setup` seeds the settings template and the system prompt from copies compiled into it (written to `~/.ae/playbook/embedded/`). An installed plugin, even an older version, takes precedence. Homebrew on Linux works the same way: install [Homebrew](https://brew.sh) for Linux, then run the same two commands. The formula picks the static musl build for x86_64 or arm64, so it needs no system libraries. Brew installs under its own prefix (`/home/linuxbrew/.linuxbrew` by default) and playbook never asks for `sudo`. The formula also links `pbtop` to `playbook`, so `pbtop` always has the version of `playbook` and one `brew upgrade playbook` updates both. Each release installs `playbook` this way on an x86_64 Ubuntu runner after the tap is updated, checks the `pbtop` link, and fails the release run when that breaks. Homebrew installs update with `brew upgrade playbook` once the formula is trusted, and `playbook upgrade` refuses a Homebrew install and tells you to use brew.
+`playbook setup` asks before it adds the hooks to `settings.json`, Hook commands name the binary by its full folder, so hooks do not need `PATH`. Homebrew ships only the binary, so `setup` first offers to install the plugin when the `claude` command is found. When no Claude Code plugin is installed, `setup` seeds the settings template and the system prompt from copies compiled into it (written to `~/.ae/playbook/embedded/`). An installed plugin, even an older version, takes precedence. Homebrew on Linux works the same way: install [Homebrew](https://brew.sh) for Linux, then run the same two commands. The formula picks the static musl build for x86_64 or arm64, so it needs no system libraries. Brew installs under its own prefix (`/home/linuxbrew/.linuxbrew` by default) and playbook never asks for `sudo`. Each release installs `playbook` this way on an x86_64 Ubuntu runner after the tap is updated, and fails the release run when that breaks. Homebrew installs update with `brew upgrade playbook` once the formula is trusted, and `playbook upgrade` refuses a Homebrew install and tells you to use brew.
 
-If you installed the separate `pbtop` formula before, remove it once: `brew uninstall pbtop`, then `brew reinstall playbook`. The two formulas conflict, because both own the `pbtop` file, and Homebrew prints this command in its conflict message. See [Optional: pbtop alone](#optional-pbtop-alone).
+If you still have the `pbtop` formula from an older release, remove it with `brew uninstall pbtop`. The dashboard is gone, and its usage data stays in `~/.ae/playbook/data`.
 
 ### Homebrew tap trust
 
@@ -72,8 +72,6 @@ brew trust --formula amplifiedengineer/tap/playbook
 brew install playbook
 ```
 
-The `pbtop` link comes with the `playbook` formula, so it needs no trust of its own. The separate `pbtop` formula is for a machine without `playbook`. Trust it on its own: `brew trust --formula amplifiedengineer/tap/pbtop`.
-
 To trust the whole tap, run `brew trust amplifiedengineer/tap`. This covers every current and future formula in the tap. It is broader, so prefer per-formula trust.
 
 Run `brew trust` to list trusted entries. Run `brew untrust <target>` to remove trust, for example `brew untrust --formula amplifiedengineer/tap/playbook`. If Homebrew says a formula is not trusted, run the trust command it names. Homebrew stores the entries in `~/.homebrew/trust.json`, or in `$XDG_CONFIG_HOME/homebrew/trust.json` when `XDG_CONFIG_HOME` is set. See Homebrew's own page on tap trust.
@@ -89,7 +87,7 @@ git -C "$(brew --repository pragmatic-engineer/tap)" remote set-url origin https
 brew update
 ```
 
-To use the new tap name, remove the old formula and tap, then install from the new tap. Homebrew refuses `brew untap` while a formula from that tap is installed, so uninstall first. Add `pbtop` to the first command only if you installed that formula.
+To use the new tap name, remove the old formula and tap, then install from the new tap. Homebrew refuses `brew untap` while a formula from that tap is installed, so uninstall first.
 
 ```bash
 brew uninstall playbook
@@ -157,26 +155,7 @@ nix profile install github:amplifiedengineer/nix#playbook
 playbook setup
 ```
 
-The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/nix). It fetches the release binary for `x86_64-linux`, `aarch64-linux` or `aarch64-darwin` and checks it against a fixed hash. It has two outputs, `playbook` and `pbtop`, so `nix run github:amplifiedengineer/nix#pbtop` starts the dashboard. After each release a pull request in that repository moves `flake.nix` to the new version, so `main` is one release behind for a short while. A tag does not help here, because the flake has no release tags. To pin a version, use the merge commit of the `chore(release): nix flake X.Y.Z` pull request, for example `github:amplifiedengineer/nix/<commit>#playbook`. To roll back, pin the commit of the earlier flake pull request. Each release runs the flake on Linux and macOS after the pull request merges. A Nix install is read-only. The automatic update shows a notice that the install directory is not writable, and `playbook upgrade` stops with "cannot write to" the store path. Update with `nix profile upgrade playbook` instead. Your config is not touched.
-
-### Optional: pbtop alone
-
-You do not need this if you have `playbook`. `playbook usage` runs the same code, because playbook embeds the telemetry crate. The Homebrew formula of `playbook` also links `pbtop` to `playbook`, and the Nix flake has a `pbtop` output. Install `pbtop`, the Agent Budget Dashboard, only on a machine that has no `playbook`. From release 0.35.0 each `vX.Y.Z` release has `pbtop-X.Y.Z-<target>.tar.gz`, which holds `pbtop` alone, and there are two ways to install it:
-
-```bash
-brew install amplifiedengineer/tap/pbtop
-curl -fsSL https://raw.githubusercontent.com/amplifiedengineer/playbook/main/install-pbtop.sh | sh
-```
-
-The Homebrew route needs tap trust. The full name trusts only `pbtop`. See [Homebrew tap trust](#homebrew-tap-trust).
-
-The `pbtop` formula conflicts with the `playbook` formula, because `playbook` owns the `pbtop` file. Homebrew refuses to install one while the other is installed, and the message names the command to run. If you add `playbook` later, run `brew uninstall pbtop` first. If you have both formulas from before the change, run `brew uninstall pbtop` once, then `brew reinstall playbook`. A machine with only the `pbtop` formula keeps using it and updates it with `brew upgrade pbtop`. Your usage data stays where it is.
-
-A `pbtop` from another source can fall behind `playbook`, for example the install script or an older install next to a newer `playbook`. `playbook doctor check` then prints a WARN row with the version, the path and the command that fixes it. The first command after an upgrade by Homebrew, the install script or a manual download adds the same hint under the "playbook updated from A to B" line, once. When a Claude Code session starts first, its hook takes that line and only `playbook doctor check` shows the hint. The check runs `pbtop --version`, and only in those two places: never in a hook or the status line.
-
-`install-pbtop.sh` needs `bash` and `curl`. It downloads `install.sh` from `main` and runs it in its pbtop mode, which checks the archive like the `playbook` binary (its line in `SHA256SUMS`, the build attestation when `gh` can check it, and `pbtop --version`), installs `pbtop` into `PLAYBOOK_BIN_DIR` (default `~/.local/bin`) and puts that folder on `PATH`. It runs nothing else. To pin a release, set `PLAYBOOK_REF` for `sh`, as in `curl -fsSL .../install-pbtop.sh | PLAYBOOK_REF=v0.45.0 sh`. On a release before 0.35.0 it stops, because those have no `pbtop` archive. The old `install.sh --pbtop` still works for one more release and points to `install-pbtop.sh`.
-
-Then run `pbtop`. The [pbtop page](../pbtop.md) covers the flags, the views, the keys and where the data lives. The [crate README](../../crates/telemetry/README.md) covers `cargo` builds.
+The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/nix). It fetches the release binary for `x86_64-linux`, `aarch64-linux` or `aarch64-darwin` and checks it against a fixed hash. After each release a pull request in that repository moves `flake.nix` to the new version, so `main` is one release behind for a short while. A tag does not help here, because the flake has no release tags. To pin a version, use the merge commit of the `chore(release): nix flake X.Y.Z` pull request, for example `github:amplifiedengineer/nix/<commit>#playbook`. To roll back, pin the commit of the earlier flake pull request. Each release runs the flake on Linux and macOS after the pull request merges. A Nix install is read-only. The automatic update shows a notice that the install directory is not writable, and `playbook upgrade` stops with "cannot write to" the store path. Update with `nix profile upgrade playbook` instead. Your config is not touched.
 
 ### Without `curl | bash`
 
@@ -224,7 +203,7 @@ The Windows route is the raw `.exe` release asset. There is no installer, packag
 
 - PowerShell profile wiring by `setup`, and the `pb` short name.
 - `playbook upgrade`. It is refused on Windows, so download the new `.exe` yourself.
-- `pbdoc` and the `doc` command, `pbsync`, and `pbtop`.
+- `pbdoc` and the `doc` command, and `pbsync`.
 - Backslash paths in the `rm` guard.
 - Whether Claude Code on Windows finds `playbook hook <name>` from `settings.json` is not checked.
 

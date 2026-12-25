@@ -24,7 +24,6 @@ const USER: &[&str] = &[
     "skills",
     "cc",
     "ccd",
-    "usage",
     "sessions",
     "watch",
     "trust",

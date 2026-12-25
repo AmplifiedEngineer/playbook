@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The playbook release (ADR 0038, ADR 0039). One run releases the binary, the
-# plugin, pbtop and pbsync under one version and one tag:
+# plugin and pbsync under one version and one tag:
 #
 #   gh workflow run release.yml -f bump=patch     (or minor, or major)
 #   gh workflow run release.yml -f version=X.Y.Z
@@ -40,10 +40,9 @@
 #   x86_64-unknown-linux-musl   ubuntu-latest, native musl-gcc + rust-lld
 #   aarch64-unknown-linux-musl  ubuntu-24.04-arm, native musl-gcc + rust-lld
 #   x86_64-pc-windows-msvc      windows-latest
-# Each target gives three assets: the raw `playbook` binary,
-# pbtop-X.Y.Z-<target>.tar.gz with pbtop alone and
+# Each target gives two assets: the raw `playbook` binary and
 # pbsync-X.Y.Z-<target>.tar.gz with pbsync alone. The three unix targets add a
-# fourth, pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
+# third, pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
 #
 # rusqlite's `bundled` feature compiles SQLite's C source and needs a real C
 # compiler, which is why both musl legs install `musl-tools` and still link
@@ -504,9 +503,9 @@ jobs:
           fi
           # pbdoc ships on the unix targets only.
           if [ "$RUNNER_OS" = Windows ]; then
-            cargo build --release --locked -p playbook -p playbook-telemetry -p pbsync --bin playbook --bin pbtop --bin pbsync --target "$TARGET"
+            cargo build --release --locked -p playbook -p pbsync --bin playbook --bin pbsync --target "$TARGET"
           else
-            cargo build --release --locked -p playbook -p playbook-telemetry -p pbsync -p pbdoc --bin playbook --bin pbtop --bin pbsync --bin pbdoc --target "$TARGET"
+            cargo build --release --locked -p playbook -p pbsync -p pbdoc --bin playbook --bin pbsync --bin pbdoc --target "$TARGET"
           fi
 
       - name: Ad-hoc sign the macOS binaries
@@ -515,7 +514,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          for b in playbook pbtop pbsync pbdoc; do
+          for b in playbook pbsync pbdoc; do
             codesign --sign - --force "target/$TARGET/release/$b"
             codesign -dvv "target/$TARGET/release/$b" 2>&1 | grep -q 'Signature=adhoc'
           done
@@ -526,7 +525,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          for b in playbook pbtop pbsync pbdoc; do
+          for b in playbook pbsync pbdoc; do
             file -b "target/$TARGET/release/$b" | grep -qE 'static-pie linked|statically linked'
           done
 
@@ -546,7 +545,7 @@ jobs:
           # before the release.
           want="$VERSION"
           if [ "$DRY_RUN" = true ]; then want="$(scripts/check-plugin.sh cargo-version)"; fi
-          bins="playbook pbtop pbsync"
+          bins="playbook pbsync"
           if [ "$RUNNER_OS" != Windows ]; then bins="$bins pbdoc"; fi
           for b in $bins; do
             out="$("$dir/$b$EXT" --version)"
@@ -564,12 +563,11 @@ jobs:
           export COPYFILE_DISABLE=1
           mac_flag=""
           if [ "$RUNNER_OS" = macOS ]; then mac_flag="--no-mac-metadata"; fi
-          tar $mac_flag -czf "dist/pbtop-$VERSION-$TARGET.tar.gz" -C "$dir" "pbtop$EXT"
           tar $mac_flag -czf "dist/pbsync-$VERSION-$TARGET.tar.gz" -C "$dir" "pbsync$EXT"
           if [ "$RUNNER_OS" != Windows ]; then
             tar $mac_flag -czf "dist/pbdoc-$VERSION-$TARGET.tar.gz" -C "$dir" pbdoc -C "$GITHUB_WORKSPACE" NOTICE-pbdoc
             # tar -t on macOS hides AppleDouble entries, so read the raw names.
-            for archive in "dist/pbtop-$VERSION-$TARGET.tar.gz" "dist/pbsync-$VERSION-$TARGET.tar.gz" "dist/pbdoc-$VERSION-$TARGET.tar.gz"; do
+            for archive in "dist/pbsync-$VERSION-$TARGET.tar.gz" "dist/pbdoc-$VERSION-$TARGET.tar.gz"; do
               python3 - "$archive" <<'PY'
           import sys, tarfile
           names = [m.name for m in tarfile.open(sys.argv[1])]
@@ -704,19 +702,22 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
+          # playbook and pbsync for four targets, pbdoc for the three unix ones.
+          ASSET_COUNT: "11"
+          PBDOC_COUNT: "3"
         run: |
           set -euo pipefail
           [ "$(scripts/release-gh.sh state "$GH_REPO" "$TAG")" = release=draft ] \
             || { echo "::error::$TAG is not a draft. Nothing is published." >&2; exit 1; }
           mkdir -p dist && cd dist
-          # The binaries, the pbtop and pbsync archives and the pbdoc archives
-          # of the three unix targets.
-          for p in "playbook-$VERSION-*" "pbtop-$VERSION-*" "pbsync-$VERSION-*" "pbdoc-$VERSION-*"; do
+          # The binaries, the pbsync archives and the pbdoc archives of the
+          # three unix targets.
+          for p in "playbook-$VERSION-*" "pbsync-$VERSION-*" "pbdoc-$VERSION-*"; do
             gh release download "$TAG" --pattern "$p" --clobber
           done
           count="$(find . -type f | wc -l | tr -d ' ')"
-          if [ "$count" -ne 19 ]; then
-            echo "::error::expected 19 assets, found $count. Refusing to publish a partial release." >&2
+          if [ "$count" -ne "$ASSET_COUNT" ]; then
+            echo "::error::expected $ASSET_COUNT assets, found $count. Refusing to publish a partial release." >&2
             find . -type f
             exit 1
           fi
@@ -726,15 +727,15 @@ jobs:
               || { echo "::error::pbdoc-$VERSION-$t.tar.gz is missing. Refusing to publish a partial release." >&2; exit 1; }
           done
           pbdoc_count="$(find . -type f -name 'pbdoc-*' | wc -l | tr -d ' ')"
-          if [ "$pbdoc_count" -ne 4 ]; then
-            echo "::error::expected 4 pbdoc archives, found $pbdoc_count. Refusing to publish a partial release." >&2
+          if [ "$pbdoc_count" -ne "$PBDOC_COUNT" ]; then
+            echo "::error::expected $PBDOC_COUNT pbdoc archives, found $pbdoc_count. Refusing to publish a partial release." >&2
             find . -type f -name 'pbdoc-*'
             exit 1
           fi
           # Each asset must carry the attestation its build leg made. A fetch
           # failure, a missing attestation and a mismatch each get their own
           # message.
-          for f in playbook-* pbtop-* pbsync-* pbdoc-*; do
+          for f in playbook-* pbsync-* pbdoc-*; do
             if ! err="$(gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" 2>&1 >/dev/null)"; then
               echo "$err" >&2
@@ -751,7 +752,7 @@ jobs:
             fi
           done
           gh release download "$TAG" --pattern release-notes.json --clobber
-          shasum -a 256 playbook-* pbtop-* pbsync-* pbdoc-* release-notes.json > SHA256SUMS
+          shasum -a 256 playbook-* pbsync-* pbdoc-* release-notes.json > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --clobber
 
@@ -856,19 +857,18 @@ jobs:
           mkdir -p check && cd check
           gh release download "$TAG"
           sha256sum -c SHA256SUMS
-          for f in playbook-* pbtop-* pbsync-* pbdoc-* release-notes.json SHA256SUMS; do
+          for f in playbook-* pbsync-* pbdoc-* release-notes.json SHA256SUMS; do
             gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
           done
           t=x86_64-unknown-linux-musl
           chmod +x "playbook-$VERSION-$t"
           mkdir -p pb
-          tar -xzf "pbtop-$VERSION-$t.tar.gz" -C pb
           tar -xzf "pbsync-$VERSION-$t.tar.gz" -C pb
           tar -xzf "pbdoc-$VERSION-$t.tar.gz" -C pb
           [ -s pb/NOTICE-pbdoc ] \
             || { echo "::error::pbdoc-$VERSION-$t.tar.gz has no NOTICE-pbdoc." >&2; exit 1; }
-          for bin in "./playbook-$VERSION-$t" pb/pbtop pb/pbsync pb/pbdoc; do
+          for bin in "./playbook-$VERSION-$t" pb/pbsync pb/pbdoc; do
             out="$("$bin" --version)"
             [ "${out##* }" = "$VERSION" ] \
               || { echo "::error::$bin --version says '$out', not $VERSION." >&2; exit 1; }
@@ -895,7 +895,6 @@ jobs:
       contents: read
     outputs:
       playbook: ${{ steps.write.outputs.playbook }}
-      pbtop: ${{ steps.write.outputs.pbtop }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       DRY_RUN: ${{ needs.plan.outputs.dry_run }}
@@ -933,17 +932,14 @@ jobs:
             sums="$RUNNER_TEMP/sums"
             mkdir -p "$sums"
             for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
-              for a in "playbook-$VERSION-$t" "pbtop-$VERSION-$t.tar.gz" "pbsync-$VERSION-$t.tar.gz" "pbdoc-$VERSION-$t.tar.gz"; do
+              for a in "playbook-$VERSION-$t" "pbsync-$VERSION-$t.tar.gz" "pbdoc-$VERSION-$t.tar.gz"; do
                 printf '%s  %s\n' "$(printf '%s' "$a" | sha256sum | cut -d' ' -f1)" "$a"
               done
             done > "$sums/SHA256SUMS"
             export DOWNLOAD_BASE="file://$sums"
           fi
-          # The tap has only the playbook and pbtop formulas.
-          for f in playbook pbtop; do
-            (cd downstream/tap && SOURCE_REPO=playbook TAG_PREFIX=v \
-              .github/scripts/bump-formula.sh "$VERSION" "Formula/$f.rb")
-          done
+          (cd downstream/tap && SOURCE_REPO=playbook TAG_PREFIX=v \
+            .github/scripts/bump-formula.sh "$VERSION" Formula/playbook.rb)
           # The release ships pbdoc archives, so a tap formula without the
           # pbdoc resource would install a playbook with no converter. Tap
           # PR 53 adds it and has to merge before a tag is cut.
@@ -956,10 +952,7 @@ jobs:
           # The caveats must tell users that usage sync starts with
           # `playbook sync enable`, not with the helper's own name.
           source/scripts/check-formula-caveats.sh downstream/tap/Formula/playbook.rb
-          {
-            echo "playbook=$(base64 -w0 < downstream/tap/Formula/playbook.rb)"
-            echo "pbtop=$(base64 -w0 < downstream/tap/Formula/pbtop.rb)"
-          } >> "$GITHUB_OUTPUT"
+          echo "playbook=$(base64 -w0 < downstream/tap/Formula/playbook.rb)" >> "$GITHUB_OUTPUT"
 
   # Moves the Homebrew tap and the marketplace to the release (ADR 0039
   # decision 9). Each gets a release/vX.Y.Z pull request from the app with
@@ -1020,11 +1013,12 @@ jobs:
       - name: Write the changes
         env:
           PLAYBOOK_RB: ${{ needs.formulas.outputs.playbook }}
-          PBTOP_RB: ${{ needs.formulas.outputs.pbtop }}
         run: |
           set -euo pipefail
           base64 -d <<<"$PLAYBOOK_RB" > downstream/tap/Formula/playbook.rb
-          base64 -d <<<"$PBTOP_RB" > downstream/tap/Formula/pbtop.rb
+          # The release has no pbtop archive, and the playbook formula no longer
+          # links the name, so both leave the tap in one step.
+          rm -f downstream/tap/Formula/pbtop.rb
           git -C downstream/tap add -A
           git -C downstream/tap diff --cached --name-only > "$RUNNER_TEMP/tap-files"
 
@@ -1043,7 +1037,7 @@ jobs:
 
           title="chore(release): playbook $VERSION"
           url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
-          printf 'Moves playbook and pbtop to %s, with the URLs and checksums from the SHA256SUMS of %s.\n\nOpened by the playbook release workflow. It merges once the checks pass, and the release-tag workflow then tags this repository %s.\n' \
+          printf 'Moves playbook to %s, with the URLs and checksums from the SHA256SUMS of %s.\n\nOpened by the playbook release workflow. It merges once the checks pass, and the release-tag workflow then tags this repository %s.\n' \
             "$VERSION" "$url" "$TAG" > "$RUNNER_TEMP/tap-body.md"
           printf 'Pins the playbook plugin to the release %s.\n\nOpened by the playbook release workflow. It merges once the checks pass, and the release workflow then tags this repository %s.\n' \
             "$url" "$TAG" > "$RUNNER_TEMP/marketplace-body.md"
@@ -1210,7 +1204,7 @@ jobs:
                 if [ "$repo" = "$MARKETPLACE" ]; then
                   marketplace_notes "$sha" > "$RUNNER_TEMP/notes.md"
                 else
-                  printf 'Formula versions for playbook %s: playbook and pbtop at %s.\n' "$TAG" "$VERSION" > "$RUNNER_TEMP/notes.md"
+                  printf 'Formula versions for playbook %s: playbook at %s.\n' "$TAG" "$VERSION" > "$RUNNER_TEMP/notes.md"
                 fi
                 scripts/release-gh.sh tag "$repo" "$TAG" "$sha" >/dev/null || return 1
                 scripts/release-gh.sh release "$repo" "$TAG" "$TAG" "$RUNNER_TEMP/notes.md" >/dev/null || return 1 ;;
@@ -1273,7 +1267,7 @@ jobs:
             objects.githubusercontent.com:443
             release-assets.githubusercontent.com:443
 
-      - name: Install playbook and pbtop with Homebrew
+      - name: Install playbook with Homebrew
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           HOMEBREW_NO_ANALYTICS: "1"
@@ -1296,33 +1290,14 @@ jobs:
               || { echo "::error::$1 --version says '$out', not $VERSION. The tap may not carry the release." >&2; exit 1; }
             echo "$1: $out"
           }
-          # A tap whose pbtop formula conflicts with playbook links pbtop to
-          # playbook (homebrew-tap, issue 1587). An older tap installs both.
-          if grep -q '^ *conflicts_with "playbook"' "$(brew --repository amplifiedengineer/tap)/Formula/pbtop.rb"; then
-            brew install amplifiedengineer/tap/pbtop
-            check_version pbtop
-            brew uninstall amplifiedengineer/tap/pbtop
-            brew install amplifiedengineer/tap/playbook
-            [ "$(readlink -f "$bin/pbtop")" = "$(readlink -f "$bin/playbook")" ] \
-              || { echo "::error::The playbook formula did not link pbtop to playbook." >&2; exit 1; }
-            for b in playbook pb pbtop; do check_version "$b"; done
-            if brew install amplifiedengineer/tap/pbtop 2> "$scratch/conflict"; then
-              echo "::error::The pbtop formula installed next to playbook; conflicts_with does not hold." >&2
-              exit 1
-            fi
-            grep -q "brew uninstall pbtop" "$scratch/conflict" \
-              || { echo "::error::The conflict message does not give the migration command." >&2; cat "$scratch/conflict" >&2; exit 1; }
-          else
-            brew install amplifiedengineer/tap/playbook
-            brew install amplifiedengineer/tap/pbtop
-            for b in playbook pbtop; do check_version "$b"; done
-          fi
+          brew install amplifiedengineer/tap/playbook
+          for b in playbook pb; do check_version "$b"; done
           check_version pbsync
           # In an empty HOME the check has nothing to find and still must run.
           report="$(HOME="$scratch" "$(brew --prefix)/bin/playbook" doctor check)"
           [ -n "$report" ] || { echo "::error::playbook doctor check printed nothing." >&2; exit 1; }
           echo "$report"
-          echo "Homebrew on Linux installed playbook and pbtop $VERSION." >> "$GITHUB_STEP_SUMMARY"
+          echo "Homebrew on Linux installed playbook $VERSION." >> "$GITHUB_STEP_SUMMARY"
 
   # Moves the Nix flake to the release (issue 1147). The flake lives in
   # amplifiedengineer/nix and fetches the release binaries by a fixed hash,

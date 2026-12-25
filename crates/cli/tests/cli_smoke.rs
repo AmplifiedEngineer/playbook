@@ -35,9 +35,6 @@ use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const PANIC_MARKERS: [&str; 3] = ["panicked at", "RUST_BACKTRACE", "thread 'main'"];
-/// Commands that run until stopped, so a smoke run would hit the timeout.
-const LONG_RUNNING: [(&str, &str); 1] = [("usage collect", "serves OTLP until stopped")];
-
 /// The `playbook sync` words that run the `pbsync` helper. Whether one sits
 /// beside the test binary varies, so `sync_cli.rs` covers them with a fake.
 /// `sync config` hands its `--help` to the helper too.
@@ -497,7 +494,6 @@ fn table() -> Vec<Case> {
         case("install", &["install"]).code(2).err("--from"),
         case("effort", &["effort"]).writes(),
         case("effort", &["effort", "high"]).grows(),
-        case("usage", &["usage", "--summary"]).writes(),
         case("version", &["version"]).out("playbook ").plain(),
         case("deps ensure", &["deps", "ensure", "{ROOT}/Brewfile"]).err("no Brewfile"),
         case("doc read", &["doc", "read", "{ROOT}/notes.xyz"]).file("notes.xyz", "x").code(1).err("unsupported file type"),
@@ -526,6 +522,7 @@ fn table() -> Vec<Case> {
         case("mode auto", &["mode", "auto"]).out("auto").grows(),
         case("mode ask", &["mode", "ask"]).out("ask").writes(),
         case("config get", &["config", "get", "pr.review.enabled"]).out("true"),
+        case("config get", &["config", "get", "usage.theme"]).code(1).err("unknown config key"),
         case("config get", &["config", "get", "nope.key"]).code(1).err("unknown config key"),
         case( "config set", &["config", "set", "pr.review.enabled", "false"], ).out("updated").writes(),
         case("config set", &["config", "set", "nope.key", "1"]).code(1).err("unknown config key"),
@@ -556,18 +553,6 @@ fn table() -> Vec<Case> {
         case( "cc housekeep", &[ "cc", "housekeep", "--repo-root", "{CWD}", "--worktree", "{ROOT}/none", "--branch", "smoke", "--no-push", ], ).grows(),
         case("ccd", &["ccd"]).writes(),
         // usage and sessions
-        case("usage status", &["usage", "status"]).out("telemetry: off").writes(),
-        case("usage prune", &["usage", "prune"]).out("removed 0").writes(),
-        case("usage doctor", &["usage", "doctor"]).out("Where pbtop can read limits"),
-        case("usage machine", &["usage", "machine"]).out("id: ").writes(),
-        case("usage stop", &["usage", "stop"]).out("not running"),
-        case("usage account fingerprint", &["usage", "account", "fingerprint"]).code(1).err("CLAUDE_CODE_OAUTH_TOKEN is not set").writes(),
-        case("usage account assign", &["usage", "account", "assign", "--from", "2026-01-01", "--to", "2026-01-02", "--as", "x"]).out("dry run: 0 events").writes(),
-        case("usage account reconcile", &["usage", "account", "reconcile", "--from", "2026-01-01", "--to", "2026-01-02", "--dashboard", "2026-01-01=1"]).out("No sessions start").writes(),
-        case("usage account sessions",&["usage", "account", "sessions"]).out("No sessions start").writes(),
-        case("usage account undo",&["usage", "account", "undo"]).out("no applied move").writes(),
-        case("usage account list",&["usage", "account", "list"]).out("No usage recorded yet").writes(),
-        case("usage account name", &["usage", "account", "name", "k", "Home"]).out("k is shown as Home").writes(),
         case("sessions", &["sessions"]).writes().out("No recent sessions"),
         case("sessions list", &["sessions", "list"]).out("No recent sessions").writes(),
         // watch mode: nothing is enabled and no token is set on a fresh home
@@ -763,11 +748,7 @@ fn every_command_has_a_smoke_entry() {
     let table = table();
     let covered: BTreeSet<&str> = table.iter().map(|c| c.path.as_str()).collect();
     let backed = helper_backed();
-    let skipped: BTreeSet<&str> = LONG_RUNNING
-        .iter()
-        .map(|(p, _)| *p)
-        .chain(backed.iter().map(String::as_str))
-        .collect();
+    let skipped: BTreeSet<&str> = backed.iter().map(String::as_str).collect();
     let all = leaves();
     let missing: Vec<&String> = all
         .iter()
@@ -976,8 +957,6 @@ fn a_fresh_home_creates_the_data_folder_private_and_prints_no_migration_notice()
     let env = Env::new(true);
     let mut seen = String::new();
     for args in [
-        vec!["usage", "status"],
-        vec!["usage", "prune"],
         vec!["memory", "rebuild"],
         vec!["config", "list"],
         vec!["code", "index"],
@@ -1052,7 +1031,6 @@ fn commands_also_run_outside_any_git_repository() {
         vec!["hooks", "list"],
         vec!["handoff", "template"],
         vec!["sessions", "list"],
-        vec!["usage", "status"],
         vec!["statusline"],
     ] {
         let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();

@@ -218,20 +218,10 @@ impl Cache {
 }
 
 /// Whether `command` may run the check. Hooks, the status line, `version`,
-/// `json`, `commands`, `update` itself, the background `usage collect`
-/// runs that the session hooks start, and any run with a `--json` argument
+/// `json`, `commands`, `update` itself and any run with a `--json` argument
 /// never do.
 pub fn applies(command: &Command, args: &[OsString]) -> bool {
-    use crate::UsageCommand;
-    let skipped = command.is_hot_path()
-        || matches!(
-            command,
-            Command::Upgrade { .. }
-                | Command::Usage {
-                    sub: Some(UsageCommand::Collect { .. }),
-                    ..
-                }
-        );
+    let skipped = command.is_hot_path() || matches!(command, Command::Upgrade { .. });
     !skipped && !has_json_arg(args)
 }
 
@@ -962,7 +952,6 @@ mod tests {
             &["playbook", "update", "--check"],
             &["playbook", "upgrade"],
             &["playbook", "version"],
-            &["playbook", "usage", "collect"],
         ] {
             assert!(!applies_to(parts), "{parts:?}");
         }

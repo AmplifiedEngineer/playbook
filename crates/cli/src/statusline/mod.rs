@@ -90,7 +90,7 @@ pub fn run() -> i32 {
 }
 
 /// Keeps the plan limits Claude Code passes in (`rate_limits`, Pro and Max or
-/// a gateway only) for `playbook usage`. Best effort and local: only
+/// a gateway only) for the budget line. Best effort and local: only
 /// percentages, reset times and the gateway dollar limit are stored. A reading
 /// that carries one window keeps the other as stored.
 fn remember_rate_limits(input: &str, now: i64) {

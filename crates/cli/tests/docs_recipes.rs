@@ -680,11 +680,7 @@ fn the_recipe_index_lists_every_recipe_with_its_class() {
 #[test]
 fn the_repo_pages_run() {
     let playbook = Path::new(env!("CARGO_BIN_EXE_playbook"));
-    let links = [
-        ("playbook", playbook),
-        ("pb", playbook),
-        ("pbtop", playbook),
-    ];
+    let links = [("playbook", playbook), ("pb", playbook)];
     let template = root().join("crates/cli/tests/fixtures/recipes/repo");
     let parent: BTreeMap<String, String> = std::env::vars().collect();
     let setup = Setup {

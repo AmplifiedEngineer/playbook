@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS state (
 ) WITHOUT ROWID;";
 
 /// The `app` scope of each tool. Product names, never an alias such as
-/// `pbtop`, so an alias cannot split one tool's configuration in two.
+/// another tool, so an alias cannot split one tool's configuration in two.
 pub const APP_PLAYBOOK: &str = "playbook";
 pub const APP_TELEMETRY: &str = "playbook-telemetry";
 pub const APP_CODE: &str = "playbook-code";

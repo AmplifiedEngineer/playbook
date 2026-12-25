@@ -1,6 +1,6 @@
 # Data folder
 
-Every database a playbook tool creates lives in `~/.ae/playbook/data`, shared by `playbook`, `pbtop` and `playbook-code`. It is owner only (mode 0700) and is made when the first database opens. `playbook path data` prints it.
+Every database a playbook tool creates lives in `~/.ae/playbook/data`, shared by `playbook` and `playbook-code`. It is owner only (mode 0700) and is made when the first database opens. `playbook path data` prints it.
 
 ## What is in it
 
@@ -8,7 +8,7 @@ Every database a playbook tool creates lives in `~/.ae/playbook/data`, shared by
 |---|---|---|
 | `config.db` | All settings: the global, org, repo and per-app tiers, plus the internal `state` table | No: it is your configuration |
 | `memory.db` | The memory graph: one row per fact and per link, built from the fact files | Yes: `playbook memory rebuild` makes it again |
-| `usage.db` | Token and cost events from the usage view | No: events outlive Claude Code's own history |
+| `usage.db` | Token and cost events that `playbook sessions` reads | No: events outlive Claude Code's own history |
 | `gate/<owner>/<repo>/<worktree-id>.db` | Gate records of one worktree (`gate record`, `gate check`) | Only when the worktree is gone |
 | `watch.db` | Watch mode: polling cursors, events already seen, and the work queue | No: deleting it forgets what was seen and what is queued |
 | `watch/audit.jsonl` | Watch mode: one line per decision, rotated at 10 MiB, five files kept | Yes: it is a record, nothing reads it back |
@@ -58,7 +58,7 @@ A file that is not a database is left where it is, or renamed to `.migrated` for
 
 Version 2 of `usage.db` added a `machine` column to `usage_events`, `tool_invocation_events`, `telemetry_requests`, `telemetry_tools`, `telemetry_errors` and `telemetry_metrics`. The first open on this build adds the column with an empty default, so old rows stay valid, and an older build then refuses the database. Primary keys do not change. The id of this machine is kept in `usage.db` (see version 3) and in `meta` as `machine_id`, and stamped on every new row. A one-time backfill then stamps the id on rows with an empty machine, 5,000 rows per write so hooks and the statusline never wait on one long write. It can stop at any point and resumes on the next open, and once it completes it writes nothing more.
 
-Version 3 of `usage.db` added the one-row `machine` table (`id` fixed at 1, `machine_id`, and a `name` that is empty unless set with `playbook usage machine --name`). The table is the source of truth for the machine id. On the first open of a database whose table is empty, a readable `machine.json` beside it supplies the id, and its name only when it differs from the hostname stored there; with no usable file, a new random id is made. After that the table wins, even if the file differs. `machine.json` is legacy: it is never written, changed or deleted, so an older build keeps working, and a damaged one is ignored. The hostname is not stored; it is read when needed. A build that understands only version 2 refuses a version 3 database.
+Version 3 of `usage.db` added the one-row `machine` table (`id` fixed at 1, `machine_id`, and a `name`). The table is the source of truth for the machine id. On the first open of a database whose table is empty, a readable `machine.json` beside it supplies the id, and its name only when it differs from the hostname stored there; with no usable file, a new random id is made. After that the table wins, even if the file differs. `machine.json` is legacy: it is never written, changed or deleted, so an older build keeps working, and a damaged one is ignored. The hostname is not stored; it is read when needed. A build that understands only version 2 refuses a version 3 database.
 
 Version 4 of `usage.db` added the `session_account_spans` table (`session_id`, `since`, `account`, keyed by the first two). Each `SessionStart` line in `session-accounts.log` now ends with the unix time it was written, and ingest labels every event with the account of the latest span that began at or before the event, else the earliest span of the session, else the signed in account. A session that moves between accounts is therefore split at the move. Lines without a time still parse and count as a span from time 0. The first open on this build copies each row of the old `session_accounts` table into a span from time 0, once, and leaves the old table in place. A build that understands only version 3 refuses a version 4 database. Builds before 0.42 wrote a log line as the account, a tab and the time into one key, so an old binary run on a version 4 store can leave keys like `email<TAB>digits`. Each ingest of a newer build checks the two session tables for one and, when it finds one, rewrites the plain key in the events, the tool events, both session tables and the move history in one transaction. A second ingest changes nothing.
 
@@ -68,7 +68,7 @@ Version 6 of `usage.db` added the `request_id` column to `usage_events` (empty b
 
 ## Cache folder
 
-Files that can be fetched again live in `~/.ae/playbook/cache`, next to the data folder and not in it. `pbtop` keeps `litellm-prices.json` there, a trimmed copy of LiteLLM's price list that it downloads at most once a day, and `litellm-prices.stamp`, the time of the last attempt. Both are safe to delete: the next run prices from the list built into the program and downloads again. `usage.priceRefresh` set to `off` stops the download. `playbook uninstall` and `playbook gc` leave the folder alone, as it holds two small files that one daily download replaces.
+Files that can be fetched again live in `~/.ae/playbook/cache`, next to the data folder and not in it. stamp`, the time of the last attempt. Both are safe to delete: the next run prices from the list built into the program and downloads again. `usage.priceRefresh` set to `off` stops the download. `playbook uninstall` and `playbook gc` leave the folder alone, as it holds two small files that one daily download replaces.
 
 ## Look at it
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 /// How long the first launch of a freshly written executable may take. On
 /// macOS the first exec of a new file waits while the system scans it: under
 /// load, with many test processes writing stubs at once, that wait passes the
-/// 2 s that `pbtop --version` gets, and a script placed directly in the temp
+/// 2 s that a `--version` probe gets, and a script placed directly in the temp
 /// root waits about 50 s. A test that measures nothing about time gives that
 /// launch this long, once, before the timed call.
 pub const FIRST_LAUNCH_LIMIT: Duration = Duration::from_secs(180);

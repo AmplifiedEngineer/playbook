@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Every `playbook`, `pb` and `pbtop` command and every `/playbook:<name>`
+//! Every `playbook` and `pb` command and every `/playbook:<name>`
 //! slash command that the user docs name must exist. A guide that names a
 //! command the CLI does not have fails here, with the file and the line.
 //!
@@ -258,13 +258,6 @@ fn check_line(
             f if f == rules.root.get_name() || f == "pb" => {
                 (Some(rules.root), rules.root.get_name())
             }
-            "pbtop" => (
-                rules
-                    .root
-                    .get_subcommands()
-                    .find(|s| s.get_name() == "usage"),
-                "pbtop",
-            ),
             _ => continue,
         };
         let Some(start) = start else { continue };
@@ -704,14 +697,6 @@ mod synthetic {
         fails("```bash\ncurl x | tool nope\n```\n", "tool nope");
         ok("```bash\ntool doctor # tool nope\n```\n");
         fails("```bash\ntool doctor && tool nope\n```\n", "tool nope");
-    }
-
-    #[test]
-    fn pbtop_walks_the_usage_subtree() {
-        ok("`pbtop status`");
-        fails("`pbtop nope`", "unknown command `pbtop nope`");
-        ok("`pbtop --summary --range month`");
-        ok("`pbtop`");
     }
 
     #[test]

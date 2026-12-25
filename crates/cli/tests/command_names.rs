@@ -152,7 +152,7 @@ fn legacy_list_has_no_stale_entries() {
 /// Helpers users never run.
 const HELPER_BINARIES: &[&str] = &["pbdoc", "pbsync"];
 /// Short aliases of a `playbook` command.
-const ALIAS_BINARIES: &[&str] = &["pbtop"];
+const ALIAS_BINARIES: &[&str] = &[];
 /// Development tools that are not shipped.
 const DEV_BINARIES: &[&str] = &["code-bench"];
 const MAIN_BINARY: &str = "playbook";

@@ -16,8 +16,6 @@
 #
 # The release is the latest one, or the one named by PLAYBOOK_REF (a tag such
 # as v1.2.3). A branch or a commit has no binary, so it is refused.
-# With PLAYBOOK_INSTALL_ONLY=pbtop (install-pbtop.sh does this) it installs only
-# pbtop, from its own tarball of the same release, and stops.
 set -euo pipefail
 
 RELEASE_REPO="amplifiedengineer/playbook"
@@ -33,12 +31,11 @@ readonly NOTES_NAME=release-notes.json
 # The helpers that ship beside playbook, each in its own tarball. `playbook install`
 # places the ones staged beside the binary.
 readonly HELPERS=(pbdoc pbsync)
-readonly PBTOP_FIRST_VERSION=0.35.0
+readonly PBTOP_GONE="pbtop was removed from playbook. Run this script without the pbtop option to install playbook."
 readonly SKILLS_CMD="claude plugin marketplace add amplifiedengineer/marketplace && claude plugin install playbook@amplifiedengineer"
 PLAYBOOK_BIN_DIR="${PLAYBOOK_BIN_DIR:-$HOME/.local/bin}"
 REF="${PLAYBOOK_REF:-}"
-OPT_YES=0 OPT_NO_SETUP=0 OPT_NO_MIGRATE=0 ONLY_PBTOP=0 STAGE=""
-[ "${PLAYBOOK_INSTALL_ONLY:-}" = pbtop ] && ONLY_PBTOP=1
+OPT_YES=0 OPT_NO_SETUP=0 OPT_NO_MIGRATE=0 STAGE=""
 
 if [ -t 1 ]; then
     C_B=$'\033[1;34m'; C_Y=$'\033[1;33m'; C_R=$'\033[1;31m'; C_0=$'\033[0m'
@@ -77,7 +74,6 @@ Flags:
   --no-setup       never offer or run `playbook setup` (same as --no-init)
   --no-migrate     do not run `playbook migrate`
   --ref <tag>      same as PLAYBOOK_REF
-  --pbtop          install pbtop alone, the Agent Budget Dashboard
   -h, --help       show this help
 
 Accepted and ignored: --skip-plugin, --skip-deps, --skip-shell.
@@ -96,7 +92,7 @@ while [ $# -gt 0 ]; do
         --aliases) warn "--aliases is retired: playbook cc and pb cc need no shell line" ;;
         --binary-only) warn "--binary-only is retired: playbook install asks about setup itself; use --no-setup to skip it" ;;
         --system-prompt|--no-system-prompt) warn "$1 is retired: set it with playbook setup $1" ;;
-        --pbtop) ONLY_PBTOP=1 ;;
+        --pbtop) die "$PBTOP_GONE" ;;
         --skills-only) die "--skills-only is gone: this script installs only the binary. For the skills run: $SKILLS_CMD" ;;
         --ref) shift; REF="${1:-}" ;;
         --ref=*) REF="${1#--ref=}" ;;
@@ -105,6 +101,9 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+# The old install-pbtop.sh downloads this file and sets this variable.
+[ "${PLAYBOOK_INSTALL_ONLY:-}" != pbtop ] || die "$PBTOP_GONE"
 
 command -v curl >/dev/null 2>&1 || die "curl is required"
 # shasum ships on macOS, sha256sum on Linux (a bare debian container has no shasum).
@@ -291,36 +290,6 @@ install_playbook() {
     run_install "$STAGE/$BIN_NAME"
 }
 
-# pbtop alone, from pbtop-<version>-<target>.tar.gz. The tarball is a release
-# asset of 0.35.0 on. Nothing else runs.
-install_pbtop() {
-    require_release
-    local version="${RESOLVED_TAG#v}" asset out
-    version="${version%%-*}"
-    if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || version_lt "$version" "$PBTOP_FIRST_VERSION"; then
-        die "$RESOLVED_TAG has no pbtop asset; pbtop alone ships from playbook $PBTOP_FIRST_VERSION on. Until then, install playbook and run: playbook usage"
-    fi
-    release_target "$version"
-    asset="pbtop-${version}-${TARGET}.tar.gz"
-    log "Installing pbtop from release $RESOLVED_TAG"
-    STAGE="$(mktemp -d)"
-    fetch_verified "$asset"
-    tar -xzf "$STAGE/$asset" -C "$STAGE" pbtop 2>/dev/null \
-        || die "$asset holds no pbtop; the $RESOLVED_TAG release may be corrupt"
-    [ -f "$STAGE/pbtop" ] && [ ! -L "$STAGE/pbtop" ] || die "pbtop in $asset is not a regular file"
-    chmod 0755 "$STAGE/pbtop"
-    check_version "$STAGE/pbtop" "$version"
-    mkdir -p "$PLAYBOOK_BIN_DIR"
-    cp "$STAGE/pbtop" "$PLAYBOOK_BIN_DIR/.pbtop.tmp"
-    mv -f "$PLAYBOOK_BIN_DIR/.pbtop.tmp" "$PLAYBOOK_BIN_DIR/pbtop"
-    log "Installed pbtop $version to $PLAYBOOK_BIN_DIR/pbtop"
-    case ":$PATH:" in
-        *":$PLAYBOOK_BIN_DIR:"*) ;;
-        *) log "$PLAYBOOK_BIN_DIR is not on PATH; add this line to your shell start-up file: export PATH=\"$PLAYBOOK_BIN_DIR:\$PATH\"" ;;
-    esac
-    log "Done. Run pbtop for the Agent Budget Dashboard."
-}
-
 # True when version $1 (X.Y.Z) is lower than version $2.
 version_lt() {
     local a b i
@@ -341,10 +310,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
-if [ "$ONLY_PBTOP" -eq 1 ]; then
-    resolve_release
-    install_pbtop
-elif [ "${PLAYBOOK_SKIP_DOWNLOAD:-}" = 1 ]; then
+if [ "${PLAYBOOK_SKIP_DOWNLOAD:-}" = 1 ]; then
     # Test seam: install the playbook already in PLAYBOOK_BIN_DIR, without the network.
     [ -x "$PLAYBOOK_BIN_DIR/$BIN_NAME" ] || die "PLAYBOOK_SKIP_DOWNLOAD=1 but there is no playbook in $PLAYBOOK_BIN_DIR"
     run_install "$PLAYBOOK_BIN_DIR/$BIN_NAME"

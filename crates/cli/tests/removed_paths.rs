@@ -8,7 +8,7 @@ mod isolated;
 
 #[test]
 fn removed_subcommands_are_unknown_and_exit_2() {
-    let removed: [&[&str]; 7] = [
+    let removed: [&[&str]; 8] = [
         &["doctor", "plugin-version", "none.json"],
         &["doctor", "statusline-command", "none.json"],
         &["doctor", "hook-commands", "none.json"],
@@ -20,7 +20,8 @@ fn removed_subcommands_are_unknown_and_exit_2() {
         ],
         &["doctor", "hook-commands-matching", "none.json", "playbook"],
         &["hooks", "explain-rm", "ls"],
-        &["usage", "ingest"],
+        &["usage"],
+        &["usage", "collect"],
     ];
     for args in removed {
         // Arrange

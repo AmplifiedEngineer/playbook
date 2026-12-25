@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Connects `usage` to playbook: the layered config, playbook's state folder
-//! and repo layout, and the sessions view. Installed once at startup.
+//! Gives the telemetry crate playbook's layered config, state folder and repo
+//! layout. The status line reads its budgets through it. Installed once at
+//! startup.
 
 use crate::usage::host::{self, Host};
 use crate::usage::run::Paths;
@@ -57,8 +58,8 @@ impl Host for Playbook {
         crate::common::paths::usage_db_dir()
     }
 
-    fn sessions(&self, paths: &Paths, home: &Path) -> Result<(Vec<Record>, i64), String> {
-        crate::sessions::load(paths, home)
+    fn sessions(&self, _paths: &Paths, _home: &Path) -> Result<(Vec<Record>, i64), String> {
+        Ok((Vec::new(), crate::common::time::now_secs()))
     }
 }
 

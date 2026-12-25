@@ -865,7 +865,7 @@ fn set_of_a_shared_global_key_refreshes_the_sync_files() {
     let out = run_playbook(
         &cwd,
         &home,
-        &["config", "set", "--global", "usage.theme", "dark"],
+        &["config", "set", "--global", "routing.escalate", "deny"],
     );
 
     // Assert
@@ -874,7 +874,7 @@ fn set_of_a_shared_global_key_refreshes_the_sync_files() {
     let values: Value =
         serde_json::from_str(&fs::read_to_string(data.join("config-values.json")).unwrap())
             .unwrap();
-    assert_eq!(values["values"]["usage.theme"], "dark");
+    assert_eq!(values["values"]["routing.escalate"], "deny");
     assert!(data.join("sync-keys.json").is_file());
 }
 
@@ -905,13 +905,13 @@ fn set_still_succeeds_with_a_warning_when_the_sync_files_cannot_be_written() {
     let out = run_playbook(
         &cwd,
         &home,
-        &["config", "set", "--global", "usage.theme", "dark"],
+        &["config", "set", "--global", "routing.escalate", "deny"],
     );
 
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
     assert!(stderr_of(&out).contains("sync files not refreshed"));
-    assert_eq!(stored(&home)["global"]["usage.theme"], "dark");
+    assert_eq!(stored(&home)["global"]["routing.escalate"], "deny");
 }
 
 #[test]

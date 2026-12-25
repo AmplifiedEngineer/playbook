@@ -29,11 +29,7 @@ pub mod panels;
 mod parity;
 pub mod projection;
 pub mod reset_popup;
-#[cfg(test)]
-mod sample;
 pub mod scale;
-#[cfg(test)]
-mod screenshot;
 pub mod sessions_view;
 #[cfg(test)]
 mod snapshots;
