@@ -1195,8 +1195,9 @@ jobs:
   shell-macos:
     name: shell-macos
     needs: changes
-    # Fail open, like the jobs above.
-    if: ${{ !cancelled() && !inputs.ref }}
+    # Fail open, like the jobs above. Not in the merge queue: the push to main
+    # runs it right after, and macOS runners are scarce.
+    if: ${{ !cancelled() && !inputs.ref && github.event_name != 'merge_group' }}
     permissions:
       contents: read
     uses: $/.github/workflows/shell-ci.yml

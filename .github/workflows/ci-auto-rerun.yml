@@ -122,3 +122,39 @@ jobs:
               exit "$decision"
             fi
           done <<<"$ids"
+
+  # Keeps one open issue while rust-ci is red on main, and closes it when
+  # rust-ci is green again.
+  main-status:
+    name: main-status
+    needs: rerun
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # reads the run and its jobs
+      contents: read # reads the head of main
+      issues: write # keeps the issue
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+
+      # A run that is still going, or was just rerun, has no result to report.
+      - name: Find the newest rust-ci run on main
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          id="$(gh api "repos/$GH_REPO/actions/workflows/rust-ci.yml/runs?branch=main&per_page=1" \
+            --jq '.workflow_runs[] | select(.status == "completed") | .id')"
+          echo "id=$id" | tee -a "$GITHUB_OUTPUT"
+
+      - if: steps.run.outputs.id != ''
+        uses: AmplifiedEngineer/workflows/ci/main-status@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
+        with:
+          run-id: ${{ steps.run.outputs.id }}
