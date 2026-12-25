@@ -8,15 +8,14 @@ use playbook::{
     adr, agents, atlassian, brief, cc, ci, commit, common, config, deliver, deps, doc, doctor,
     effort, eval, gate, handoff, hooks, init, json, learn, manifest, memory_import, mode,
     plan_cleanup, planning, pr, prose, review, sanitize, settings, skills_sync, statusline,
-    storage, tools_map, trust, update, usage, worktree, AdrCommand, AgentsCommand,
-    AtlassianCommand, CcCacheCommand, CcCommand, Cli, Command, CommitCommand, ConfigCommand,
-    DepsCommand, DocCommand, DoctorCommand, EvalCommand, GateCommand, GlossaryCommand,
-    HandoffCommand, LearnCommand, ManifestCommand, MemoryClaudeCommand, MemoryCommand, ModeArg,
-    ModeCommand, PlanCommand, PlanGraphCommand, PlanLedgerCommand, PlanWaveCommand, PluginCommand,
-    PrCommand, PrReviewCommand, ProseCommand, ReviewCommand, ReviewLensesCommand,
-    ReviewTriageCommand, ReviewWorktreeCommand, SanitizeCommand, SegmentCommand, SegmentTopology,
-    SegmentUnitCommand, SessionsCommand, SettingsCommand, SkillsCommand, ToolsCommand,
-    WorktreeCommand,
+    storage, tools_map, trust, update, worktree, AdrCommand, AgentsCommand, AtlassianCommand,
+    CcCacheCommand, CcCommand, Cli, Command, CommitCommand, ConfigCommand, DepsCommand, DocCommand,
+    DoctorCommand, EvalCommand, GateCommand, GlossaryCommand, HandoffCommand, LearnCommand,
+    ManifestCommand, MemoryClaudeCommand, MemoryCommand, ModeArg, ModeCommand, PlanCommand,
+    PlanGraphCommand, PlanLedgerCommand, PlanWaveCommand, PluginCommand, PrCommand,
+    PrReviewCommand, ProseCommand, ReviewCommand, ReviewLensesCommand, ReviewTriageCommand,
+    ReviewWorktreeCommand, SanitizeCommand, SegmentCommand, SegmentTopology, SegmentUnitCommand,
+    SessionsCommand, SettingsCommand, SkillsCommand, ToolsCommand, WorktreeCommand,
 };
 use std::io::{IsTerminal, Read, Write};
 
