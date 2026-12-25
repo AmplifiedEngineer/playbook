@@ -44,16 +44,6 @@ pub struct InitPaths {
     /// (the `permissions` block). False leaves the user's value exactly as it
     /// is; see `merge_filtered`.
     pub security: bool,
-    /// Whether to write the OpenTelemetry variables for the local collector
-    /// into the `env` block of settings.json (never over an existing setup).
-    pub telemetry: bool,
-    /// Whether a lone `CLAUDE_CODE_ENABLE_TELEMETRY` off switch the user set
-    /// may be replaced. True only for an answer to the question or an explicit
-    /// `--telemetry`; `--yes` alone leaves a value the user set.
-    pub telemetry_replace_off: bool,
-    /// How the tool details question is answered when playbook owns the
-    /// telemetry keys and no answer is stored.
-    pub tool_details: super::telemetry::ToolDetailsMode,
     /// An `--only` run: only the parts that are on run, and the migrations,
     /// the trust entry and the old launcher notes are skipped.
     pub only: bool,
@@ -288,7 +278,6 @@ fn run_all(paths: &InitPaths, epoch: u64) -> InitOutcome {
 
     let (settings_step, hooks_step) = settings_and_hooks_steps(paths, epoch);
 
-    let telemetry_step = telemetry_step(paths, epoch);
     let short_name_step = short_name_step(paths);
     let completions_step = completions_step(&paths.home, paths.completions.as_ref());
 
@@ -298,7 +287,6 @@ fn run_all(paths: &InitPaths, epoch: u64) -> InitOutcome {
         system_prompt_step,
         settings_step,
         hooks_step,
-        telemetry_step,
         attribution_step,
         short_name_step,
         completions_step,
@@ -333,9 +321,6 @@ fn run_only(paths: &InitPaths, epoch: u64) -> InitOutcome {
         if paths.hooks {
             steps.push(hooks_step);
         }
-    }
-    if paths.telemetry {
-        steps.push(telemetry_step(paths, epoch));
     }
     if paths.attribution != crate::init::attribution::Choice::Skip {
         steps.push(attribution_step(paths, epoch));
@@ -480,30 +465,6 @@ pub(crate) fn codex_hooks_step(paths: &InitPaths, epoch: u64) -> StepReport {
         ),
         Err(err) => StepReport::failed(PART, format!("could not update ~/.codex/hooks.json: {err}")),
     }
-}
-
-/// The telemetry part: writes the collector variables when asked and when the
-/// user has no telemetry setup of their own.
-pub(crate) fn telemetry_step(paths: &InitPaths, epoch: u64) -> StepReport {
-    if !paths.telemetry {
-        return StepReport::skipped("telemetry", "not requested; pass --telemetry to opt in");
-    }
-    let cwd = std::env::current_dir().unwrap_or_else(|_| paths.home.clone());
-    super::telemetry::apply(
-        &paths.home,
-        &paths.claude_home,
-        &cwd,
-        epoch,
-        super::telemetry::process_configured_beyond_settings(&paths.claude_home),
-        paths.telemetry_replace_off,
-        &mut || {
-            super::telemetry::decide_tool_details(
-                &paths.home,
-                paths.tool_details,
-                &mut super::attribution::ask_on_terminal,
-            )
-        },
-    )
 }
 
 /// Installs the completion files for one shell. A failure is reported,

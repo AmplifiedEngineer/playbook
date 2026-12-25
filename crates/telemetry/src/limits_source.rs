@@ -394,11 +394,8 @@ pub fn save(usage_dir: &Path, snap: &Snapshot) {
 /// JSON or has no usable part. Best effort, like [`save`].
 pub fn remember(usage_dir: &Path, input: &str, now: i64) {
     if let Some(new) = Snapshot::from_statusline(input, now) {
-        // The history gets the windows this reading changed or confirmed, not
-        // the ones kept from an earlier reading and not a stale figure.
-        let (merged, accepted) = new.merged_over(load(usage_dir), now);
+        let (merged, _) = new.merged_over(load(usage_dir), now);
         save(usage_dir, &merged);
-        super::limits_history::record(usage_dir, accepted.five_hour, accepted.seven_day, now);
     }
 }
 
@@ -2222,17 +2219,6 @@ mod tests {
             .collect()
     }
 
-    fn history_rows(dir: &Path) -> Vec<(Option<f64>, Option<f64>)> {
-        let text =
-            std::fs::read_to_string(crate::limits_history::history_path(dir)).unwrap_or_default();
-        text.lines()
-            .map(|line| {
-                let v: Value = serde_json::from_str(line).unwrap();
-                (v["five_hour"].as_f64(), v["seven_day"].as_f64())
-            })
-            .collect()
-    }
-
     #[test]
     fn the_gateway_spend_limit_follows_the_same_newest_reading_rule() {
         let dir = merge_dir("spend-stale");
@@ -2395,11 +2381,10 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_whose_own_reset_time_has_passed_is_ignored_and_never_recorded() {
+    fn a_reading_whose_own_reset_time_has_passed_is_ignored() {
         for (name, incoming_end) in [("same", NOW + 60), ("earlier", NOW + 30)] {
             let dir = merge_dir(&format!("expired-incoming-{name}"));
             remember(&dir, &reading(Some((90.0, NOW + 60)), None), NOW);
-            let before = history_rows(&dir);
             let at = NOW + 120;
 
             remember(&dir, &reading(Some((100.0, incoming_end)), None), at);
@@ -2407,7 +2392,6 @@ mod tests {
             let s = stored_in(&dir);
             assert_eq!(s.five_hour, None, "{name}");
             assert_eq!(s.read.five_hour, None, "{name}");
-            assert_eq!(history_rows(&dir), before, "{name}");
         }
     }
 
@@ -2452,82 +2436,6 @@ mod tests {
         remember(&dir, &reading(Some((10.0, NOW + 10 * HOUR)), None), later);
 
         assert!(stored_in(&dir).is_stale(later));
-    }
-
-    #[test]
-    fn the_history_gets_only_the_figures_the_reading_changed_or_confirmed() {
-        let dir = merge_dir("history");
-        let gap = crate::limits_history::MIN_GAP_SECONDS;
-        for (i, pct) in [14.0, 5.0, 15.0, 2.0, 17.0].into_iter().enumerate() {
-            remember(
-                &dir,
-                &reading(Some((pct, WINDOW_END)), None),
-                NOW + i as i64 * gap,
-            );
-        }
-
-        assert_eq!(
-            history_rows(&dir),
-            [(Some(14.0), None), (Some(15.0), None), (Some(17.0), None)]
-        );
-    }
-
-    #[test]
-    fn a_lower_figure_of_a_new_window_is_recorded() {
-        let dir = merge_dir("history-new-window");
-        let gap = crate::limits_history::MIN_GAP_SECONDS;
-        remember(&dir, &reading(Some((90.0, WINDOW_END)), None), NOW);
-
-        remember(
-            &dir,
-            &reading(Some((3.0, WINDOW_END + 5 * HOUR)), None),
-            NOW + gap,
-        );
-
-        assert_eq!(history_rows(&dir), [(Some(90.0), None), (Some(3.0), None)]);
-    }
-
-    #[test]
-    fn a_reading_with_one_accepted_figure_records_the_other_as_missing() {
-        let dir = merge_dir("history-partial");
-        let gap = crate::limits_history::MIN_GAP_SECONDS;
-        remember(
-            &dir,
-            &reading(Some((30.0, WINDOW_END)), Some((40.0, WEEK_END))),
-            NOW,
-        );
-
-        remember(
-            &dir,
-            &reading(Some((10.0, WINDOW_END)), Some((45.0, WEEK_END))),
-            NOW + gap,
-        );
-
-        assert_eq!(
-            history_rows(&dir),
-            [(Some(30.0), Some(40.0)), (None, Some(45.0))]
-        );
-    }
-
-    #[test]
-    fn a_fully_rejected_reading_adds_nothing_to_the_history() {
-        let dir = merge_dir("history-rejected");
-        let gap = crate::limits_history::MIN_GAP_SECONDS;
-        remember(
-            &dir,
-            &reading(Some((30.0, WINDOW_END)), Some((40.0, WEEK_END))),
-            NOW,
-        );
-        let before = history_rows(&dir);
-
-        remember(
-            &dir,
-            &reading(Some((10.0, WINDOW_END)), Some((20.0, WEEK_END - HOUR))),
-            NOW + gap,
-        );
-
-        assert_eq!(before.len(), 1);
-        assert_eq!(history_rows(&dir), before);
     }
 
     // Why no limit is shown, the crossings and the comparison in the outputs.

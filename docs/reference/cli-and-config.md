@@ -1585,7 +1585,7 @@ Example: `playbook settings gen ~/.claude/settings.json seed/shared-settings.jso
 
 Install or repair your local Claude Code setup
 
-Safe to run again: it only touches what is missing or out of date. In a terminal it asks about each optional part (hooks, status line, the system prompt, the `pb` short name) unless you answer with a flag. Each part has `--x` and `--no-x`. With `--yes`, unanswered parts use their defaults, and every asked part is on: hooks, the status line, the system prompt and `pb`. The system prompt stays off when `systemPrompt.enabled` is false or an earlier install had none, and `pb` stays off after a stored no. Telemetry is on by default too: the question defaults to yes and `--yes` is a yes, but `--yes` alone never replaces an off switch you set. Without a terminal and without `--yes`, no part is turned on unless you pass its flag. `--only telemetry` (or a bare `--telemetry`) runs just that part; `--only` takes any parts and leaves everything else alone.
+Safe to run again: it only touches what is missing or out of date. In a terminal it asks about each optional part (hooks, status line, the system prompt, the `pb` short name) unless you answer with a flag. Each part has `--x` and `--no-x`. With `--yes`, unanswered parts use their defaults, and every asked part is on: hooks, the status line, the system prompt and `pb`. The system prompt stays off when `systemPrompt.enabled` is false or an earlier install had none, and `pb` stays off after a stored no. Without a terminal and without `--yes`, no part is turned on unless you pass its flag. `--only` takes any parts and leaves everything else alone.
 
 The security defaults (permissions rules) are never asked about and stay off unless you pass `--security` or set `security.defaults` to true. Without them, `setup` leaves any permissions you already have untouched.
 
@@ -1603,8 +1603,6 @@ Example: `playbook setup --no-hooks --system-prompt`
 - `--no-security`: Do not apply the security defaults, even when `security.defaults` is true
 - `--system-prompt`: Install the playbook system prompt (an existing copy is refreshed either way)
 - `--no-system-prompt`: Do not install the system prompt. It stores `systemPrompt.enabled` false so `pb cc` starts with Claude Code's own
-- `--telemetry`: Answer yes to the telemetry question. Writes the OpenTelemetry variables for the local usage collector into settings.json. Given alone it means `--only telemetry`
-- `--no-telemetry`: Do not write telemetry variables into settings.json
 - `--short-name`: Add `pb` as a short name for `playbook`. Makes a `pb -> playbook` symlink in the install directory, only when `pb` is free
 - `--no-short-name`: Do not add the `pb` short name
 - `--completions`: Install tab completion for `playbook` and `pb` in the shell named by `$SHELL`
@@ -1615,7 +1613,7 @@ Example: `playbook setup --no-hooks --system-prompt`
 - `--no-attribution`: Attribution OFF. Claude Code adds no trailer, generated-by line or session link. Sets `attribution` in settings.json, replacing your own values. Setup applies this when you choose nothing and have not chosen ON before
 - `--codex-hooks`: Register the playbook Bash guards in the hooks.json of Codex (off unless asked)
 - `--no-codex-hooks`: Do not register guards in Codex
-- `--only <PART>`: Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, telemetry, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `playbook setup --only telemetry` turns telemetry on, and `--only attribution` applies attribution OFF unless you chose ON
+- `--only <PART>`: Run only these parts and ask nothing. Parts, comma separated: plugin, hooks, statusline, security, system-prompt, short-name, completions, policy-guard, attribution, codex-hooks. Everything else stays untouched. `--only attribution` applies attribution OFF unless you chose ON
 - `-y, --yes`: Never ask: use the default for every part you did not answer with a flag
 - `--dry-run`: Print what would change for each part and change nothing
 - `--explain <PART>`: Describe a part, or every part when none is named, and change nothing

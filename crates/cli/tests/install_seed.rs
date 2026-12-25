@@ -94,15 +94,7 @@ fn a_fresh_install_seeds_settings_and_wires_the_ported_hooks() {
     }
     // The security defaults are opt-in: a default install leaves them out.
     assert!(settings.get("permissions").is_none(), "{settings}");
-    // The installer's init --yes also turns telemetry on, and writes nothing
-    // else into env.
-    let env = settings["env"].as_object().expect("telemetry env block");
-    assert_eq!(env["CLAUDE_CODE_ENABLE_TELEMETRY"], "1");
-    assert!(
-        env.keys()
-            .all(|k| k == "CLAUDE_CODE_ENABLE_TELEMETRY" || k.starts_with("OTEL_")),
-        "{settings}"
-    );
+    assert!(settings.get("env").is_none(), "{settings}");
     assert!(
         ported_hooks(&settings) >= 18,
         "got {}",

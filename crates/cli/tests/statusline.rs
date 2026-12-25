@@ -552,6 +552,10 @@ fn a_non_integer_reset_drops_the_whole_five_hour_segment() {
 
 // ---- fixtures --------------------------------------------------------------
 
+/// Each fixture runs git and the binary several times, and one after another
+/// they took 11 s on a macOS runner.
+const FIXTURE_JOBS: usize = 8;
+
 struct Case {
     name: &'static str,
     branch: &'static str,
@@ -850,35 +854,54 @@ fn build(c: &Case, home: &Path) -> (PathBuf, String) {
     (cwd, stdin)
 }
 
+/// Renders `c` in a fresh home. The home differs per run and ages tick over
+/// midnight, so both are normalised.
+fn rendered(c: &Case, days: &regex::Regex) -> String {
+    let s = Scratch::new();
+    let (_, stdin) = build(c, &s.0);
+    let out = text(&rust(&s.0, &s.0, &stdin, &c.env)).replace(s.0.to_str().unwrap(), "<HOME>");
+    days.replace_all(&out, "Nd ago").into_owned()
+}
+
 /// Renders `c` in two fresh homes and describes the difference, if any.
 fn renders_differ(c: &Case, days: &regex::Regex) -> Option<String> {
-    let a = Scratch::new();
-    let b = Scratch::new();
-    let (_, in_a) = build(c, &a.0);
-    let (_, in_b) = build(c, &b.0);
-    // Homes differ per run and ages tick over midnight, so normalise both.
-    let norm = |out: Vec<u8>, home: &Path| {
-        let t = text(&out).replace(home.to_str().unwrap(), "<HOME>");
-        days.replace_all(&t, "Nd ago").into_owned()
-    };
-    let first = norm(rust(&a.0, &a.0, &in_a, &c.env), &a.0);
-    let second = norm(rust(&b.0, &b.0, &in_b, &c.env), &b.0);
+    let first = rendered(c, days);
+    let second = rendered(c, days);
     (first != second).then(|| format!("{}\n  first:  {first:?}\n  second: {second:?}", c.name))
+}
+
+const GOLDEN: &str = "tests/golden/statusline.txt";
+const UPDATE_GOLDEN: &str = "UPDATE_STATUSLINE_GOLDEN";
+
+#[test]
+fn every_fixture_renders_its_stored_output() {
+    let days = regex::Regex::new(r"\d+d ago").unwrap();
+    let actual: String = par::map(&cases(), FIXTURE_JOBS, |c| {
+        format!("== {}\n{:?}\n", c.name, rendered(c, &days))
+    })
+    .concat();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(GOLDEN);
+    if std::env::var_os(UPDATE_GOLDEN).is_some() {
+        std::fs::write(&path, &actual).unwrap();
+    }
+    let stored = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        actual, stored,
+        "the status line changed; if that is intended, run the test with {UPDATE_GOLDEN}=1"
+    );
 }
 
 #[test]
 fn every_fixture_renders_the_same_bytes_on_two_runs() {
     let days = regex::Regex::new(r"\d+d ago").unwrap();
-    // Eight at a time: each fixture runs git and the binary several times,
-    // and one after another they took 11 s on a macOS runner.
-    let failures: Vec<String> = par::map(&cases(), 8, |c| renders_differ(c, &days))
+    let failures: Vec<String> = par::map(&cases(), FIXTURE_JOBS, |c| renders_differ(c, &days))
         .into_iter()
         .flatten()
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// ---- rate limit history ----------------------------------------------------
+// ---- rate limit reading ----------------------------------------------------
 
 fn statusline_status(home: &Path, payload: &str) -> std::process::ExitStatus {
     use std::io::Write;
@@ -904,7 +927,7 @@ fn statusline_status(home: &Path, payload: &str) -> std::process::ExitStatus {
 }
 
 #[test]
-fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
+fn a_reading_is_kept_and_writes_no_history_file() {
     let s = Scratch::new();
     let data = s.0.join(".ae/playbook/data");
     // The window must still be open, or the merge ignores the reading.
@@ -917,12 +940,10 @@ fn a_reading_adds_one_history_line_and_a_second_one_right_after_adds_none() {
     );
 
     assert!(statusline_status(&s.0, &body).success());
-    assert!(statusline_status(&s.0, &body).success());
 
-    let history = std::fs::read_to_string(data.join("rate_limits.jsonl")).unwrap();
-    assert_eq!(history.lines().count(), 1, "{history}");
-    assert!(history.contains(r#""five_hour":55.4"#), "{history}");
-    assert!(!history.contains("sess-full"), "{history}");
+    let kept = std::fs::read_to_string(data.join("rate_limits.json")).unwrap();
+    assert!(kept.contains("55.4"), "{kept}");
+    assert!(!data.join("rate_limits.jsonl").exists());
 }
 
 #[test]
@@ -937,32 +958,6 @@ fn an_unwritable_data_folder_still_exits_zero() {
 
     std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert!(status.success(), "{status:?}");
-}
-
-#[test]
-fn a_history_file_that_cannot_be_appended_to_still_exits_zero_and_is_left_alone() {
-    use std::os::unix::fs::PermissionsExt;
-    let s = Scratch::new();
-    let data = s.0.join(".ae/playbook/data");
-    std::fs::create_dir_all(&data).unwrap();
-    let file = data.join("rate_limits.jsonl");
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let before = format!(
-        "{{\"t\":{},\"five_hour\":1.0,\"seven_day\":null}}\n",
-        secs - 1000
-    );
-    std::fs::write(&file, &before).unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
-    // a user that can write anyway (root) is not the case under test
-    let can_write = std::fs::OpenOptions::new().append(true).open(&file).is_ok();
-
-    let status = statusline_status(&s.0, &payload(&s.0, FULL));
-
-    assert!(status.success(), "{status:?}");
-    assert!(can_write || std::fs::read_to_string(&file).unwrap() == before);
 }
 
 // ---- line 4: budget projections --------------------------------------------

@@ -50,9 +50,6 @@ fn extra_lines(id: &str) -> Vec<String> {
             "Sets statusLine.command to `playbook statusline` (model, git branch, PR and cost)."
                 .to_string(),
         ],
-        "telemetry" => {
-            crate::init::telemetry::plan_lines(&crate::common::home_dir().join(".claude"))
-        }
         "short-name" => vec![
             "Adds the same link install.sh makes: pb -> playbook, in the playbook install folder."
                 .to_string(),
@@ -84,7 +81,6 @@ pub fn decline_line(id: &str) -> &'static str {
         "hooks" => "No hooks are added. The safety guards and session helpers do not run.",
         "statusline" => "Your status line stays as it is.",
         "system-prompt" => "No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt.",
-        "telemetry" => "No variables are written. `playbook usage` reads transcripts instead.",
         "short-name" => "No `pb` link is added, and an existing one stays. Use `playbook` in full where `pb` is missing.",
         "completions" => "No completion files are written, and your shell files are not touched. Tab does not complete `playbook` or `pb` until you run `playbook setup --only completions`.",
         "policy-guard" => "The policy guard setting is not changed. It is off by default, and its hook entry allows every call while off. A guard you turned on stays on until `hooks.policyGuard.enabled` is set to false. Turn it on later with `playbook config set --global hooks.policyGuard.enabled true`.",
@@ -143,19 +139,10 @@ pub fn items(flags: &Flags, security_on: bool) -> Vec<Item> {
     list
 }
 
-/// [`items`] without the questions of the parts in `skip`, each a part id
-/// whose question setup replaced with one line. The parts in `off` start as
-/// no, because the user said no before, and the parts in `on` start as yes,
+/// [`items`] with the earlier answers: the parts in `off` start as no, because the user said no before, and the parts in `on` start as yes,
 /// because the user chose it before.
-pub fn items_for(
-    flags: &Flags,
-    security_on: bool,
-    skip: &[&str],
-    off: &[&str],
-    on: &[&str],
-) -> Vec<Item> {
+pub fn items_for(flags: &Flags, security_on: bool, off: &[&str], on: &[&str]) -> Vec<Item> {
     let mut list = items(flags, security_on);
-    list.retain(|i| !skip.contains(&i.choice.id.as_str()));
     for item in &mut list {
         let id = item.choice.id.as_str();
         if off.contains(&id) {
@@ -258,7 +245,6 @@ mod tests {
             statusline: true,
             path: true,
             system_prompt: true,
-            telemetry: true,
             short_name: true,
             completions: true,
             policy_guard: true,
@@ -335,10 +321,6 @@ mod tests {
         });
         assert!(!c.hooks && !c.statusline);
         assert!(!c.system_prompt && !c.short_name);
-        assert!(
-            !c.telemetry,
-            "telemetry is on by default, so a no flips it off"
-        );
         assert_eq!(
             c.attribution,
             crate::init::attribution::Choice::On,
@@ -347,25 +329,20 @@ mod tests {
     }
 
     #[test]
-    fn the_telemetry_question_is_left_out_when_it_is_skipped() {
+    fn earlier_answers_set_the_defaults() {
         let flags = Flags::default();
 
-        let skipped = items_for(&flags, false, &["telemetry"], &[], &[]);
-        let asked = items_for(&flags, false, &[], &["system-prompt"], &["attribution"]);
+        let fresh = items_for(&flags, false, &[], &[]);
+        let asked = items_for(&flags, false, &["system-prompt"], &["attribution"]);
         let default =
             |list: &[Item], id: &str| list.iter().find(|i| i.choice.id == id).map(|i| i.default);
 
-        assert!(!skipped.iter().any(|i| i.choice.id == "telemetry"));
-        assert!(asked.iter().any(|i| i.choice.id == "telemetry"));
-        assert!(!asked.iter().any(|i| i.choice.id == "collector-service"));
-        assert_eq!(skipped.len() + 1, asked.len());
-        assert_eq!(default(&skipped, "attribution"), Some(false));
+        assert!(!asked.iter().any(|i| i.choice.id == "telemetry"));
+        assert_eq!(fresh.len(), asked.len());
+        assert_eq!(default(&fresh, "attribution"), Some(false));
         assert_eq!(default(&asked, "attribution"), Some(true));
         assert_eq!(default(&asked, "system-prompt"), Some(false));
-        let a = skipped
-            .iter()
-            .find(|i| i.choice.id == "attribution")
-            .unwrap();
+        let a = fresh.iter().find(|i| i.choice.id == "attribution").unwrap();
         assert_eq!(
             summary_detail(a, true),
             "ON: Claude Code adds its attribution"

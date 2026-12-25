@@ -541,9 +541,11 @@ fn real_main() {
             let mut flags = flags;
             init::choices::map_and_note(&mut flags);
             let which = flags.explain.as_ref().and_then(|w| w.as_deref());
-            let named: Vec<String> = init::choices::only_parts(&flags)
-                .into_iter()
+            let named: Vec<String> = flags
+                .only
+                .iter()
                 .filter(|n| !init::choices::RETIRED_PARTS.contains(&n.as_str()))
+                .cloned()
                 .collect();
             let texts: Vec<Result<String, String>> = match (which, named.is_empty()) {
                 (None, _) if init::choices::only_retired(&flags) => Vec::new(),
@@ -580,25 +582,7 @@ fn real_main() {
                 && !flags.yes
                 && !flags.dry_run
                 && only.is_none();
-            // Telemetry already on, set up by you, or off for a reason init will
-            // not override: say so in one line and do not ask. An explicit
-            // --telemetry or --no-telemetry flag is still honoured.
             let home_dir = common::home_dir();
-            let skip_telemetry_question = if flags.telemetry || flags.no_telemetry {
-                None
-            } else {
-                init::telemetry::skip_line(
-                    &home_dir,
-                    &home_dir.join(".claude"),
-                    &std::env::current_dir().unwrap_or_else(|_| home_dir.clone()),
-                    init::telemetry::process_configured_beyond_settings(&home_dir.join(".claude")),
-                )
-            };
-            if only.is_none() {
-                if let Some(line) = skip_telemetry_question {
-                    println!("{line}");
-                }
-            }
             if let Some(notice) = init::choices::defaults_notice(
                 std::io::stdin().is_terminal(),
                 std::io::stdout().is_terminal(),
@@ -612,10 +596,6 @@ fn real_main() {
             let mut guided: Vec<(&'static str, bool)> = Vec::new();
             if asking {
                 let security_on = flags.security || (!flags.no_security && security_config);
-                let skipped: Vec<&str> = [("telemetry", skip_telemetry_question.is_some())]
-                    .into_iter()
-                    .filter_map(|(id, skip)| skip.then_some(id))
-                    .collect();
                 let said_no: Vec<&str> = [
                     ("system-prompt", !init::system_prompt::enabled(&home_dir)),
                     ("short-name", init::pb_link::declined(&home_dir)),
@@ -632,8 +612,7 @@ fn real_main() {
                 } else {
                     &[]
                 };
-                let items =
-                    init::wizard::items_for(&flags, security_on, &skipped, &said_no, chose_on);
+                let items = init::wizard::items_for(&flags, security_on, &said_no, chose_on);
                 print!("{}", init::wizard::welcome(&caps));
                 let stdin = std::io::stdin();
                 let mut input = stdin.lock();
@@ -699,19 +678,8 @@ fn real_main() {
                     );
                 }
             }
-            if only_run && choices.telemetry {
-                println!("playbook setup --only: this run changes only the parts you named.");
-                if let Some(line) = skip_telemetry_question {
-                    println!("  {line}");
-                } else {
-                    for line in init::telemetry::plan_lines(&common::home_dir().join(".claude")) {
-                        println!("  telemetry: {line}");
-                    }
-                }
-            }
             if !only_run && init::choices::unattended(&flags, terminal) && !flags.dry_run {
                 let left = init::choices::LeftOff {
-                    telemetry_skipped: skip_telemetry_question.is_some(),
                     prompt_missing: !init::system_prompt::enabled(&home_dir)
                         || !init::system_prompt::path(&home_dir).is_file(),
                     pb_missing: init::path::command_on_path(
@@ -784,17 +752,6 @@ fn real_main() {
                 hooks: choices.hooks,
                 statusline: choices.statusline,
                 security: choices.security,
-                telemetry: choices.telemetry,
-                telemetry_replace_off: init::choices::replace_off_ok(
-                    &flags,
-                    choices.telemetry,
-                    only_run,
-                ),
-                tool_details: match (flags.yes, terminal) {
-                    (true, _) => init::telemetry::ToolDetailsMode::Default,
-                    (false, true) if !flags.dry_run => init::telemetry::ToolDetailsMode::Ask,
-                    (false, _) => init::telemetry::ToolDetailsMode::Unasked,
-                },
                 only: only_run,
                 short_name: init::choices::short_name_choice(
                     &flags,
@@ -832,15 +789,6 @@ fn real_main() {
             .collect();
             if !only_run {
                 print!("{}", init::catalog::summary(&changed, &on_parts));
-            }
-            if outcome
-                .steps
-                .iter()
-                .any(|s| s.name == "telemetry" && s.status == StepStatus::Wired)
-            {
-                println!(
-                    "Telemetry is set up. Restart Claude Code (close it and open it again) so the new settings apply; sessions that are already open keep the old settings."
-                );
             }
             if !outcome.ok() {
                 let failed = outcome
@@ -1815,44 +1763,6 @@ fn real_main() {
                             {
                                 refresh_sync_files(&home);
                             }
-                            if key == "usage.telemetry" && tier != config::write::Tier::Global {
-                                println!(
-                                    "telemetry: Claude Code settings follow the global value, so they were not changed; to change them, run: playbook config set --global usage.telemetry {}",
-                                    value.trim()
-                                );
-                            } else if key == init::telemetry::TOOL_DETAILS_SETTING {
-                                let cwd =
-                                    init::telemetry::lookup_dir(manifest::check::toplevel(), &home);
-                                match init::telemetry::sync_tool_details_setting(
-                                    &home,
-                                    &home.join(".claude"),
-                                    &cwd,
-                                    common::time::now_epoch_secs(),
-                                    shown == "true",
-                                ) {
-                                    Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
-                                    Err(err) => {
-                                        eprintln!("config set: telemetry: {err}");
-                                        std::process::exit(1);
-                                    }
-                                }
-                            } else if key == "usage.telemetry" {
-                                let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
-                                let epoch = common::time::now_epoch_secs();
-                                match init::telemetry::sync_setting(
-                                    &home,
-                                    &home.join(".claude"),
-                                    &cwd,
-                                    epoch,
-                                    shown == "\"auto\"",
-                                ) {
-                                    Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
-                                    Err(err) => {
-                                        eprintln!("config set: telemetry: {err}");
-                                        std::process::exit(1);
-                                    }
-                                }
-                            }
                         }
                         Err(err) => {
                             eprintln!("config set: {err}");
@@ -2593,7 +2503,7 @@ fn real_main() {
                 init::choices::stdio_is_interactive(),
                 &mut init::attribution::ask_on_terminal,
             );
-            let mut failed = match fixed {
+            let failed = match fixed {
                 Ok(Some(step)) => {
                     println!("{}", step.render());
                     false
@@ -2604,21 +2514,6 @@ fn real_main() {
                     true
                 }
             };
-            match init::telemetry::fix_tool_details_with_consent(
-                &home,
-                &home.join(".claude"),
-                &init::telemetry::lookup_dir(manifest::check::toplevel(), &home),
-                common::time::now_epoch_secs(),
-                init::choices::stdio_is_interactive(),
-                &mut init::attribution::ask_on_terminal,
-            ) {
-                Ok(Some(line)) => println!("{line}"),
-                Ok(None) => {}
-                Err(err) => {
-                    eprintln!("doctor --fix: {err}");
-                    failed = true;
-                }
-            }
             let code =
                 playbook::migrate_cli::run(&home, playbook::migrate_cli::Mode::Run, false, false);
             std::process::exit(if failed { 1 } else { code });

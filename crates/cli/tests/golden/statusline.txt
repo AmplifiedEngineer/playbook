@@ -1,0 +1,70 @@
+== empty stdin
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n"
+== invalid json
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n"
+== full session, no repo
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;250;179;135mOpus 4.8\u{1b}[0m \u{1b}[38;2;127;132;156m(high, thinking)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;249;226;175m[███████░░░] 72%\u{1b}[0m \u{1b}[38;2;127;132;156m(250k/1000k)\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;249;226;175m18%\u{1b}[0m \u{1b}[38;2;127;132;156mto compact\u{1b}[0m \u{1b}[38;2;127;132;156m·\u{1b}[0m \u{1b}[38;2;243;139;168m⚠ context rot risk\u{1b}[0m\n\u{1b}[38;2;250;179;135m$1.2345\u{1b}[0m \u{1b}[38;2;127;132;156m(next <$0.01)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCache\u{1b}[0m \u{1b}[38;2;166;227;161m99%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156m5h\u{1b}[0m \u{1b}[38;2;249;226;175m55%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mRate 7d:\u{1b}[0m \u{1b}[38;2;249;226;175m60%\u{1b}[0m\n"
+== compacting next turn
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;243;139;168m[██████████] 95%\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;243;139;168mCOMPACTING NEXT TURN\u{1b}[0m\n"
+== compact override
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;243;139;168m[██████████] 95%\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;243;139;168m3%\u{1b}[0m \u{1b}[38;2;127;132;156mto compact\u{1b}[0m\n"
+== red context, small tokens
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;243;139;168m[█████████░] 86%\u{1b}[0m \u{1b}[38;2;127;132;156m(999)\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;243;139;168m5%\u{1b}[0m \u{1b}[38;2;127;132;156mto compact\u{1b}[0m\n"
+== thinking only
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;250;179;135mM\u{1b}[0m \u{1b}[38;2;127;132;156m(thinking)\u{1b}[0m\n"
+== zero cost, hot 5h, cool 7d
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;127;132;156m5h\u{1b}[0m \u{1b}[38;2;243;139;168m90%\u{1b}[0m\n"
+== cold cache
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;127;132;156mCache\u{1b}[0m \u{1b}[38;2;243;139;168m16%\u{1b}[0m\n"
+== segments off
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;250;179;135m$1.2345\u{1b}[0m \u{1b}[38;2;127;132;156m(next <$0.01)\u{1b}[0m\n"
+== wide bar
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;250;179;135mOpus 4.8\u{1b}[0m \u{1b}[38;2;127;132;156m(high, thinking)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;249;226;175m[██████████████░░░░░░] 72%\u{1b}[0m \u{1b}[38;2;127;132;156m(250k/1000k)\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;249;226;175m18%\u{1b}[0m \u{1b}[38;2;127;132;156mto compact\u{1b}[0m \u{1b}[38;2;127;132;156m·\u{1b}[0m \u{1b}[38;2;243;139;168m⚠ context rot risk\u{1b}[0m\n\u{1b}[38;2;250;179;135m$1.2345\u{1b}[0m \u{1b}[38;2;127;132;156m(next <$0.01)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCache\u{1b}[0m \u{1b}[38;2;166;227;161m99%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156m5h\u{1b}[0m \u{1b}[38;2;249;226;175m55%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mRate 7d:\u{1b}[0m \u{1b}[38;2;249;226;175m60%\u{1b}[0m\n"
+== wide terminal
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n\u{1b}[38;2;250;179;135mOpus 4.8\u{1b}[0m \u{1b}[38;2;127;132;156m(high, thinking)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCtx\u{1b}[0m \u{1b}[38;2;249;226;175m[███████░░░] 72%\u{1b}[0m \u{1b}[38;2;127;132;156m(250k/1000k)\u{1b}[0m \u{1b}[38;2;127;132;156m→\u{1b}[0m \u{1b}[38;2;249;226;175m18%\u{1b}[0m \u{1b}[38;2;127;132;156mto compact\u{1b}[0m \u{1b}[38;2;127;132;156m·\u{1b}[0m \u{1b}[38;2;243;139;168m⚠ context rot risk\u{1b}[0m\n\u{1b}[38;2;250;179;135m$1.2345\u{1b}[0m \u{1b}[38;2;127;132;156m(next <$0.01)\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mCache\u{1b}[0m \u{1b}[38;2;166;227;161m99%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156m5h\u{1b}[0m \u{1b}[38;2;249;226;175m55%\u{1b}[0m\u{1b}[38;2;127;132;156m | \u{1b}[0m\u{1b}[38;2;127;132;156mRate 7d:\u{1b}[0m \u{1b}[38;2;249;226;175m60%\u{1b}[0m\n"
+== repo without cache
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/main\u{1b}\\main\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m\n"
+== dirty repo
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/main\u{1b}\\main\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[+]\u{1b}[0m\n"
+== non-github remote
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ main\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m\n"
+== git off
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m\n"
+== pr with failing ci
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;243;139;168mCI ✗ 1/1\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;166;227;161mAPPROVED\u{1b}[0m\n"
+== pr with running ci
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;249;226;175mCI ● 1/1\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;249;226;175mREVIEW REQUIRED\u{1b}[0m\n"
+== pr with reviewers
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;243;139;168mCHANGES REQUESTED\u{1b}[0m \u{1b}[38;2;127;132;156mby\u{1b}[0m \u{1b}[38;2;166;227;161mbob\u{1b}[0m \u{1b}[38;2;127;132;156m(Nd ago)\u{1b}[0m \u{1b}[38;2;243;139;168mcarol\u{1b}[0m \u{1b}[38;2;127;132;156m(Nd ago)\u{1b}[0m \u{1b}[38;2;127;132;156mwaiting on\u{1b}[0m \u{1b}[38;2;249;226;175mdave, core-team\u{1b}[0m\n"
+== pr without review
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;127;132;156mNO REVIEW\u{1b}[0m\n"
+== merged pr
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;203;166;247mMERGED\u{1b}[0m \u{1b}[38;2;127;132;156m(Nd ago)\u{1b}[0m \u{1b}[38;2;127;132;156mwaiting on\u{1b}[0m \u{1b}[38;2;249;226;175mdave, core-team\u{1b}[0m\n"
+== closed pr
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;243;139;168mCLOSED\u{1b}[0m \u{1b}[38;2;127;132;156m(Nd ago)\u{1b}[0m\n"
+== pr with links
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}]8;;https://github.com/testowner/testrepo/pull/42\u{1b}\\\u{1b}[38;2;250;179;135mPR #42\u{1b}[0m\u{1b}]8;;\u{1b}\\ \u{1b}[38;2;243;139;168mCI ✗ 1/1\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;166;227;161mAPPROVED\u{1b}[0m\n"
+== pr off
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m\n"
+== ci off
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;166;227;161mAPPROVED\u{1b}[0m\n"
+== jira from branch
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/feature/PROJ-123-x\u{1b}\\feature/PROJ-123-x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}]8;;https://github.com/testowner/testrepo/pull/42\u{1b}\\\u{1b}[38;2;250;179;135mPR #42\u{1b}[0m\u{1b}]8;;\u{1b}\\ \u{1b}]8;;https://j.example/browse/PROJ-123\u{1b}\\\u{1b}[38;2;148;226;213mPROJ-123\u{1b}[0m\u{1b}]8;;\u{1b}\\ \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;166;227;161mAPPROVED\u{1b}[0m\n"
+== jira from body
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;250;179;135mPR #42\u{1b}[0m \u{1b}[38;2;148;226;213mABC-9\u{1b}[0m \u{1b}[38;2;205;214;244m@alice\u{1b}[0m \u{1b}[38;2;166;227;161mAPPROVED\u{1b}[0m\n"
+== standalone failing ci
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;243;139;168mCI ✗ 1/1\u{1b}[0m\n"
+== standalone running ci
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m \u{1b}[38;2;249;226;175mCI ● 1/1\u{1b}[0m\n"
+== standalone passing ci
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/chore/x\u{1b}\\chore/x\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m\n"
+== unstaged change
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ \u{1b}]8;;https://github.com/testowner/testrepo/tree/main\u{1b}\\main\u{1b}]8;;\u{1b}\\\u{1b}[0m \u{1b}[38;2;249;226;175m[+]\u{1b}[0m\n"
+== detached head
+"\u{1b}[38;2;166;227;161m~/proj/nested-repo\u{1b}[0m \u{1b}[38;2;243;139;168mϓ detached\u{1b}[0m \u{1b}[38;2;249;226;175m[$]\u{1b}[0m\n"
+== non-integer reset
+"\u{1b}[38;2;166;227;161m~\u{1b}[0m\n"
+== backslash c in cwd
+"\u{1b}[38;2;166;227;161m/tmp/a"
+== backslashes in cwd
+"\u{1b}[38;2;166;227;161m/tmp/x\ny\tz\u{1b}[0m\n"

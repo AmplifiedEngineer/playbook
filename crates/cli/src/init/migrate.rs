@@ -50,6 +50,11 @@ pub const RETIRED_COLLECTOR_LABEL_MIGRATION: &str = "collector-service-label";
 /// The `Owned` removal of the collector service, which playbook retired
 /// with the collector.
 pub const COLLECTOR_REMOVAL_MIGRATION: &str = "collector-service-removed";
+/// The `Owned` stop of a collector an earlier version left running, and the
+/// removal of its files.
+pub const COLLECTOR_RETIRED_MIGRATION: &str = "collector-retired";
+/// The `Consent` removal of the telemetry keys earlier setups wrote.
+pub const TELEMETRY_KEYS_MIGRATION: &str = "telemetry-keys-removed";
 /// The `Owned` move of stored auto budgets off the old $5 default (ADR 0028).
 pub const AUTO_BUDGET_MIGRATION: &str = "auto-budget-defaults";
 /// The `Consent` removal of the retired launcher rc lines (ADR 0044). Releases
@@ -92,9 +97,8 @@ pub const RM_GUARD_NOTICE_STEP: &str = "rm guard";
 /// What the notice says (docs/guides/07-rm-guard.md).
 const RM_GUARD_NOTICE: &str = "the rm guard now denies only rm of / or your home folder, and hooks.rmGuard.allowedRoots is no longer used; see docs/guides/07-rm-guard.md";
 
-/// The `Consent` question about real plugin skill names in pbtop. It asks once,
-/// where playbook owns the telemetry keys and `usage.toolDetails` was
-/// never answered.
+/// The `Consent` question 0.45.0 asked about real plugin skill names. The part
+/// that answered it is gone, so the entry does nothing and keeps its id.
 pub const TOOL_DETAILS_MIGRATION: &str = "telemetry-tool-details";
 /// The `Consent` removal of the `# playbook binary` PATH blocks older setups
 /// wrote to shell start-up files. Setup no longer writes them, and the blocks
@@ -475,10 +479,10 @@ pub fn registry() -> Vec<Migration> {
             since: "0.45.0",
             kind: Kind::Idempotent,
             scope: Scope::Consent {
-                check: tool_details_pending,
-                command: "playbook setup --only telemetry",
+                check: |_| None,
+                command: "playbook setup",
             },
-            run: tool_details_by_setup,
+            run: |_| Outcome::Quiet,
         },
         Migration {
             id: PATH_BLOCK_MIGRATION,
@@ -489,6 +493,23 @@ pub fn registry() -> Vec<Migration> {
                 command: "playbook setup",
             },
             run: old_path_blocks,
+        },
+        Migration {
+            id: COLLECTOR_RETIRED_MIGRATION,
+            since: "next",
+            kind: Kind::Idempotent,
+            scope: Scope::Owned,
+            run: collector_retired,
+        },
+        Migration {
+            id: TELEMETRY_KEYS_MIGRATION,
+            since: "next",
+            kind: Kind::Idempotent,
+            scope: Scope::Consent {
+                check: telemetry_keys_pending,
+                command: "playbook setup",
+            },
+            run: telemetry_keys_removed,
         },
     ]
 }
@@ -548,26 +569,6 @@ fn old_path_blocks(ctx: &Ctx) -> Outcome {
         Some(done) => Outcome::Repeat(StepReport::wired(OLD_PATH_BLOCK_STEP, done)),
         None => Outcome::Quiet,
     }
-}
-
-/// An earlier install whose telemetry playbook set up and that never answered
-/// the tool details question. A user with a collector of their own is never
-/// listed, because setup never asks them.
-fn tool_details_pending(ctx: &Ctx) -> Option<String> {
-    let cwd = crate::init::telemetry::lookup_dir(
-        ctx.repo.as_ref().map(|(root, _)| root.clone()),
-        &ctx.home,
-    );
-    crate::init::telemetry::tool_details_unanswered(&ctx.home, &ctx.claude_home, &cwd).then(|| {
-        "pbtop shows third party plugin skills as \"names hidden\"; to show their real names, answer the question in `playbook setup --only telemetry`, or run: playbook config set usage.toolDetails true".to_string()
-    })
-}
-
-/// Setup's telemetry part, `playbook doctor --fix` and `config set` ask and
-/// store the answer. Nothing runs unattended, because the flag makes Claude
-/// Code send more to the collector.
-fn tool_details_by_setup(_: &Ctx) -> Outcome {
-    Outcome::Quiet
 }
 
 /// Moves every stored row of a renamed config key to its new name, in every
@@ -867,6 +868,95 @@ fn remove_collector_service(ctx: &Ctx, manager: &dyn crate::service_manager::Man
         }
         (None, Some(note)) => Outcome::Warn(note),
         (None, None) => Outcome::Quiet,
+    }
+}
+
+/// How long the collector gets to stop by itself before it is killed.
+const COLLECTOR_STOP_BUDGET: Duration = Duration::from_millis(400);
+const COLLECTOR_STEP: &str = "collector";
+
+/// Stops a collector an earlier version started and deletes its files.
+/// `usage.db` stays, because it holds the user's own history.
+fn collector_retired(ctx: &Ctx) -> Outcome {
+    retire_collector(ctx, &|paths| {
+        crate::usage::daemon::stop(paths, COLLECTOR_STOP_BUDGET, true)
+    })
+}
+
+/// [`collector_retired`] with the stop passed in, so tests use a fake one.
+/// A collector that stays is a warning and never a failure, because a
+/// failure holds back every later migration.
+fn retire_collector(
+    ctx: &Ctx,
+    stop: &dyn Fn(&crate::usage::run::Paths) -> crate::usage::daemon::Stopped,
+) -> Outcome {
+    use crate::usage::daemon::{leftover_files, Stopped};
+    if let Some(names) = crate::init::collector_service::installed_names(&ctx.home) {
+        return Outcome::Warn(format!(
+            "the {names} would start the collector again, so its files stay; remove the service first"
+        ));
+    }
+    let paths = crate::usage::run::Paths::from_home(&ctx.home);
+    let files: Vec<PathBuf> = leftover_files(&ctx.home, &paths)
+        .into_iter()
+        .filter(|f| fs::symlink_metadata(f).is_ok())
+        .collect();
+    if files.is_empty() {
+        return Outcome::Quiet;
+    }
+    let stopped = stop(&paths);
+    if matches!(stopped, Stopped::StillRunning | Stopped::Unavailable) {
+        return Outcome::Warn(
+            "the retired usage collector did not stop, so its files stay; to try again, run: playbook migrate"
+                .to_string(),
+        );
+    }
+    let left: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|f| fs::remove_file(f).is_err() && fs::symlink_metadata(f).is_ok())
+        .collect();
+    if !left.is_empty() {
+        return Outcome::Warn(format!(
+            "could not delete the retired collector files {}",
+            join_paths(&left)
+        ));
+    }
+    let detail = match stopped {
+        Stopped::NotRunning => "deleted the files of the retired usage collector",
+        _ => "stopped the retired usage collector and deleted its files",
+    };
+    Outcome::Repeat(StepReport::wired(COLLECTOR_STEP, detail))
+}
+
+fn telemetry_keys_pending(ctx: &Ctx) -> Option<String> {
+    let settings = ctx.claude_home.join("settings.json");
+    let found = crate::init::telemetry::remove(&ctx.home, &settings, ctx.epoch, true).ok()?;
+    (found.keys + found.restored > 0).then(|| {
+        format!(
+            "{} still has the telemetry keys an earlier playbook wrote; setup removes them after a backup",
+            settings.display()
+        )
+    })
+}
+
+/// Removes the telemetry keys that still hold the value playbook wrote, and
+/// puts back what setup replaced.
+fn telemetry_keys_removed(ctx: &Ctx) -> Outcome {
+    const STEP: &str = "telemetry keys";
+    let settings = ctx.claude_home.join("settings.json");
+    match crate::init::telemetry::remove(&ctx.home, &settings, ctx.epoch, false) {
+        Ok(done) if done.keys + done.restored == 0 => Outcome::Quiet,
+        Ok(done) => Outcome::Repeat(StepReport::wired(
+            STEP,
+            format!(
+                "removed {} telemetry key(s) from {}{}",
+                done.keys,
+                settings.display(),
+                done.backup
+                    .map_or_else(String::new, |b| format!(", backup at {}", b.display()))
+            ),
+        )),
+        Err(err) => Outcome::Failed(StepReport::failed(STEP, err)),
     }
 }
 
@@ -2949,70 +3039,149 @@ mod tests {
         .unwrap();
     }
 
-    fn tool_details_items(h: &Path) -> Vec<OpenItem> {
-        open_items_in(
-            &registry(),
-            &ctx(h),
-            Some(&[TOOL_DETAILS_MIGRATION.to_string()]),
-        )
+    use crate::usage::daemon::Stopped;
+
+    /// A home with every file a collector leaves, and the user's history.
+    fn collector_home(tag: &str) -> (PathBuf, Vec<PathBuf>) {
+        let h = home(tag);
+        let paths = crate::usage::run::Paths::from_home(&h);
+        let files = crate::usage::daemon::leftover_files(&h, &paths);
+        for file in files.iter().chain([&paths.db]) {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x").unwrap();
+        }
+        (h, files)
     }
 
     #[test]
-    fn the_tool_details_question_is_open_once_for_telemetry_playbook_owns() {
-        let h = home("tool-details-open");
-        telemetry_set_up(&h, "http://127.0.0.1:47318");
+    fn a_stopped_collector_loses_its_files_and_the_history_stays() {
+        for stopped in [Stopped::NotRunning, Stopped::Stopped, Stopped::Killed] {
+            let (h, files) = collector_home(&format!("collector-{stopped:?}"));
 
-        let open = tool_details_items(&h);
+            let first = retire_collector(&ctx(&h), &|_| stopped);
+            let second = retire_collector(&ctx(&h), &|_| panic!("nothing is left to stop"));
 
-        assert_eq!(open.len(), 1, "{open:?}");
-        assert_eq!(open[0].command, Some("playbook setup --only telemetry"));
-        assert!(open[0].message.contains("usage.toolDetails"));
-    }
-
-    #[test]
-    fn a_stored_answer_closes_the_tool_details_question_either_way() {
-        for answer in [true, false] {
-            let h = home(&format!("tool-details-answered-{answer}"));
-            telemetry_set_up(&h, "http://127.0.0.1:47318");
-            crate::config::write::set(
-                crate::config::write::Tier::Global,
-                "usage.toolDetails",
-                &serde_json::Value::Bool(answer),
-                &h,
-                None,
-            )
-            .unwrap();
-
-            assert!(tool_details_items(&h).is_empty(), "answer {answer}");
+            assert!(matches!(first, Outcome::Repeat(_)), "{stopped:?}");
+            assert!(matches!(second, Outcome::Quiet), "{stopped:?}");
+            assert!(files.iter().all(|f| !f.exists()), "{stopped:?}");
+            assert!(crate::usage::run::Paths::from_home(&h).db.is_file());
         }
     }
 
     #[test]
-    fn the_tool_details_question_never_opens_without_playbook_telemetry() {
-        let none = home("tool-details-none");
-        let own = home("tool-details-own");
-        telemetry_set_up(&own, "https://collector.example.com");
+    fn a_collector_that_stays_keeps_its_files_and_fails_no_run() {
+        for stopped in [Stopped::StillRunning, Stopped::Unavailable] {
+            let (h, files) = collector_home(&format!("collector-{stopped:?}"));
 
-        assert!(tool_details_items(&none).is_empty());
-        assert!(tool_details_items(&own).is_empty());
+            let out = retire_collector(&ctx(&h), &|_| stopped);
+
+            assert!(matches!(out, Outcome::Warn(_)), "{stopped:?}");
+            assert!(files.iter().all(|f| f.exists()), "{stopped:?}");
+        }
     }
 
     #[test]
-    fn the_tool_details_migration_writes_nothing_and_ships_with_the_next_release() {
-        let h = home("tool-details-quiet");
+    fn an_installed_service_keeps_every_collector_file() {
+        let h = service_home("collector-service-kept");
+        let state = crate::usage::collector::state_path(&crate::usage::run::Paths::from_home(&h));
+        fs::create_dir_all(state.parent().unwrap()).unwrap();
+        fs::write(&state, "x").unwrap();
+
+        let out = retire_collector(&ctx(&h), &|_| panic!("the service would restart it"));
+
+        assert!(matches!(out, Outcome::Warn(_)));
+        assert!(state.is_file());
+    }
+
+    #[test]
+    fn the_collector_retires_after_its_service_is_removed() {
+        let ids: Vec<&str> = registry().iter().map(|m| m.id).collect();
+        let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+
+        assert!(at(COLLECTOR_REMOVAL_MIGRATION) < at(COLLECTOR_RETIRED_MIGRATION));
+    }
+
+    fn telemetry_key_items(h: &Path) -> Vec<OpenItem> {
+        open_items_in(
+            &registry(),
+            &ctx(h),
+            Some(&[TELEMETRY_KEYS_MIGRATION.to_string()]),
+        )
+    }
+
+    fn settings_env(h: &Path) -> serde_json::Value {
+        let text = fs::read_to_string(h.join(".claude/settings.json")).unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["env"].clone()
+    }
+
+    #[test]
+    fn the_keys_playbook_wrote_are_open_until_setup_removes_them() {
+        let h = home("telemetry-keys");
         telemetry_set_up(&h, "http://127.0.0.1:47318");
-        let entry = registry()
-            .into_iter()
-            .find(|m| m.id == TOOL_DETAILS_MIGRATION)
-            .unwrap();
+
+        let open = telemetry_key_items(&h);
+        let first = telemetry_keys_removed(&ctx(&h));
+        let after_first = snapshot(&h);
+        let second = telemetry_keys_removed(&ctx(&h));
+
+        assert_eq!(open.len(), 1, "{open:?}");
+        assert_eq!(open[0].command, Some("playbook setup"));
+        assert!(matches!(first, Outcome::Repeat(_)));
+        assert!(settings_env(&h).is_null());
+        assert!(telemetry_key_items(&h).is_empty());
+        assert!(matches!(second, Outcome::Quiet));
+        assert_eq!(snapshot(&h), after_first);
+    }
+
+    #[test]
+    fn a_key_the_user_changed_or_replaced_keeps_the_users_value() {
+        let h = home("telemetry-keys-user");
+        telemetry_set_up(&h, "http://127.0.0.1:47318");
+        let own = "https://collector.example.com";
+        fs::write(
+            h.join(".claude/settings.json"),
+            serde_json::json!({ "env": {
+                "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+                "OTEL_EXPORTER_OTLP_ENDPOINT": own,
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            playbook_root_from(&h).join("telemetry-env.json"),
+            serde_json::json!({
+                "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+                "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47318",
+                "_replaced": { "CLAUDE_CODE_ENABLE_TELEMETRY": "0" },
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let out = telemetry_keys_removed(&ctx(&h));
+
+        assert!(matches!(out, Outcome::Repeat(_)));
+        assert_eq!(
+            settings_env(&h),
+            serde_json::json!({
+                "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
+                "OTEL_EXPORTER_OTLP_ENDPOINT": own,
+            })
+        );
+    }
+
+    #[test]
+    fn telemetry_the_user_set_up_alone_is_never_listed_or_changed() {
+        let h = home("telemetry-keys-own");
+        telemetry_set_up(&h, "https://collector.example.com");
+        fs::remove_file(playbook_root_from(&h).join("telemetry-env.json")).unwrap();
         let before = snapshot(&h);
 
-        let outcome = (entry.run)(&ctx(&h));
+        let out = telemetry_keys_removed(&ctx(&h));
 
-        assert!(matches!(outcome, Outcome::Quiet));
+        assert!(telemetry_key_items(&h).is_empty());
+        assert!(matches!(out, Outcome::Quiet));
         assert_eq!(snapshot(&h), before);
-        // `next` on main; release-prepare.sh fills in the version on the release branch.
-        assert!(matches!(entry.since(), Since::Next | Since::At(_)));
     }
 
     fn with_since(id: &'static str, since: &'static str) -> Migration {

@@ -28,6 +28,7 @@ Everything that removes data takes the run lock (`gc/.lock`) and goes through on
 | migration leftovers | `.copied` markers and `MOVED.txt` notes | older than 90 days, and only once the old files they guard are gone | tombstone |
 | gate databases | gate databases of removed worktrees of the current repo | idle for 30 days | tombstone, with the `-wal` and `-shm` files |
 | logs | `collector.log`, `collector-service.log` | over 5 MiB or older than 30 days | copy to `<log>.1`, then truncate; a rotation replaces an earlier `<log>.1` |
+| retired usage history | `usage.db` of the removed usage dashboard | always listed | report only, delete it by hand |
 | build output | `target`, `node_modules` and the other table folders in worktrees | see below | delete |
 
 Loaded handoffs are tombstoned when a session start loads them, and worktrees follow the sweep rules in [the worktree engine](03-worktree.md). The sweep removes a worktree only through the gc guard.
