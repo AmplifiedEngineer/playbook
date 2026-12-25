@@ -1411,9 +1411,22 @@ fn store_schema_rows(env: &Env) -> Vec<Row> {
             config::store::db_path(&root),
             config::store::SCHEMA_VERSION,
         ),
+        (
+            playbook_data::playbook_db::FILE,
+            playbook_data::playbook_db::path_from(&env.home),
+            playbook_data::playbook_db::SCHEMA_VERSION,
+        ),
     ];
     let mut level = Level::Pass;
     let mut parts = Vec::new();
+    if playbook_data::playbook_db::waiting(&playbook_data::playbook_db::path_from(&env.home)) {
+        level = Level::Info;
+        parts.push(format!(
+            "{} waits to move into {} at the next session start",
+            playbook_data::playbook_db::LEGACY_SESSIONS_FILE,
+            playbook_data::playbook_db::FILE
+        ));
+    }
     for (name, path, ours) in stores {
         match read_store_schema(&path, name) {
             StoreSchema::Missing => {
@@ -1799,6 +1812,25 @@ mod tests {
     fn open_stores(home: &Path) {
         drop(crate::usage::db::open_db(&crate::usage::data::usage_db(home)).unwrap());
         drop(config::store::open(&crate::common::paths::playbook_root_from(home)).unwrap());
+        drop(crate::sessions::store::open_at(&crate::sessions::store::db_path_from(home)).unwrap());
+    }
+
+    #[test]
+    fn the_store_schema_row_says_when_sessions_db_waits_to_move() {
+        // Arrange
+        let home = crate::common::test_support::scratch_dir("doctor-schema-waits");
+        let new = crate::sessions::store::db_path_from(&home);
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+        std::fs::write(new.with_file_name("sessions.db"), "").unwrap();
+
+        // Act
+        let rows = store_schema_rows(&env_for(&home));
+
+        // Assert
+        assert!(
+            rows[0].message.contains("sessions.db waits to move"),
+            "{rows:?}"
+        );
     }
 
     fn set_version(db: &Path, value: &str) {

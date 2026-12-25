@@ -5,7 +5,7 @@
 //! a transcript recorded, what git says about that directory, and the pull
 //! request of the branch. Every call is bounded by a timeout and every failure
 //! reads as "unknown". The only write is the cache: `gather` stores a lookup's
-//! outcome in an existing `sessions.db` through the injected write-back, fills
+//! outcome in an existing `playbook.db` through the injected write-back, fills
 //! the place columns of a row the hook never filled, and falls back to the
 //! cached pull request when a lookup finds none.
 
@@ -207,7 +207,7 @@ pub fn parse_pr_list(json: &str) -> Option<PrFound> {
     })
 }
 
-/// The four place columns a `sessions.db` row stores, as a hook and the
+/// The four place columns a `playbook.db` row stores, as a hook and the
 /// backfill both write them.
 pub struct PlaceColumns {
     pub cwd: Option<String>,
@@ -344,7 +344,7 @@ mod tests {
     }
 
     /// A scratch home with a transcript whose cwd is an existing folder and,
-    /// once seeded, a `sessions.db` row for [`SESSION`].
+    /// once seeded, a `playbook.db` row for [`SESSION`].
     struct Fixture {
         home: PathBuf,
         work: PathBuf,

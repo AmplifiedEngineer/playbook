@@ -271,7 +271,7 @@ fn walk(dir: &Path, map: &mut BTreeMap<PathBuf, u64>) {
         } else if kind.is_dir() {
             map.insert(p.clone(), 0);
             walk(&p, map);
-        } else if e.file_name() == "config.db" || e.file_name() == "sessions.db" {
+        } else if e.file_name() == "config.db" || e.file_name() == "playbook.db" {
             // The settings database stamps a time on every write, so a second
             // run that sets the same value changes its bytes. The session
             // database stamps the start time on every hook run. Presence is
@@ -892,7 +892,7 @@ fn check(c: &Case) -> Vec<String> {
 }
 
 /// The snapshot without the `-wal` and `-shm` files of `config.db` and
-/// `sessions.db`. Their contents are compared by presence only (see `walk`),
+/// `playbook.db`. Their contents are compared by presence only (see `walk`),
 /// and these files stay or go depending on which connection closes last (for
 /// `config.db`, `doctor check` opens it from parallel probes, read-write and
 /// read-only). The other
@@ -905,8 +905,8 @@ fn without_sidecars(mut map: BTreeMap<PathBuf, u64>) -> BTreeMap<PathBuf, u64> {
         ![
             "config.db-wal",
             "config.db-shm",
-            "sessions.db-wal",
-            "sessions.db-shm",
+            "playbook.db-wal",
+            "playbook.db-shm",
         ]
         .iter()
         .any(|ignored| name == *ignored)

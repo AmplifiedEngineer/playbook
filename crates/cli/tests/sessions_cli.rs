@@ -98,7 +98,7 @@ impl Home {
     }
 
     fn db(&self) -> std::path::PathBuf {
-        playbook_data::data_dir_from(&self.0).join("sessions.db")
+        playbook_data::data_dir_from(&self.0).join("playbook.db")
     }
 
     /// The binary with `args`, isolated to this home.
@@ -151,6 +151,28 @@ fn sessions_lists_a_waiting_session_from_the_database() {
 
     // Assert
     assert_eq!(doc["sessions"][0]["state"], "waiting");
+}
+
+#[test]
+fn sessions_moves_an_old_sessions_db_and_lists_its_rows() {
+    // Arrange
+    let home = Home::new();
+    home.event("o1", FAR_AGO_SECS);
+    playbook::testing::seed_session_row(&home.0, "o1", &[("started_at", now() - FAR_AGO_SECS)])
+        .unwrap();
+    let old = home.db().with_file_name("sessions.db");
+    fs::rename(home.db(), &old).unwrap();
+    for side in ["-wal", "-shm"] {
+        let _ = fs::remove_file(home.db().with_extension(format!("db{side}")));
+    }
+
+    // Act
+    let doc = home.sessions_json();
+
+    // Assert
+    assert_eq!(doc["sessions"][0]["id"], "o1");
+    assert!(home.db().exists());
+    assert!(!old.exists());
 }
 
 #[test]
@@ -258,7 +280,7 @@ fn an_unreadable_database_is_an_error() {
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "sessions: failed to read sessions.db: file is not a database\n"
+        "sessions: failed to read playbook.db: file is not a database\n"
     );
     assert!(out.stdout.is_empty());
     assert!(!db.with_extension("db-wal").exists());

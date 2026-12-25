@@ -20,7 +20,7 @@ playbook sessions --json
 | Context | Input plus cache read plus cache write tokens of the last assistant turn, the size of the prompt the model last read. `-` without a transcript. |
 | Cost | The session's cost as the status line last recorded it. `-` in the table and `null` in the JSON when it recorded none. |
 
-Reads: the session rows in `sessions.db`, the tail of each listed transcript for its branch and context, the first transcript lines for its working directory, the status line's cost store, `git` for the worktree and `git status`, and `gh` for the PR. `gh` and `git` calls have timeouts. A missing `gh` or no network leaves the link empty.
+Reads: the session rows in `playbook.db`, the tail of each listed transcript for its branch and context, the first transcript lines for its working directory, the status line's cost store, `git` for the worktree and `git status`, and `gh` for the PR. `gh` and `git` calls have timeouts. A missing `gh` or no network leaves the link empty.
 
 ## Sweep dry run
 

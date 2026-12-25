@@ -13,6 +13,7 @@ pub mod config;
 pub mod memory;
 pub mod memory_search;
 pub mod migrate;
+pub mod playbook_db;
 
 use playbook_common::atomic::ensure_private_dir;
 use playbook_common::paths::{playbook_root_from, worktree_id};

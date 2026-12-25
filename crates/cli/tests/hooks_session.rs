@@ -1583,12 +1583,12 @@ fn seeded_session_dir(home: &Path, session_id: &str) -> PathBuf {
     dir
 }
 
-/// The `sessions.db` under `home`.
+/// The `playbook.db` under `home`.
 fn sessions_db(home: &Path) -> PathBuf {
     home.join(".ae")
         .join("playbook")
         .join("data")
-        .join("sessions.db")
+        .join("playbook.db")
 }
 
 /// One integer column of the row of `id` in the database at `db`, `None` when null.
@@ -2626,7 +2626,7 @@ fn session_init_names_the_setup_command_for_a_pending_settings_change() {
 }
 
 // ---------------------------------------------------------------------------
-// session-init: the sessions.db row
+// session-init: the playbook.db row
 // ---------------------------------------------------------------------------
 
 /// A last event this far before the call is past `ACTIVE_SECONDS` (900) by a
@@ -2744,7 +2744,7 @@ impl Host {
             self.session_init("seed-schema");
             assert!(
                 self.db_path().exists(),
-                "session-init created no sessions.db"
+                "session-init created no playbook.db"
             );
         }
         let conn = playbook_store::Connection::open(self.db_path()).expect("open db");

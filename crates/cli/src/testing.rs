@@ -149,7 +149,7 @@ pub fn in_scratch_home(test_path: &str) -> bool {
     false
 }
 
-/// Inserts a `sessions.db` row for `id` under `home`, creating the database,
+/// Inserts a `playbook.db` row for `id` under `home`, creating the database,
 /// with the given integer columns set. The caller unwraps: library code may not.
 pub fn seed_session_row(
     home: &std::path::Path,

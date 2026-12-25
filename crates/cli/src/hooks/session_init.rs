@@ -151,7 +151,7 @@ pub fn run(payload: &Payload) {
     emit(&system_message, &extra_context);
 }
 
-/// Record this session in `sessions.db` and mark the older silent sessions of
+/// Record this session in `playbook.db` and mark the older silent sessions of
 /// the same directory as crashed. A database error is dropped: a hook that
 /// blocks a session is worse than a missing label.
 fn record_session_start(payload: &Payload, home: &str) {
