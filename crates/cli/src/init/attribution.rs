@@ -16,8 +16,7 @@
 //! shorter `"attribution": false` needs Claude Code 2.1.281 or later, and an
 //! older version skips the whole settings file that holds it, so it is not
 //! used. A choice of ON is stored as `attribution.enabled`, so `--yes`, an
-//! `--only` run and `playbook doctor` keep it. A no to the old question in
-//! 0.36 or 0.37 counts as ON until a choice is stored.
+//! `--only` run and `playbook doctor` keep it.
 
 use crate::init::run::StepReport;
 use serde_json::{Map, Value};
@@ -37,9 +36,6 @@ pub const OFF_COMMAND: &str = "playbook setup --only attribution --no-attributio
 
 /// The command that turns attribution on.
 pub const ON_COMMAND: &str = "playbook setup --only attribution --attribution";
-
-/// The state key 0.36 and 0.37 wrote for a no. Only read.
-const DECLINED_KEY: &str = "attribution/declined";
 
 /// How the wizard summary and the dry run name each state.
 pub const ON_LABEL: &str = "ON: Claude Code adds its attribution";
@@ -74,13 +70,12 @@ impl Choice {
     }
 }
 
-/// Whether the user chose ON: `KEY` when stored, else a no to the question
-/// of 0.36 or 0.37.
+/// Whether the user chose ON and `KEY` stores it.
 pub fn enabled(home: &Path) -> bool {
-    match crate::config::resolve(KEY, home, None) {
-        Ok((Value::Bool(on), source)) if !matches!(source, crate::config::Source::Default) => on,
-        _ => declined(home),
-    }
+    matches!(
+        crate::config::resolve(KEY, home, None),
+        Ok((Value::Bool(true), source)) if !matches!(source, crate::config::Source::Default)
+    )
 }
 
 /// Stores the choice in `KEY` when it differs from what is stored.
@@ -97,13 +92,6 @@ fn record(home: &Path, on: bool) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(|err| format!("could not store {KEY}: {err}"))
-}
-
-/// Whether the user said no in 0.36 or 0.37, read without creating or
-/// changing the store.
-fn declined(home: &Path) -> bool {
-    let root = crate::common::paths::playbook_root_from(home);
-    crate::state::list_read_only(&root, DECLINED_KEY).is_ok_and(|rows| !rows.is_empty())
 }
 
 /// Each key under `attribution` and the value that hides that attribution.
@@ -587,27 +575,6 @@ mod tests {
         assert_eq!(after_no, "{}");
         assert!(enabled(home));
         assert!(matches!(asked_again, Ok(None)));
-    }
-
-    #[test]
-    fn a_no_from_0_37_counts_as_on_until_a_choice_is_stored() {
-        let path = settings("legacy-no", Some("{}"));
-        let home = home_of(&path);
-        let root = crate::common::paths::playbook_root_from(home);
-        crate::state::set(&root, DECLINED_KEY, "1").unwrap();
-
-        let asked = fix_with_consent(home, &path, true, &mut |_, _| panic!("asked"));
-        let default = Choice::Default.resolve(home);
-        let off = step(home, &path, 1, Choice::Off { replace: true });
-
-        assert!(matches!(asked, Ok(None)));
-        assert_eq!(default, Choice::On);
-        assert_eq!(off.status, StepStatus::Wired);
-        assert!(!enabled(home), "a stored OFF wins over the old no");
-        assert_eq!(
-            Choice::Default.resolve(home),
-            Choice::Off { replace: false }
-        );
     }
 
     #[test]

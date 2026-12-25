@@ -495,8 +495,7 @@ fn real_main() {
             }
         }
         Command::Setup { flags } | Command::Init { flags } if flags.explain.is_some() => {
-            let mut flags = flags;
-            init::choices::map_and_note(&mut flags);
+            init::choices::note_retired(&flags);
             let which = flags.explain.as_ref().and_then(|w| w.as_deref());
             let named: Vec<String> = flags
                 .only
@@ -523,8 +522,7 @@ fn real_main() {
             }
         }
         Command::Setup { flags } | Command::Init { flags } => {
-            let mut flags = flags;
-            init::choices::map_and_note(&mut flags);
+            init::choices::note_retired(&flags);
             let security_config = config::resolve("security.defaults", &common::home_dir(), None)
                 .map(|(value, _)| value.as_bool().unwrap_or(false))
                 .unwrap_or(false);
