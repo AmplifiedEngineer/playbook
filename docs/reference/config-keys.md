@@ -39,7 +39,7 @@ Some keys may sync between your own machines: `usage.budget.monthlyUsd`, `usage.
 | `worktree.cleanup.enabled` | `true` | `true`, `false` | Lets the worktree sweep remove worktrees whose work has landed. Turn it off to keep every worktree. | You want to keep every worktree, even after its work landed. |
 | `mode` | `ask` | `ask`, `auto` | `ask` stops for every decision. `auto` takes the recommended answer, lists it under Assumptions, and keeps going. | You want playbook to take the recommended answer and keep going. |
 | `effort.max` | `auto` | `auto`, `low`, `medium`, `high`, `xhigh`, `max` | Playbook's own ceiling on effort. `auto` sets no ceiling, so Claude Code's `maxEffortLevel` decides, and each command, skill and agent keeps the effort it ships with. The lower of this and Claude Code's `maxEffortLevel` applies, so Claude Code always has the last word and playbook never goes above it. Playbook only reads Claude Code's `maxEffortLevel` and never changes it. Sessions started with `playbook cc` or `playbook ccd` get the ceiling, within the limit below. Set it with `playbook effort <level>` or `playbook config set --global effort.max <level>`. Only the global tier counts. | You want to cap effort below what Claude Code allows, for cost. |
-| `effort.auto` | `off` | `off`, `suggest`, `on` | Optional automatic effort choice per dispatch (stage 3 of [ADR-0022](../adr/0022-effort-auto-tune-from-evidence.md)). `off` does nothing. `suggest` logs what it would pick and changes nothing. `on` uses the pick. It stays inside the agent's quality floor and every ceiling. See "Automatic choice per dispatch" below. | You want playbook to pick effort for each dispatch from your usage. |
+| `effort.auto` | `off` | `off`, `suggest`, `on` | Optional automatic effort choice per dispatch (stage 3 of [ADR-0022](../adr/0022-effort-auto-tune-from-evidence.md)). `off` does nothing. `suggest` logs what it would pick and changes nothing. `on` uses the pick. It only raises, and stays inside every ceiling. See "Automatic choice per dispatch" below. | You want playbook to raise effort for a risky or large diff. |
 | `effort.agents.<name>`, `effort.commands.<name>`, `effort.skills.<name>` | `auto` | `auto`, `low`, `medium`, `high`, `xhigh`, `max` | A ceiling for one component, for example `effort.agents.fact-checker`. The lowest of Claude Code's `maxEffortLevel`, playbook's `effort.max` and this key applies, and nothing is ever raised above the effort the component ships with. `auto` and `max` add no limit. A name that matches no plugin file is accepted and flagged by `playbook effort list`. Only the global tier counts. See [ADR-0017](../adr/0017-per-component-effort-ceilings.md). | One agent, command or skill costs too much at its shipped effort. |
 | `memory.source` | `both` | `both`, `playbook` | Which memory a session uses. `both` leaves Claude Code's own auto memory on, next to playbook memory. `playbook` turns Claude Code's auto memory off for sessions started with `playbook cc` or `playbook ccd`, by setting `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in that session only. Playbook never edits Claude Code's settings or memory files. A session started without the launcher keeps Claude Code's own behavior. Set it with `playbook config set --global memory.source <value>`. | You want playbook memory only, with Claude Code auto memory off. |
 | `models.haiku` | empty | empty, or `claude-haiku-<major>[-<minor>]` | Points the `haiku` alias at another model. Empty keeps the 5.5 default. `playbook cc` and `playbook ccd` export `ANTHROPIC_DEFAULT_HAIKU_MODEL` for an override. See [Model tiers](../internals/02-model-routing-and-memory.md#model-tiers-and-the-55-rule). | You want the `haiku` alias to point at another model. |
@@ -115,35 +115,19 @@ Precedence: a `maxEffortLevel` in Claude Code's settings (user, project, local o
 
 The launcher also moves `CLAUDE_CODE_EFFORT_LEVEL` to `--effort` in the session it starts (one stderr line says so). Claude Code lets that variable override a skill's or subagent's own `effort`, while `--effort` does not (checked against the docs and with a `${CLAUDE_EFFORT}` probe skill on 2.1.296), so with the variable set to `max` a playbook skill set to `low` still runs at `low` and the main session still runs at `max`. A value that is not a level, such as `auto`, is dropped. A `--effort` you pass yourself wins over the variable.
 
-## Tuning effort from your usage
+## Undo an old effort patch
 
-`playbook effort suggest` lists the agents where a change to effort looks safe or needed. It reads your local usage store and prints, for each agent, how often it was dispatched, how often at a higher or lower variant than it ships at, repeats inside a session, and cost per effort level for its model. Add `--json` for scripts and `--range 30d|60d|90d|month|all` to change the window (default `30d`).
-
-- `suggest` only reads. It never writes your config, your memory or any Claude Code settings. To act on a suggestion, use the patch below, run the `playbook config set --global effort.agents.<name> <level>` command it prints, or ignore it.
-- It only proposes a lower level where a benchmark showed quality holds (the quality floor table in `crates/cli/src/effort/floor.rs`). Today every agent ships at its floor, so a clean report usually says no change. Agents where a missed finding is costly (the reviewer and the auditor) are never proposed for lowering.
-- It tells you when a ceiling you set sits below an agent's floor, which can make results worse.
-- With less than 7 days of history, or fewer than 20 dispatches over 5 sessions for an agent, it says there is not enough data and proposes nothing.
-- Cost is per model and effort level and includes the main session, because a usage row does not say which agent made it. Read it as a rough guide.
-
-The thresholds are constants in `crates/cli/src/effort/suggest.rs`.
-
-### Apply a patch, and undo it
-
-- `playbook effort suggest --patch` (add `--json` for scripts) prints the proposed `playbook config set --global effort.agents.<name> <floor>` lines with the evidence for each. It writes nothing.
-- `playbook effort apply` builds the same patch, shows it and asks `y/N`. `--yes` approves without asking, and is required when input is not a terminal. Nothing is applied without one of the two.
-- A patch line is a global ceiling for that agent, so it applies to every project and every diff. It never goes below the agent's quality floor, never names an agent marked costly to miss (the reviewer, the auditor), and never raises anything above a ceiling.
-- Before writing, the previous global `effort.*` keys are saved to `~/.ae/playbook/effort/backups/config-<time>.json`. The keys changed are recorded in `effort/ledger.json`, and each change is appended to `effort/changes.log` (one JSON object per line, UTC time). The write goes through playbook's own config store and atomic file helpers. Claude Code's settings are never touched.
-- `playbook effort reset` puts each patched key back to what it was before, and leaves a key you edited by hand since. `playbook effort reset --all` also sets every other global `effort.*` key to its default. A backup is written first.
+Older versions had a suggest and an apply step under `playbook effort`, which lowered `effort.agents.<name>` keys from usage. Both are gone. `playbook effort reset` still puts each key an old apply changed back to its earlier value, and leaves a key you edited by hand since. `playbook effort reset --all` also sets every other global `effort.*` key to its default. A backup of the global `effort.*` keys goes to `~/.ae/playbook/effort/backups/` first.
 
 ### Automatic choice per dispatch
 
 Off by default. Set it with `playbook config set --global effort.auto suggest` (log only) or `on`.
 
 - When the orchestrator dispatches an agent it asks `playbook effort choose <agent> --base <ref>`. The answer is a level, returned as `effort`, that the orchestrator passes as the `effort` parameter of the `Agent` call on the base agent.
-- The choice looks at the diff (changed lines, files, bytes, languages), a risk class (paths such as auth, secrets, crypto, migrations and CI workflows, plus memory facts anchored to touched paths that name a security, hot, flaky or incident risk) and the usage evidence from `suggest`.
-- Risky or large diffs are raised, to `high` at most. Small clean diffs are lowered, to `low` at most and never below the agent's quality floor, and only when the usage evidence has enough history and shows no escalations. The reviewer, the auditor and any agent marked costly to miss are only raised.
+- The choice looks at the diff (changed lines, files, bytes, languages), a risk class (paths such as auth, secrets, crypto, migrations and CI workflows, plus memory facts anchored to touched paths that name a security, hot, flaky or incident risk).
+- Risky or large diffs are raised, to `high` at most. Every other diff keeps the agent's shipped effort. Nothing is lowered.
 - It never goes above a ceiling: Claude Code's `maxEffortLevel`, playbook's, the `effort.agents.<name>` key and the model cap all apply first, and the choice is one of the files they allow.
-- Any error (a diff that cannot be read, a bad input, no usage store) gives the default.
+- Any error (a diff that cannot be read, a bad input) gives the default.
 - Every choice is appended to `~/.ae/playbook/effort/auto.log` (UTC time, component, default and chosen level, inputs, reason). `playbook effort log` shows it, and a dispatch that differs from the default prints one line saying so. Nothing leaves your machine.
 
 ## See also

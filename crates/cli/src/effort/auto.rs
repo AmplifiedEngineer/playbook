@@ -10,17 +10,16 @@
 //! A choice is a level, which the orchestrator passes as the `effort`
 //! parameter of the `Agent` call on the base agent. The candidates are the
 //! levels at or under every ceiling in play (Claude Code's, playbook's, the
-//! component key and the model cap), so a choice can never exceed a ceiling. A level below the default must also be
-//! at or above the agent's quality floor (`floor.rs`), and an agent marked
-//! costly to miss is never lowered, only raised.
+//! component key and the model cap), so a choice can never exceed a ceiling.
+//! A choice only raises: for a risky or large diff, or the security lens.
+//! ADR-0022 lowers only on usage evidence, and playbook keeps none since
+//! 0.46.0, so nothing is lowered.
 //!
-//! Every failure, a bad diff shape, an unreadable store, a panic, gives the
-//! default. Each automatic choice is appended to `effort/auto.log` under the
+//! Every failure, a bad diff shape or a panic, gives the default. Each automatic choice is appended to `effort/auto.log` under the
 //! playbook root. Nothing leaves the machine and nothing outside playbook's
 //! own files is written.
 
 use super::component::Resolution;
-use super::floor::floor_of;
 use super::{rank, LEVELS};
 use crate::common::atomic::atomic_append;
 use crate::common::time::iso_utc;
@@ -38,14 +37,8 @@ pub const KEY: &str = "effort.auto";
 pub const BIG_LINES: u64 = 1500;
 pub const BIG_FILES: u64 = 40;
 pub const BIG_BYTES: u64 = 60 * 1024;
-/// At most this many lines and files is a small diff (the `dedup` trigger in
-/// `/playbook:review --deep` is 300 lines).
-pub const SMALL_LINES: u64 = 300;
-pub const SMALL_FILES: u64 = 10;
 /// The level a raise aims for, capped by what is allowed.
 const RAISE_TO: &str = "high";
-/// The level a lowering aims for, held at the floor.
-const LOWER_TO: &str = "low";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -264,42 +257,6 @@ pub fn risk(shape: &Shape, graph: Option<&Value>) -> Risk {
     }
 }
 
-/// What the stage 1 report says about an agent: whether it holds a lowering
-/// back. `None` stands for evidence that could not be read, and then nothing
-/// is lowered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Evidence {
-    pub hold_lowering: bool,
-    pub note: String,
-}
-
-/// Read the stage 1 evidence for `agent` from a report. Lowering is held back
-/// unless the report has enough history for the agent and shows no escalation
-/// or repeat signal. An agent missing from the report is an error.
-pub fn evidence_from(report: &super::suggest::Report, agent: &str) -> Result<Evidence, String> {
-    use super::suggest::Status;
-    let a = report
-        .agents
-        .iter()
-        .find(|a| a.name == agent)
-        .ok_or_else(|| format!("{agent} is not in the usage report"))?;
-    let flagged = a
-        .findings
-        .iter()
-        .find(|f| f.kind == "escalated" || f.kind == "reruns");
-    let (hold, note) = match (a.status, flagged) {
-        (_, Some(f)) => (true, f.kind.to_string()),
-        (Status::Insufficient | Status::Unused | Status::Needed, _) => {
-            (true, format!("status {}", a.status.as_str()))
-        }
-        _ => (false, String::new()),
-    };
-    Ok(Evidence {
-        hold_lowering: hold,
-        note,
-    })
-}
-
 /// The levels the agent may run at: every level up to the lowest ceiling.
 fn candidates(res: &Resolution) -> Vec<String> {
     let limit = res.ceiling.as_deref().and_then(rank);
@@ -319,16 +276,9 @@ pub struct Decision {
 }
 
 /// Pick a level for one dispatch. Pure. The default is what `resolve`
-/// returns. The candidates are only the allowed files, so a ceiling is never
-/// passed, a lower one is never below the floor, and a costly to miss agent
-/// is never lowered.
-pub fn decide(
-    res: &Resolution,
-    shape: &Shape,
-    risk: &Risk,
-    lens: Option<&str>,
-    evidence: Option<&Evidence>,
-) -> Decision {
+/// returns. The candidates are only the allowed levels, so a ceiling is
+/// never passed, and nothing goes below the default.
+pub fn decide(res: &Resolution, shape: &Shape, risk: &Risk, lens: Option<&str>) -> Decision {
     let default_level = default_of(res);
     let keep = |why: &str| Decision {
         level: default_level.clone(),
@@ -373,35 +323,7 @@ pub fn decide(
             )),
         };
     }
-    let small = shape.lines <= SMALL_LINES && shape.files <= SMALL_FILES;
-    if !small {
-        return keep("a medium diff, so the default stands");
-    }
-    let Some(floor) = floor_of(&res.name) else {
-        return keep("no row in the quality floor table, so nothing is lowered");
-    };
-    if floor.costly_to_miss {
-        return keep("a missed finding is costly here, so it is raised for risk and never lowered");
-    }
-    let Some(ev) = evidence else {
-        return keep("the usage evidence could not be read, so nothing is lowered");
-    };
-    if ev.hold_lowering {
-        return keep(&format!("held back by usage evidence: {}", ev.note));
-    }
-    let lowest = rank(LOWER_TO)
-        .unwrap_or(0)
-        .max(rank(floor.floor).unwrap_or(default_rank));
-    match pick(&|r| r >= lowest && r < default_rank, false) {
-        Some(c) => Decision {
-            level: c.clone(),
-            reason: format!(
-                "lowered from {default_level} to {c}: a small diff ({} changed lines in {} files) with no risk signal, and {c} is not below the floor {}",
-                shape.lines, shape.files, floor.floor
-            ),
-        },
-        None => keep("a small diff, but no lower level is allowed at or above the floor"),
-    }
+    keep("no risk signal, so the default stands")
 }
 
 /// The result of a `choose` call.
@@ -459,16 +381,13 @@ pub fn log_path(home: &Path) -> PathBuf {
 /// Choose an effort for one dispatch of `res`. With `off` nothing is read or
 /// written. On any failure, including a panic in the decision, the default is
 /// returned and the failure is the reason. `shape` is the result of reading
-/// the diff, so a read error is handled here. `evidence` is read only when a
-/// lowering is on the table.
-#[allow(clippy::too_many_arguments)]
+/// the diff, so a read error is handled here.
 pub fn choose(
     home: &Path,
     res: &Resolution,
     shape: Result<Shape, String>,
     graph: Option<&Value>,
     lens: Option<&str>,
-    evidence: &dyn Fn() -> Result<Evidence, String>,
     now: i64,
 ) -> Choice {
     let mode = mode(home);
@@ -496,30 +415,7 @@ pub fn choose(
         || -> Result<Choice, String> {
             let shape = shape?;
             let r = risk(&shape, graph);
-            // The usage store is read only when a lowering is on the table.
-            let lowering = !r.elevated
-                && lens != Some("security")
-                && shape.lines <= SMALL_LINES
-                && shape.files <= SMALL_FILES
-                && shape.bytes.unwrap_or(0) <= BIG_BYTES;
-            let ev = if lowering {
-                evidence()
-            } else {
-                Err("not needed for this diff".to_string())
-            };
-            let (ev_ref, ev_note) = match &ev {
-                Ok(e) => (
-                    Some(e),
-                    if e.hold_lowering {
-                        "holds lowering"
-                    } else {
-                        "ok"
-                    }
-                    .to_string(),
-                ),
-                Err(e) => (None, format!("not used: {e}")),
-            };
-            let d = decide(res, &shape, &r, lens, ev_ref);
+            let d = decide(res, &shape, &r, lens);
             let inputs = json!({
                 "lines": shape.lines,
                 "files": shape.files,
@@ -527,7 +423,6 @@ pub fn choose(
                 "languages": shape.languages(),
                 "risk": r.reasons,
                 "lens": lens,
-                "evidence": ev_note,
             });
             let deviates = d.level != default_level;
             let mut c = base(d.reason.clone(), inputs);
@@ -646,13 +541,6 @@ mod tests {
         Shape::from_numstat("10\t2\tsrc/a.rs\n3\t0\tsrc/b.rs\n").unwrap()
     }
 
-    fn ok_ev() -> Result<Evidence, String> {
-        Ok(Evidence {
-            hold_lowering: false,
-            note: String::new(),
-        })
-    }
-
     fn home(tag: &str) -> PathBuf {
         let h = scratch_dir(tag);
         std::fs::create_dir_all(&h).unwrap();
@@ -664,60 +552,56 @@ mod tests {
             .unwrap();
     }
 
+    /// The levels `decide` gives each plugin agent, at its shipped
+    /// effort, for four diff shapes. Regenerate with `UPDATE_GOLDEN=1`.
+    const CHOOSE_GOLDEN: &str = "tests/golden/effort-choose.txt";
+
+    fn golden_shapes() -> [(&'static str, Shape); 4] {
+        [
+            ("small", small()),
+            (
+                "medium",
+                Shape::from_numstat("600\t200\tsrc/a.rs\n").unwrap(),
+            ),
+            (
+                "large",
+                Shape::from_numstat("1400\t400\tsrc/a.rs\n").unwrap(),
+            ),
+            (
+                "risky",
+                Shape::from_numstat("3\t1\t.github/workflows/ci.yml\n").unwrap(),
+            ),
+        ]
+    }
+
     #[test]
-    fn evidence_holds_lowering_without_history_or_with_escalations() {
-        use crate::effort::suggest::{AgentReport, Finding, Report, Status};
-        let mk = |status, kind: Option<&'static str>| Report {
-            range: "30d",
-            history_days: 30,
-            cold_start: false,
-            other_dispatches: 0,
-            agents: vec![AgentReport {
-                name: "collector".into(),
-                model: "haiku".into(),
-                shipped: "medium".into(),
-                effective: "medium".into(),
-                configured: "auto".into(),
-                floor: floor_of("collector"),
-                dispatches: 30,
-                sessions: 8,
-                by_level: Default::default(),
-                reruns: 0,
-                overrides_down: 0,
-                overrides_up: 0,
-                buckets: vec![],
-                status,
-                findings: kind
-                    .map(|k| Finding {
-                        level: "info",
-                        kind: k,
-                        message: String::new(),
-                    })
-                    .into_iter()
-                    .collect(),
-            }],
-        };
-        assert!(
-            !evidence_from(&mk(Status::NoChange, None), "collector")
-                .unwrap()
-                .hold_lowering
-        );
-        assert!(
-            !evidence_from(&mk(Status::Lower, None), "collector")
-                .unwrap()
-                .hold_lowering
-        );
-        assert!(
-            evidence_from(&mk(Status::Insufficient, None), "collector")
-                .unwrap()
-                .hold_lowering
-        );
-        assert!(
-            evidence_from(&mk(Status::NoChange, Some("escalated")), "collector")
-                .unwrap()
-                .hold_lowering
-        );
-        assert!(evidence_from(&mk(Status::NoChange, None), "other").is_err());
+    fn choose_gives_every_agent_the_level_in_the_golden_file() {
+        // Arrange
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let plugin = manifest.join("../../plugins/playbook");
+        let home = home("effort-golden");
+        let mut lines = Vec::new();
+
+        // Act
+        let agents = crate::effort::component::components(&plugin)
+            .into_iter()
+            .filter(|(kind, _)| *kind == Kind::Agent);
+        for (_, agent) in agents {
+            let r =
+                crate::effort::component::resolve(Kind::Agent, &agent, &home, None, Some(&plugin));
+            for (name, shape) in golden_shapes() {
+                let level = decide(&r, &shape, &risk(&shape, None), None).level;
+                lines.push(format!("{agent} {name} {level}"));
+            }
+        }
+        let got = lines.join("\n") + "\n";
+
+        // Assert
+        let path = manifest.join(CHOOSE_GOLDEN);
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, &got).unwrap();
+        }
+        assert_eq!(got, std::fs::read_to_string(&path).unwrap());
     }
 
     #[test]
@@ -778,13 +662,13 @@ mod tests {
             reasons: vec!["src/auth.rs looks security sensitive (auth)".into()],
         };
         let open = res("reviewer", "medium", None);
-        let d = decide(&open, &small(), &r, None, None);
+        let d = decide(&open, &small(), &r, None);
         assert_eq!(d.level, "high");
         let capped = res("reviewer", "medium", Some("high"));
-        let d = decide(&capped, &small(), &r, None, None);
+        let d = decide(&capped, &small(), &r, None);
         assert_eq!(d.level, "high", "{}", d.reason);
         let at_default = res("reviewer", "medium", Some("medium"));
-        let d = decide(&at_default, &small(), &r, None, None);
+        let d = decide(&at_default, &small(), &r, None);
         assert_eq!(d.level, "medium");
         assert!(d.reason.contains("no higher level"), "{}", d.reason);
     }
@@ -797,78 +681,34 @@ mod tests {
             files: 3,
             ..Shape::default()
         };
-        assert_eq!(decide(&r, &big, &Risk::default(), None, None).level, "high");
+        assert_eq!(decide(&r, &big, &Risk::default(), None).level, "high");
         let heavy = Shape {
             lines: 5,
             files: 1,
             bytes: Some(70_000),
             paths: vec![],
         };
+        assert_eq!(decide(&r, &heavy, &Risk::default(), None).level, "high");
         assert_eq!(
-            decide(&r, &heavy, &Risk::default(), None, None).level,
-            "high"
-        );
-        assert_eq!(
-            decide(&r, &small(), &Risk::default(), Some("security"), None).level,
+            decide(&r, &small(), &Risk::default(), Some("security")).level,
             "high"
         );
     }
 
     #[test]
-    fn small_clean_diffs_are_lowered_only_to_the_floor() {
-        // analyst: floor medium, so a small diff stays at medium.
-        let a = res("analyst", "high", None);
-        let ev = ok_ev().unwrap();
-        let d = decide(&a, &small(), &Risk::default(), None, Some(&ev));
-        assert_eq!(d.level, "medium", "{}", d.reason);
-        // cheap-checker: floor low and already low, nothing below.
-        let c = res("cheap-checker", "low", None);
-        assert_eq!(
-            decide(&c, &small(), &Risk::default(), None, Some(&ev)).level,
-            "low"
-        );
-        // collector: floor low, shipped medium, may go to low.
-        let col = res("collector", "medium", None);
-        assert_eq!(
-            decide(&col, &small(), &Risk::default(), None, Some(&ev)).level,
-            "low"
-        );
-    }
+    fn a_small_clean_diff_is_never_lowered() {
+        // Arrange
+        let collector = res("collector", "medium", None);
+        let unknown = res("mystery", "high", None);
 
-    #[test]
-    fn a_costly_to_miss_agent_is_never_lowered() {
-        let ev = ok_ev().unwrap();
-        for name in ["reviewer", "auditor"] {
-            let r = res(name, "high", None);
-            let d = decide(&r, &small(), &Risk::default(), None, Some(&ev));
-            assert_eq!(d.level, "high", "{name}: {}", d.reason);
-        }
-    }
+        // Act
+        let kept = decide(&collector, &small(), &Risk::default(), None);
+        let no_row = decide(&unknown, &small(), &Risk::default(), None);
 
-    #[test]
-    fn missing_or_holding_evidence_stops_a_lowering() {
-        let col = res("collector", "medium", None);
-        assert_eq!(
-            decide(&col, &small(), &Risk::default(), None, None).level,
-            "medium"
-        );
-        let hold = Evidence {
-            hold_lowering: true,
-            note: "escalated often".into(),
-        };
-        let d = decide(&col, &small(), &Risk::default(), None, Some(&hold));
-        assert_eq!(d.level, "medium");
-        assert!(d.reason.contains("escalated often"));
-    }
-
-    #[test]
-    fn an_agent_without_a_floor_row_is_not_lowered() {
-        let r = res("mystery", "high", None);
-        let ev = ok_ev().unwrap();
-        assert_eq!(
-            decide(&r, &small(), &Risk::default(), None, Some(&ev)).level,
-            "high"
-        );
+        // Assert
+        assert_eq!(kept.level, "medium", "{}", kept.reason);
+        assert_eq!(no_row.level, "high", "{}", no_row.reason);
+        assert!(kept.reason.contains("default stands"), "{}", kept.reason);
     }
 
     #[test]
@@ -876,7 +716,7 @@ mod tests {
         let h = home("auto-off");
         assert_eq!(mode(&h), Mode::Off);
         let r = res("reviewer", "medium", None);
-        let c = choose(&h, &r, Ok(small()), None, Some("security"), &ok_ev, 100);
+        let c = choose(&h, &r, Ok(small()), None, Some("security"), 100);
         assert!(!c.deviates && !c.applied);
         assert_eq!(c.dispatch, "playbook:reviewer");
         assert!(!log_path(&h).exists());
@@ -887,15 +727,7 @@ mod tests {
         let h = home("auto-on");
         set_mode(&h, "on");
         let r = res("reviewer", "medium", None);
-        let c = choose(
-            &h,
-            &r,
-            Ok(small()),
-            None,
-            Some("security"),
-            &ok_ev,
-            1_791_676_800,
-        );
+        let c = choose(&h, &r, Ok(small()), None, Some("security"), 1_791_676_800);
         assert!(c.deviates && c.applied);
         assert_eq!(c.dispatch, "playbook:reviewer");
         assert_eq!(c.effort.as_deref(), Some("high"));
@@ -920,7 +752,7 @@ mod tests {
         let h = home("auto-suggest");
         set_mode(&h, "suggest");
         let r = res("reviewer", "medium", None);
-        let c = choose(&h, &r, Ok(small()), None, Some("security"), &ok_ev, 100);
+        let c = choose(&h, &r, Ok(small()), None, Some("security"), 100);
         assert!(c.deviates && !c.applied);
         assert_eq!(c.dispatch, "playbook:reviewer");
         assert_eq!(c.chosen_level, "high");
@@ -933,7 +765,7 @@ mod tests {
         let h = home("auto-bad");
         set_mode(&h, "on");
         let r = res("reviewer", "medium", None);
-        let c = choose(&h, &r, Err("git failed".into()), None, None, &ok_ev, 100);
+        let c = choose(&h, &r, Err("git failed".into()), None, None, 100);
         assert!(!c.deviates && !c.applied);
         assert_eq!(c.dispatch, "playbook:reviewer");
         assert!(c.reason.contains("git failed"));
@@ -941,18 +773,6 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("git failed"));
-    }
-
-    #[test]
-    fn a_panic_in_the_decision_falls_back_to_the_default() {
-        let h = home("auto-panic");
-        set_mode(&h, "on");
-        let r = res("collector", "medium", None);
-        let boom = || -> Result<Evidence, String> { panic!("store exploded") };
-        let c = choose(&h, &r, Ok(small()), None, None, &boom, 100);
-        assert_eq!(c.dispatch, "playbook:collector");
-        assert!(!c.deviates);
-        assert!(c.reason.contains("fell back"));
     }
 
     #[test]
