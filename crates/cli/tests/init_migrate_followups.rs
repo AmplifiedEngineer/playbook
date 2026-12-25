@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follow-ups to ADR 0016: edited files are kept, the gate move runs from
-//! init inside a repo, and `playbook doctor migrations` reports edits.
+//! Follow-ups to ADR 0016: edited files are kept
+//! and `playbook doctor migrations` reports edits.
 
 use playbook::init::run::{run, InitPaths, StepStatus};
 use std::fs;
@@ -155,29 +155,6 @@ fn an_edited_statusline_is_kept_and_reported() {
     assert!(outcome.warnings.iter().any(|w| w.contains("statusline")));
 }
 
-fn legacy_repo(base: &Path) -> (PathBuf, PathBuf) {
-    let repo = base.join("repo");
-    fs::create_dir_all(repo.join(".claude/plans")).unwrap();
-    fs::write(repo.join(".claude/plans/p.md"), "plan").unwrap();
-    (repo, base.join("dest"))
-}
-
-#[test]
-fn the_gate_move_runs_from_init_inside_a_repo_and_not_outside() {
-    let base = scratch("gate");
-    let home = base.join("home");
-    let root = plugin_root(&base, "p", "s");
-    let (repo, dest) = legacy_repo(&base);
-
-    run(&paths(&home, &root, None));
-    assert!(repo.join(".claude/plans/p.md").exists());
-    assert!(!dest.join("plans/p.md").exists());
-
-    run(&paths(&home, &root, Some((repo.clone(), dest.clone()))));
-    assert!(dest.join("plans/p.md").exists());
-    assert!(!repo.join(".claude/plans/p.md").exists());
-}
-
 fn pending(home: &Path, root: &Path) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_playbook"))
         .args(["doctor", "migrations"])
@@ -200,39 +177,6 @@ fn doctor_prints_pending_items_only_when_something_is_pending() {
     fs::write(root.join("skills/demo/SKILL.md"), "edited").unwrap();
     let out = pending(&home, &root);
     assert!(out.contains("skills-edited") && out.contains("demo"));
-}
-
-#[test]
-fn init_adopts_a_config_json_written_after_the_sqlite_import() {
-    let base = scratch("late-config");
-    let home = base.join("home");
-    let root = plugin_root(&base, "p", "shipped");
-    let cfg = home.join(".ae/playbook");
-    fs::create_dir_all(&cfg).unwrap();
-    // First run creates the store; then an older tool writes a JSON file.
-    run(&paths(&home, &root, None));
-    playbook::config::write::set(
-        playbook::config::write::Tier::Global,
-        "mode",
-        &serde_json::json!("ask"),
-        &home,
-        None,
-    )
-    .unwrap();
-    fs::write(cfg.join("config.json"), r#"{"pr":{"draft":false}}"#).unwrap();
-
-    let out = run(&paths(&home, &root, None));
-
-    assert!(!cfg.join("config.json").exists());
-    assert!(cfg.join("config.json.migrated").exists());
-    assert!(
-        out.steps.iter().any(|s| s.name == "config"),
-        "{:?}",
-        out.steps
-            .iter()
-            .map(playbook::init::run::StepReport::render)
-            .collect::<Vec<_>>()
-    );
 }
 
 /// The folder hook commands run from in these tests. A fixed value keeps the expected settings the same on every machine.

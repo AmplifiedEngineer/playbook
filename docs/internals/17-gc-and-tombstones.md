@@ -64,8 +64,6 @@ When free space is under 10 GiB or under 5 percent of the volume, the idle limit
 
 ## Migration and first run
 
-The `handoff-used-to-tombstone` migration moves every file in an old `handoff/used/` folder into the tombstone folder. Each file gets a fresh grace period and keeps its original modified time. A rerun finishes a partial move, and it reports `gc busy` instead of waiting when a cleanup is running.
-
 The first session start after an upgrade can tombstone session folders, leftovers and gate databases that have been idle for years. They stay restorable for the grace period. `playbook gc` shows what would move before anything does.
 
 ## Review worktrees

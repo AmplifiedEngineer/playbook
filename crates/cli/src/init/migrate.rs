@@ -34,7 +34,7 @@ pub const RETIRED_ATTRIBUTION_MIGRATION: &str = "attribution-off";
 /// Slugs taken out of the registry. A record row or pending id under one
 /// loads and is ignored. A retired slug is never given to a new migration,
 /// because old applied rows would mark that one as already run.
-pub const RETIRED_IDS: [&str; 13] = [
+pub const RETIRED_IDS: [&str; 17] = [
     RETIRED_SHELL_INIT_MIGRATION,
     RETIRED_ATTRIBUTION_MIGRATION,
     RETIRED_DISK_GUARD_MIGRATION,
@@ -48,13 +48,17 @@ pub const RETIRED_IDS: [&str; 13] = [
     "rm-guard-simplified",
     "code-index-per-worktree-files",
     "rename-config-keys",
+    "gate-repo-local-move",
+    "adopt-late-config-json",
+    "state-files-to-sqlite",
+    "handoff-used-to-tombstone",
 ];
 /// Moved `~/.claude/memory` into the playbook root from 0.18.0. Every
 /// supported upgrade starts at 0.45.0 or later, where the move already ran.
 pub const RETIRED_MEMORY_MOVE_MIGRATION: &str = "memory-store-move";
 /// Removed the shell config-hash script from 0.20.0, retired like the move.
 /// The one-time defaults, notices and file moves after it in [`RETIRED_IDS`]
-/// shipped between 0.36.0 and 0.44.0 and are retired the same way.
+/// shipped between 0.18.0 and 0.44.0 and are retired the same way.
 pub const RETIRED_CONFIG_HASH_MIGRATION: &str = "remove-config-hash-script";
 /// The `Consent` reminder for the collector-service part, shipped from
 /// 0.36.0 as `0016-collector-service` and retired with the service.
@@ -96,9 +100,6 @@ pub const RETIRED_DISK_GUARD_MIGRATION: &str = "disk-guard-hook";
 /// The `Consent` removal of the retired `no-slop-guard` and `no-dash-guard`
 /// hook entries setup used to write.
 pub const NO_SLOP_GUARD_MIGRATION: &str = "no-slop-guard-entry";
-/// The `Owned` move of loaded handoffs from the old `used` folder into the gc
-/// tombstone folder.
-pub const HANDOFF_USED_MIGRATION: &str = "handoff-used-to-tombstone";
 /// The `Manual` report of stored values for keys that became built-in constants.
 pub const FIXED_CONFIG_KEYS_MIGRATION: &str = "fixed-config-keys";
 
@@ -298,13 +299,6 @@ pub fn shipped(migrations: Vec<Migration>, running: &str) -> Vec<Migration> {
 pub fn registry() -> Vec<Migration> {
     vec![
         Migration {
-            id: "gate-repo-local-move",
-            since: "0.18.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: gate_repo_local_move,
-        },
-        Migration {
             id: "system-prompt-edited",
             since: "0.18.0",
             kind: Kind::Manual,
@@ -334,20 +328,6 @@ pub fn registry() -> Vec<Migration> {
                 command: "playbook setup --statusline",
             },
             run: statusline_rust_command,
-        },
-        Migration {
-            id: "adopt-late-config-json",
-            since: "0.20.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: adopt_late_config_json,
-        },
-        Migration {
-            id: "state-files-to-sqlite",
-            since: "0.20.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: state_files_to_sqlite,
         },
         Migration {
             id: DEAD_HOOKS_MIGRATION,
@@ -416,13 +396,6 @@ pub fn registry() -> Vec<Migration> {
             kind: Kind::Idempotent,
             scope: Scope::Owned,
             run: collector_service_removed,
-        },
-        Migration {
-            id: HANDOFF_USED_MIGRATION,
-            since: "0.40.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: crate::init::handoff_used::run,
         },
         Migration {
             id: FIXED_CONFIG_KEYS_MIGRATION,
@@ -988,42 +961,6 @@ fn orphaned_plugin_caches(ctx: &Ctx) -> Outcome {
     ))
 }
 
-/// A `config.json` written after the SQLite import (an older binary, or old
-/// docs) would be ignored without a word. Adopt it when it agrees with the
-/// store, and warn with its path when it does not. Runs on every init.
-fn adopt_late_config_json(ctx: &Ctx) -> Outcome {
-    let root = crate::common::paths::playbook_root_from(&ctx.home);
-    match crate::config::store::adopt_late_files(&root) {
-        Ok(report) if !report.conflicts.is_empty() => Outcome::Warn(
-            crate::config::adopt_late_config(&ctx.home)
-                .first()
-                .cloned()
-                .unwrap_or_default(),
-        ),
-        Ok(report) if !report.imported.is_empty() => Outcome::Repeat(StepReport::wired(
-            "config",
-            format!(
-                "adopted {} late config.json file(s) into the SQLite store",
-                report.imported.len()
-            ),
-        )),
-        _ => Outcome::Quiet,
-    }
-}
-
-/// The migration record and the worktree sweep markers live in the `state`
-/// table now. Opening the store imports the old files, so this only makes sure
-/// that happened and fails loudly when the store cannot be opened. The import
-/// itself is reported by `run_pending`, which sees the files before any
-/// earlier migration opens the store.
-fn state_files_to_sqlite(ctx: &Ctx) -> Outcome {
-    let root = crate::common::paths::playbook_root_from(&ctx.home);
-    match crate::state::list(&root, "") {
-        Ok(_) => Outcome::Quiet,
-        Err(err) => Outcome::Failed(StepReport::failed("state", err.to_string())),
-    }
-}
-
 /// Moves the per session runtime files into `playbook.db`. A database error
 /// is `Repeat`, never `Failed`: a failed step stops the later Auto migrations,
 /// and the import is safe to try again on the next run.
@@ -1050,16 +987,6 @@ fn sessions_runtime_files_to_db(ctx: &Ctx) -> Outcome {
             }
             Outcome::Repeat(StepReport::wired(STEP, detail))
         }
-    }
-}
-
-fn gate_repo_local_move(ctx: &Ctx) -> Outcome {
-    let Some((repo_root, dest_base)) = &ctx.repo else {
-        return Outcome::Quiet;
-    };
-    match crate::gate::db::migrate_legacy_repo_local(repo_root, dest_base) {
-        Ok(()) => Outcome::Quiet,
-        Err(err) => Outcome::Failed(StepReport::failed("gate-repo-local", err)),
     }
 }
 
@@ -2821,7 +2748,7 @@ mod tests {
         let now = ids(env!("CARGO_PKG_VERSION"));
 
         // Assert
-        assert_eq!(at_034.len(), 11, "{at_034:?}");
+        assert_eq!(at_034.len(), 8, "{at_034:?}");
         assert!(at_037.contains(&PROMPT_DEFAULT_MIGRATION));
         let unreleased: Vec<&str> = registry()
             .iter()

@@ -35,7 +35,6 @@ pub mod codex_hooks;
 pub mod collector_service;
 pub mod completion;
 pub mod dead_hooks;
-pub mod handoff_used;
 pub mod merge;
 pub mod migrate;
 pub mod path;

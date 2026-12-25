@@ -70,15 +70,15 @@ The current and retired entries:
 | Id | Since | Kind | What it does |
 |---|---|---|---|
 | `memory-store-move` | 0.18.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
-| `gate-repo-local-move` | 0.18.0 | Idempotent | Moves repo-local gate state to the per-repo store, only when setup runs inside a repo. |
+| `gate-repo-local-move` | 0.18.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `system-prompt-edited` | 0.18.0 | Manual | Warns when you edited the installed system prompt. |
 | `skills-edited` | 0.18.0 | Manual | Warns when you edited a cached plugin skill. |
 | `statusline-edited` | 0.18.0 | Manual | Warns when you edited the old status line script. |
 | `statusline-rust-command` | 0.18.0 | Idempotent | Points `statusLine.command` at `playbook statusline`. |
 | `shell-init-rc-line` | 0.18.0 | Idempotent | Retired by [ADR 0044](../adr/0044-drop-the-shell-launcher.md). It reports nothing and changes nothing. |
 | `remove-config-hash-script` | 0.20.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
-| `adopt-late-config-json` | 0.20.0 | Idempotent | Adopts a `config.json` written after the SQLite import when it agrees with the store, and warns with its path when it does not. |
-| `state-files-to-sqlite` | 0.20.0 | Idempotent | Moves `migrations.state` and the worktree sweep markers into the `state` table. See [State store](08-state-store.md). |
+| `adopt-late-config-json` | 0.20.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
+| `state-files-to-sqlite` | 0.20.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `dead-hook-scripts` | 0.34.0 | Idempotent, Consent | Removes hook entries in `settings.json` whose script under `~/.claude/hooks/` is gone, and the `playbook hook disk-guard` entry of the removed disk guard, after a backup. `playbook migrate` lists it with `playbook setup --hooks`. |
 | `other-playbook-plugins` | 0.34.0 | Manual, Report | Reports the retired `playbook-hooks` plugin, or a `playbook` plugin from another marketplace next to this one, with its `claude plugin uninstall` command. |
 | `plugin-version-range` | 0.34.0 | Manual, Report | Reports a plugin outside the minor line of this binary, with the command that fixes it. |
@@ -96,7 +96,7 @@ The current and retired entries:
 | `no-slop-guard-entry` | 0.39.0 | Idempotent, Consent | Removes the bare `playbook hook no-slop-guard` and `playbook hook no-dash-guard` entries from `settings.json` after a backup and prints one line. Only `playbook setup` (the hooks part) removes them, so `doctor --fix` and the session hook leave `settings.json` alone. Other entries and a user's own command stay. The hook is retired; its rules live in the system prompt, the `writing-style` skill and the output style, and the subcommand stays a hidden no-op for one release. |
 | `rm-guard-simplified` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `code-index-per-worktree-files` | 0.40.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
-| `handoff-used-to-tombstone` | 0.40.0 | Idempotent | Moves handoffs from the old `used/` folder into the gc tombstone folder, where they get the same grace period and restore as any other tombstone. |
+| `handoff-used-to-tombstone` | 0.40.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 
 ## How playbook knows you edited a file
 
