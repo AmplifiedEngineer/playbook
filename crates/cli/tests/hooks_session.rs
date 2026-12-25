@@ -387,58 +387,6 @@ fn session_init_native_fallback_empty_graph_emits_no_memory_block() {
 }
 
 #[test]
-fn session_init_migrates_legacy_home_memory_root_before_recall() {
-    // Arrange: memory still sitting at the pre-ADR-0012 ~/.claude/memory
-    // location, nothing yet under ~/.ae/playbook/memory.
-    let work = scratch_dir("legacy-root");
-    let repo_slug = "acme/widget";
-    let repo_dir = work.join("repo");
-    init_repo_with_origin(&repo_dir, &format!("git@github.com:{repo_slug}.git"));
-
-    let home = work.join("home-legacy-root");
-    let legacy_dir = home.join(".claude").join("memory");
-    fs::create_dir_all(&legacy_dir).unwrap();
-    let fact_dir = legacy_dir.join("acme").join("widget");
-    fs::create_dir_all(&fact_dir).unwrap();
-    fs::write(
-        fact_dir.join("legacy-root-fact.md"),
-        "---\nname: legacy-root-fact\ntype: project\ndescription: still under the old home tree\npinned: true\n---\nBody.\n",
-    )
-    .unwrap();
-    fs::write(
-        legacy_dir.join("memory.graph.json"),
-        r#"{"nodes":[],"edges":[]}"#,
-    )
-    .unwrap();
-
-    // Act: no CLAUDE_PLUGIN_ROOT, so the fact surfaces via the native
-    // fallback reading the migrated graph file, not a shelled-out script.
-    let outcome = run_hook("session-init", &repo_dir, &home, "{}", &[]);
-    let context = additional_context(&outcome.stdout);
-
-    // Assert
-    assert_eq!(outcome.exit_code, 0, "hook should exit 0");
-    assert!(
-        context.contains("legacy-root-fact"),
-        "the hook should migrate ~/.claude/memory before reading it, so the fact still surfaces: {context}"
-    );
-    let new_graph = home
-        .join(".ae")
-        .join("playbook")
-        .join("data")
-        .join("memory.db");
-    assert!(
-        new_graph.is_file(),
-        "the graph should now live in the data folder: {}",
-        new_graph.display()
-    );
-    assert!(
-        !home.join(".claude").join("memory").exists(),
-        "the legacy memory tree should be gone after a completed migration"
-    );
-}
-
-#[test]
 fn session_init_no_memory_store_emits_no_memory_block() {
     // Arrange: a fake HOME with no memory dir whatsoever.
     let work = scratch_dir("no-store");
@@ -518,71 +466,6 @@ fn session_init_outside_a_git_repo_emits_no_memory_block() {
 // ---------------------------------------------------------------------
 // session-init: a failed migration is surfaced on stderr, not swallowed
 // ---------------------------------------------------------------------
-
-/// Whether this filesystem/user enforces Unix permission bits at all, so a
-/// test run as root (which bypasses them) degrades to a skip instead of a
-/// false failure. Mirrors `init_memory_migrate.rs`'s own probe.
-#[cfg(unix)]
-fn permission_checks_are_enforced(dir: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    let probe = dir.join(".perm-probe");
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
-    let blocked = fs::write(&probe, "x").is_err();
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
-    let _ = fs::remove_file(&probe);
-    blocked
-}
-
-#[cfg(unix)]
-#[test]
-fn session_init_surfaces_a_failed_migration_on_stderr_not_stdout() {
-    use std::os::unix::fs::PermissionsExt;
-
-    // Arrange: a legacy memory tree with a subdirectory the migration
-    // cannot enumerate, and a pre-existing new root so the move takes the
-    // per-file copy path instead of a plain rename.
-    let work = scratch_dir("migrate-fails");
-    let repo_dir = work.join("repo");
-    fs::create_dir_all(&repo_dir).unwrap();
-    let home = work.join("home");
-    let legacy_mem_dir = home.join(".claude").join("memory");
-    fs::create_dir_all(&legacy_mem_dir).unwrap();
-    fs::write(legacy_mem_dir.join("global-fact.md"), "global fact content").unwrap();
-    let locked_dir = legacy_mem_dir.join("no-access");
-    fs::create_dir_all(&locked_dir).unwrap();
-    fs::write(locked_dir.join("secret.md"), "secret content").unwrap();
-    fs::create_dir_all(home.join(".ae").join("playbook").join("memory")).unwrap();
-
-    if !permission_checks_are_enforced(&locked_dir) {
-        eprintln!(
-            "skipping session_init_surfaces_a_failed_migration_on_stderr_not_stdout: \
-             this filesystem/user does not enforce permission bits (likely running as root)"
-        );
-        return;
-    }
-    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o000)).unwrap();
-
-    // Act
-    let outcome = run_hook("session-init", &repo_dir, &home, "{}", &[]);
-
-    // Assert
-    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(
-        outcome.stderr.contains("memory-migrate:"),
-        "stderr should surface the migration failure: {}",
-        outcome.stderr
-    );
-    assert!(
-        !outcome.stdout.contains("memory-migrate:"),
-        "the failure detail must not leak onto stdout: {}",
-        outcome.stdout
-    );
-    assert!(
-        outcome.stderr.contains("no-access"),
-        "the failure detail should name the unreadable subdirectory: {}",
-        outcome.stderr
-    );
-}
 
 // ---------------------------------------------------------------------
 // session-init: pinned and usage-promoted facts, injected unconditionally

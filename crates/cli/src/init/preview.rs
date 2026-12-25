@@ -418,17 +418,9 @@ fn system_prompt_line(paths: &InitPaths) -> String {
 
 fn always_lines(paths: &InitPaths) -> Vec<String> {
     let root = crate::common::paths::playbook_root_from(&paths.home);
-    let old = paths.home.join(".claude/memory");
     let mut lines = Vec::new();
     for part in catalog::PARTS.iter().filter(|p| !p.asked) {
         let text = match part.id {
-            "memory-migration" => {
-                if old.is_dir() && !root.join("memory/.migration-complete").exists() {
-                    "~/.claude/memory moves to ~/.ae/playbook/memory".to_string()
-                } else {
-                    "nothing to move".to_string()
-                }
-            }
             "trust" => {
                 let json = paths.home.join(".claude.json");
                 let dir = root.to_string_lossy().to_string();
@@ -438,13 +430,6 @@ fn always_lines(paths: &InitPaths) -> Vec<String> {
                     "already trusted".to_string()
                 } else {
                     "~/.claude.json: mark ~/.ae/playbook as trusted".to_string()
-                }
-            }
-            "config-hash" => {
-                if root.join("hooks/lib/config-hash.sh").is_file() {
-                    "remove ~/.ae/playbook/hooks/lib/config-hash.sh".to_string()
-                } else {
-                    "nothing to remove".to_string()
                 }
             }
             "security" => continue,

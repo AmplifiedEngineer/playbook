@@ -608,6 +608,42 @@ mod tests {
         Ctx::for_home(home)
     }
 
+    /// The file the fixture migration removes, under the playbook root.
+    const OLD_FILE: &str = "old/file";
+    const OLD_STEP: &str = "old-file";
+
+    fn remove_old_file(ctx: &Ctx) -> migrate::Outcome {
+        let file = root(&ctx.home).join(OLD_FILE);
+        if !file.is_file() {
+            return migrate::Outcome::Quiet;
+        }
+        match fs::remove_file(&file) {
+            Ok(()) => migrate::Outcome::Repeat(StepReport::wired(OLD_STEP, "removed")),
+            Err(err) => migrate::Outcome::Failed(StepReport::failed(OLD_STEP, err.to_string())),
+        }
+    }
+
+    fn with_old_file_migration() -> Vec<migrate::Migration> {
+        let mut all = migrate::shipped(migrate::registry(), env!("CARGO_PKG_VERSION"));
+        all.push(migrate::Migration {
+            id: OLD_STEP,
+            since: "0.1.0",
+            kind: migrate::Kind::Idempotent,
+            scope: migrate::Scope::Owned,
+            run: remove_old_file,
+        });
+        all
+    }
+
+    /// Adds the fixture migration for this thread and places its file.
+    fn stage_old_file(home: &Path) -> std::path::PathBuf {
+        migrate::TEST_REGISTRY.with(|r| r.set(Some(with_old_file_migration)));
+        let file = root(home).join(OLD_FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "x").unwrap();
+        file
+    }
+
     fn root(home: &Path) -> std::path::PathBuf {
         crate::common::paths::playbook_root_from(home)
     }
@@ -658,9 +694,7 @@ mod tests {
         // Arrange
         let home = scratch_dir("heal-deadline");
         let before = seed(&home, "0.25.0", 1, None);
-        let script = root(&home).join("hooks/lib/config-hash.sh");
-        fs::create_dir_all(script.parent().unwrap()).unwrap();
-        fs::write(&script, "x").unwrap();
+        let script = stage_old_file(&home);
 
         // Act: a deadline that has passed, then one with time left.
         let late = run(
@@ -723,9 +757,7 @@ mod tests {
         // Arrange: an older record, and a migration that cannot write.
         let home = scratch_dir("heal-notice-fail");
         seed(&home, "0.25.0", 1, None);
-        let lib = root(&home).join("hooks/lib");
-        fs::create_dir_all(&lib).unwrap();
-        fs::write(lib.join("config-hash.sh"), "x").unwrap();
+        let lib = stage_old_file(&home).parent().unwrap().to_path_buf();
         fs::set_permissions(&lib, fs::Permissions::from_mode(0o555)).unwrap();
         if fs::write(lib.join("probe"), "").is_ok() {
             return; // root ignores the mode, so the failure cannot be staged
@@ -779,12 +811,10 @@ mod tests {
 
     #[test]
     fn an_older_record_runs_the_owned_migrations_and_moves_the_record_up() {
-        // Arrange: an old config-hash script left by an earlier install.
+        // Arrange: an old file the fixture migration removes.
         let home = scratch_dir("heal-upgrade");
         seed(&home, "0.25.0", 1, None);
-        let script = root(&home).join("hooks/lib/config-hash.sh");
-        fs::create_dir_all(script.parent().unwrap()).unwrap();
-        fs::write(&script, "x").unwrap();
+        let script = stage_old_file(&home);
 
         // Act
         let out = run(&ctx(&home), Trigger::Hook, 1000);
@@ -1152,12 +1182,10 @@ mod tests {
     #[test]
     fn a_failed_migration_keeps_the_old_record_and_says_it_failed() {
         use std::os::unix::fs::PermissionsExt;
-        // Arrange: the config-hash script sits in a folder nobody can write.
+        // Arrange: the fixture's file sits in a folder nobody can write.
         let home = scratch_dir("heal-fail-real");
         seed(&home, "0.25.0", 1, None);
-        let lib = root(&home).join("hooks/lib");
-        fs::create_dir_all(&lib).unwrap();
-        fs::write(lib.join("config-hash.sh"), "x").unwrap();
+        let lib = stage_old_file(&home).parent().unwrap().to_path_buf();
         fs::set_permissions(&lib, fs::Permissions::from_mode(0o555)).unwrap();
         if fs::write(lib.join("probe"), "").is_ok() {
             return; // root ignores the mode, so the failure cannot be staged
@@ -1176,7 +1204,7 @@ mod tests {
             .line()
             .unwrap()
             .contains("1 migration(s) failed: run `playbook migrate`"));
-        assert!(render_fix(&out, &[]).contains("config-hash: FAILED - "));
+        assert!(render_fix(&out, &[]).contains("old-file: FAILED - "));
         let rec = Record::read(&root(&home)).unwrap();
         assert_eq!(rec.binary.as_deref(), Some("0.25.0"));
         assert_eq!(rec.failed_at, Some(5000));
@@ -1226,14 +1254,14 @@ mod tests {
     #[test]
     fn the_fix_report_has_one_line_per_change_and_note() {
         let out = Outcome {
-            changed: vec![StepReport::wired("config-hash", "removed")],
+            changed: vec![StepReport::wired("old-file", "removed")],
             warnings: vec!["system-prompt-edited: edited".into()],
             recorded: true,
             ..Outcome::default()
         };
         assert_eq!(
             render_fix(&out, &[]),
-            "config-hash: changed - removed\nnote: system-prompt-edited: edited\nnothing else needs you\n"
+            "old-file: changed - removed\nnote: system-prompt-edited: edited\nnothing else needs you\n"
         );
         assert_eq!(out.exit_code(), 0);
     }

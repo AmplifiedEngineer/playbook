@@ -8,7 +8,7 @@
 
 use crate::common::atomic::{acquire_dir_lock, ensure_private_dir, remove_stale_lock_dir};
 use crate::common::paths::playbook_root_from;
-use crate::init::run::{StepReport, StepStatus};
+use crate::init::run::StepReport;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -34,13 +34,20 @@ pub const RETIRED_ATTRIBUTION_MIGRATION: &str = "attribution-off";
 /// Slugs taken out of the registry. A record row or pending id under one
 /// loads and is ignored. A retired slug is never given to a new migration,
 /// because old applied rows would mark that one as already run.
-pub const RETIRED_IDS: [&str; 5] = [
+pub const RETIRED_IDS: [&str; 7] = [
     RETIRED_SHELL_INIT_MIGRATION,
     RETIRED_ATTRIBUTION_MIGRATION,
     RETIRED_DISK_GUARD_MIGRATION,
     RETIRED_COLLECTOR_SERVICE_MIGRATION,
     RETIRED_COLLECTOR_LABEL_MIGRATION,
+    RETIRED_MEMORY_MOVE_MIGRATION,
+    RETIRED_CONFIG_HASH_MIGRATION,
 ];
+/// Moved `~/.claude/memory` into the playbook root from 0.18.0. Every
+/// supported upgrade starts at 0.45.0 or later, where the move already ran.
+pub const RETIRED_MEMORY_MOVE_MIGRATION: &str = "memory-store-move";
+/// Removed the shell config-hash script from 0.20.0, retired like the move.
+pub const RETIRED_CONFIG_HASH_MIGRATION: &str = "remove-config-hash-script";
 /// The `Consent` reminder for the collector-service part, shipped from
 /// 0.36.0 as `0016-collector-service` and retired with the service.
 pub const RETIRED_COLLECTOR_SERVICE_MIGRATION: &str = "collector-service";
@@ -272,8 +279,23 @@ impl Migration {
     }
 }
 
+#[cfg(test)]
+type RegistryFn = fn() -> Vec<Migration>;
+
+#[cfg(test)]
+thread_local! {
+    /// Replaces [`active`] in a unit test, so a test of the runner does not
+    /// depend on which real migrations still ship.
+    pub(crate) static TEST_REGISTRY: std::cell::Cell<Option<RegistryFn>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// The registry entries this binary ships, in apply order (ADR 0046).
 pub fn active() -> Vec<Migration> {
+    #[cfg(test)]
+    if let Some(registry) = TEST_REGISTRY.with(std::cell::Cell::get) {
+        return registry();
+    }
     shipped(registry(), env!("CARGO_PKG_VERSION"))
 }
 
@@ -290,13 +312,6 @@ pub fn shipped(migrations: Vec<Migration>, running: &str) -> Vec<Migration> {
 /// written as the one line form `scripts/release-prepare.sh` replaces.
 pub fn registry() -> Vec<Migration> {
     vec![
-        Migration {
-            id: "memory-store-move",
-            since: "0.18.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: memory_store_move,
-        },
         Migration {
             id: "gate-repo-local-move",
             since: "0.18.0",
@@ -334,13 +349,6 @@ pub fn registry() -> Vec<Migration> {
                 command: "playbook setup --statusline",
             },
             run: statusline_rust_command,
-        },
-        Migration {
-            id: "remove-config-hash-script",
-            since: "0.20.0",
-            kind: Kind::Idempotent,
-            scope: Scope::Owned,
-            run: remove_config_hash_script,
         },
         Migration {
             id: "adopt-late-config-json",
@@ -1384,15 +1392,6 @@ fn sessions_runtime_files_to_db(ctx: &Ctx) -> Outcome {
     }
 }
 
-fn memory_store_move(ctx: &Ctx) -> Outcome {
-    let step = crate::init::memory_migrate::migrate_memory(&ctx.home, &ctx.claude_home);
-    if step.status == StepStatus::Failed {
-        Outcome::Failed(step)
-    } else {
-        Outcome::Repeat(step)
-    }
-}
-
 fn gate_repo_local_move(ctx: &Ctx) -> Outcome {
     let Some((repo_root, dest_base)) = &ctx.repo else {
         return Outcome::Quiet;
@@ -1401,27 +1400,6 @@ fn gate_repo_local_move(ctx: &Ctx) -> Outcome {
         Ok(()) => Outcome::Quiet,
         Err(err) => Outcome::Failed(StepReport::failed("gate-repo-local", err)),
     }
-}
-
-/// The config hash is computed in Rust now. Remove the shell copy that older
-/// installs placed under the playbook root, and its directories when they end
-/// up empty.
-fn remove_config_hash_script(ctx: &Ctx) -> Outcome {
-    let root = crate::common::paths::playbook_root_from(&ctx.home);
-    let script = root.join("hooks/lib/config-hash.sh");
-    if !script.is_file() {
-        return Outcome::Quiet;
-    }
-    if let Err(err) = std::fs::remove_file(&script) {
-        return Outcome::Failed(StepReport::failed("config-hash", err.to_string()));
-    }
-    for dir in [root.join("hooks/lib"), root.join("hooks")] {
-        let _ = std::fs::remove_dir(&dir);
-    }
-    Outcome::Repeat(StepReport::wired(
-        "config-hash",
-        "removed the placed config-hash.sh, the hash now runs inside playbook",
-    ))
 }
 
 fn statusline_rust_command_pending(ctx: &Ctx) -> Option<String> {
@@ -2642,24 +2620,6 @@ mod tests {
     }
 
     #[test]
-    fn the_placed_config_hash_script_is_removed_once() {
-        let h = home("cfg-hash");
-        let lib = crate::common::paths::playbook_root_from(&h).join("hooks/lib");
-        fs::create_dir_all(&lib).unwrap();
-        fs::write(lib.join("config-hash.sh"), "config_hash() { :; }\n").unwrap();
-        assert!(matches!(
-            remove_config_hash_script(&ctx(&h)),
-            Outcome::Repeat(_)
-        ));
-        assert!(!lib.join("config-hash.sh").exists());
-        assert!(!lib.exists(), "empty lib dir goes too");
-        assert!(matches!(
-            remove_config_hash_script(&ctx(&h)),
-            Outcome::Quiet
-        ));
-    }
-
-    #[test]
     fn statusline_migration_rewrites_the_playbook_script_command() {
         let h = home("sl-old");
         let path = settings_with(&h, "bash $HOME/.config/playbook/statusline.sh");
@@ -2761,7 +2721,7 @@ mod tests {
         let ms = [auto("f", fails), auto("n", never)];
         let report = run_with(&ms, &ctx(&h));
         assert_eq!(report.steps.len(), 1);
-        assert_eq!(report.steps[0].status, StepStatus::Failed);
+        assert_eq!(report.steps[0].status, crate::init::run::StepStatus::Failed);
         assert!(report.failed);
         assert!(!read_state(&h).iter().any(|l| l == "applied f"));
     }
@@ -3361,7 +3321,7 @@ mod tests {
         let now = ids(env!("CARGO_PKG_VERSION"));
 
         // Assert
-        assert_eq!(at_034.len(), 13, "{at_034:?}");
+        assert_eq!(at_034.len(), 11, "{at_034:?}");
         assert!(!at_034.contains(&AUTO_BUDGET_MIGRATION));
         assert!(at_037.contains(&PROMPT_DEFAULT_MIGRATION));
         let unreleased: Vec<&str> = registry()
@@ -3547,7 +3507,7 @@ mod tests {
         let Outcome::Repeat(step) = out else {
             panic!("a removal is reported and runs again next time");
         };
-        assert_eq!(step.status, StepStatus::Wired);
+        assert_eq!(step.status, crate::init::run::StepStatus::Wired);
         for name in [LABEL, OLD_LABEL, UNIT] {
             assert!(step.detail.contains(name), "{name}: {}", step.detail);
         }

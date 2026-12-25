@@ -13,7 +13,7 @@
 //! - `collector_service` removes the files of the retired collector service.
 //! - `statusline` moves a legacy `statusLine.command` to `playbook statusline`.
 //! - `system_prompt` places the opt-in `prompts/SYSTEM_PROMPT.md`.
-//! - `memory_migrate`, `migrate` and `self_root` handle upgrades and the plugin root.
+//! - `migrate` and `self_root` handle upgrades and the plugin root.
 //! - `run` composes all five above into `Command::Init`'s dispatch arm.
 //!
 //! Three of those five place a file, and each places one that some other
@@ -36,7 +36,6 @@ pub mod collector_service;
 pub mod completion;
 pub mod dead_hooks;
 pub mod handoff_used;
-pub mod memory_migrate;
 pub mod merge;
 pub mod migrate;
 pub mod path;

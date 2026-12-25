@@ -242,10 +242,8 @@ fn fresh_config_gets_fully_wired() {
             );
             continue;
         }
-        // `memory` has nothing to migrate on a fresh machine with no
-        // legacy `~/.claude/memory`, and `auto budget` no stored budget.
+        // `auto budget` has no stored budget on a fresh machine.
         if [
-            "memory",
             "auto budget",
             "trust",
             "short-name",
@@ -1152,103 +1150,6 @@ fn binary_clean_init_exits_zero_and_is_idempotent() {
     assert!(
         !home.join(".ae/playbook/embedded").exists(),
         "the checkout's seed/ folder should be the seed, not the embedded copies"
-    );
-}
-
-/// The `memory` step must appear in `run()`'s reported steps.
-#[test]
-fn memory_migrate_step_appears_in_reported_steps() {
-    // Arrange
-    let home = scratch_home("memory-migrate-presence");
-    let paths = base_paths(&home);
-
-    // Act
-    let outcome = run(&paths);
-
-    // Assert
-    find_step(&outcome, "memory");
-}
-
-/// `run()` calls `memory_migrate::migrate_memory(&paths.home, &paths.claude_home)`;
-/// every other test in this file only exercises the no-op path (no legacy
-/// `~/.claude/memory` present), which would stay green even if `home` and
-/// `claude_home` were swapped at that call site. Seeding real content and
-/// checking it actually lands at `home/.ae/playbook/memory` closes that
-/// gap.
-#[test]
-fn memory_step_actually_migrates_real_content_to_the_new_root() {
-    // Arrange: a legacy graph.json under the pre-migration location.
-    let home = scratch_home("memory-migrates-real-content");
-    let claude_home = claude_home_of(&home);
-    let mem_dir = claude_home.join("memory");
-    std::fs::create_dir_all(&mem_dir).unwrap();
-    std::fs::write(mem_dir.join("graph.json"), r#"{"nodes":[]}"#).unwrap();
-    let paths = base_paths(&home);
-
-    // Act
-    let outcome = run(&paths);
-
-    // Assert
-    let memory_step = find_step(&outcome, "memory");
-    assert_eq!(
-        memory_step.status,
-        StepStatus::Wired,
-        "{}",
-        memory_step.detail
-    );
-    let new_graph = home
-        .join(".ae")
-        .join("playbook")
-        .join("memory")
-        .join("memory.graph.json");
-    assert_eq!(
-        std::fs::read_to_string(&new_graph)
-            .unwrap_or_else(|e| panic!("expected content at {}: {e}", new_graph.display())),
-        r#"{"nodes":[]}"#
-    );
-    assert!(
-        !mem_dir.exists(),
-        "the pre-migration tree should be gone once the move completes"
-    );
-}
-
-/// Before this fix, only the SessionStart hook's own private fallback
-/// repaired a stray `graph.json` left at the NEW root; `playbook setup` had
-/// no equivalent, so this scenario would have left the stray file in place.
-/// `migrate_memory` now folds that self-heal in for every caller, `run()`
-/// included, closing that gap.
-#[test]
-fn memory_step_repairs_a_stray_graph_file_at_the_new_root() {
-    // Arrange: a fully migrated store, except a stray old-named file also
-    // sits at the new root (e.g. left behind by an older build).
-    let home = scratch_home("memory-new-root-stray");
-    let new_root = home.join(".ae").join("playbook").join("memory");
-    std::fs::create_dir_all(&new_root).unwrap();
-    std::fs::write(new_root.join("graph.json"), r#"{"nodes":[]}"#).unwrap();
-    std::fs::write(new_root.join(".migration-complete"), "migrated\n").unwrap();
-    let paths = base_paths(&home);
-
-    // Act
-    let outcome = run(&paths);
-
-    // Assert: the stray file is renamed away, content preserved. The store
-    // is already fully migrated (sentinel present), so the step's own
-    // status is AlreadyCorrect; the self-heal is a silent side effect of
-    // that same call, not a status change.
-    let memory_step = find_step(&outcome, "memory");
-    assert_eq!(
-        memory_step.status,
-        StepStatus::AlreadyCorrect,
-        "{}",
-        memory_step.detail
-    );
-    assert!(
-        !new_root.join("graph.json").exists(),
-        "playbook setup should now repair a stray new-root graph.json, not just SessionStart"
-    );
-    assert_eq!(
-        std::fs::read_to_string(new_root.join("memory.graph.json")).unwrap(),
-        r#"{"nodes":[]}"#
     );
 }
 

@@ -35,9 +35,8 @@
 //!    this toolkit's own trusted writer touches the file.
 
 use crate::common::paths::memory_dir;
-use crate::common::{emit_block, home_dir, session_dir, Payload};
+use crate::common::{emit_block, session_dir, Payload};
 use crate::hooks::memory_signals;
-use crate::init::run::StepStatus;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs;
@@ -106,14 +105,6 @@ pub fn run(payload: &Payload) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return,
         Err(_) => return release(&marker, &attempts_path),
     };
-
-    // Must run before the time comparison below: it's what puts the
-    // memory folder (and any graph file in it) where that comparison reads.
-    let home = home_dir();
-    let migration = crate::init::memory_migrate::migrate_memory(&home, &home.join(".claude"));
-    if migration.status == StepStatus::Failed {
-        eprintln!("memory-migrate: {}", migration.detail);
-    }
 
     let mem_dir = memory_dir();
     let _ = fs::create_dir_all(&mem_dir);

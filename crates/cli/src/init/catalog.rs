@@ -120,7 +120,7 @@ pub const PARTS: &[Part] = &[
         default_on: false,
         flags: "--attribution (ON), --no-attribution (OFF, the default)",
         question: "Turn attribution ON, so Claude Code adds its Co-Authored-By trailer, generated-by line and claude.ai session link to commits and pull requests? The default is OFF: playbook sets `attribution` in ~/.claude/settings.json so Claude Code adds none of them.",
-        does: "ON removes the `attribution` keys playbook wrote to ~/.claude/settings.json, each key that holds exactly the off value, so Claude Code adds its attribution again; a key with your own value stays. OFF, the default, sets `attribution` to `{\"commit\": \"\", \"pr\": \"\", \"sessionUrl\": false}`: only missing keys are added, and a key that holds your own value is replaced only with `--no-attribution`. The choice is stored as `attribution.enabled`, so `--yes` and `--only attribution` keep it. A no to this question in 0.36 or 0.37 counts as ON. A project or managed settings file can still set its own value.",
+        does: "ON removes the `attribution` keys playbook wrote to ~/.claude/settings.json, each key that holds exactly the off value, so Claude Code adds its attribution again; a key with your own value stays. OFF, the default, sets `attribution` to `{\"commit\": \"\", \"pr\": \"\", \"sessionUrl\": false}`: only missing keys are added, and a key that holds your own value is replaced only with `--no-attribution`. The choice is stored as `attribution.enabled`, so `--yes` and `--only attribution` keep it. A project or managed settings file can still set its own value.",
         changes: "~/.claude/settings.json (the attribution key) and ~/.ae/playbook (the key `attribution.enabled`)",
         undo: "Run `playbook setup --only attribution` with the other flag: `--attribution` for ON, `--no-attribution` for OFF. A backup of settings.json is saved next to it.",
     },
@@ -135,16 +135,6 @@ pub const PARTS: &[Part] = &[
         undo: "`playbook uninstall` removes the entries it wrote, after a backup. Or delete the two `playbook hook` entries by hand.",
     },
     Part {
-        id: "memory-migration",
-        asked: false,
-        default_on: true,
-        flags: "",
-        question: "",
-        does: "Moves playbook's old memory folder to its new place, once.",
-        changes: "~/.claude/memory moves to ~/.ae/playbook/memory",
-        undo: "Move the folder back by hand. Claude Code's own memory is never touched.",
-    },
-    Part {
         id: "trust",
         asked: false,
         default_on: true,
@@ -153,16 +143,6 @@ pub const PARTS: &[Part] = &[
         does: "Marks ~/.ae/playbook as trusted so Claude Code skips its trust dialog there.",
         changes: "~/.claude.json (only when the file exists)",
         undo: "Remove the entry for ~/.ae/playbook from ~/.claude.json.",
-    },
-    Part {
-        id: "config-hash",
-        asked: false,
-        default_on: true,
-        flags: "",
-        question: "",
-        does: "Removes the config-hash script older installs placed. The hash now runs inside playbook.",
-        changes: "~/.ae/playbook/hooks/lib (removes one file, when present)",
-        undo: "Nothing to undo. The script is no longer used.",
     },
 ];
 
@@ -208,14 +188,6 @@ pub fn plan() -> String {
     out
 }
 
-/// The part a `StepReport` name stands for.
-fn part_for_step(step: &str) -> &str {
-    match step {
-        "memory" => "memory-migration",
-        other => other,
-    }
-}
-
 /// What to print after a real run: one line per part that changed, with how to
 /// undo it, then where the backups are. Empty when nothing changed.
 pub fn summary(changed_steps: &[&str], on_parts: &[&str]) -> String {
@@ -229,7 +201,7 @@ pub fn summary(changed_steps: &[&str], on_parts: &[&str]) -> String {
                     .filter(|p| on_parts.contains(p)),
             );
         } else {
-            ids.push(part_for_step(step));
+            ids.push(step);
         }
     }
     let parts: Vec<&Part> = ids.into_iter().filter_map(part).collect();

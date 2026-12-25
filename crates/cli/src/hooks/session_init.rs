@@ -17,7 +17,6 @@ use crate::common::mode::{resolve_for_hook, Mode, Source};
 use crate::common::slug::slugify;
 use crate::common::{config_hash, home_dir, repo_slug, run_with_timeout, session_dir, Payload};
 use crate::hooks::memory_signals;
-use crate::init::run::StepStatus;
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -269,16 +268,7 @@ fn append_auto_mode_note(extra_context: &mut String) {
     push_context(extra_context, &note);
 }
 
-/// Defensive fallback for a session starting before `playbook setup` is
-/// re-run after an upgrade, so the memory store is in its current location
-/// before the reads below need it.
 fn prepare_memory_store() {
-    let home = home_dir();
-    let claude_home = home.join(".claude");
-    let migration = crate::init::memory_migrate::migrate_memory(&home, &claude_home);
-    if migration.status == StepStatus::Failed {
-        eprintln!("memory-migrate: {}", migration.detail);
-    }
     let _ = fs::create_dir_all(crate::common::paths::memory_dir());
 }
 
