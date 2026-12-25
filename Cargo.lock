@@ -1282,18 +1282,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pbsync"
-version = "0.45.0"
-dependencies = [
- "playbook-common",
- "playbook-data",
- "playbook-store",
- "serde_json",
- "sha2",
- "ureq",
-]
-
-[[package]]
 name = "pdf-inspector"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

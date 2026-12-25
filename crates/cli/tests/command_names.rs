@@ -150,7 +150,7 @@ fn legacy_list_has_no_stale_entries() {
 }
 
 /// Helpers users never run.
-const HELPER_BINARIES: &[&str] = &["pbdoc", "pbsync"];
+const HELPER_BINARIES: &[&str] = &["pbdoc"];
 /// Short aliases of a `playbook` command.
 const ALIAS_BINARIES: &[&str] = &[];
 /// Development tools that are not shipped.
@@ -208,7 +208,7 @@ fn every_binary_in_the_workspace_is_a_helper_an_alias_or_a_dev_tool() {
 #[test]
 fn a_new_pb_binary_in_a_fixture_manifest_is_reported() {
     // Arrange
-    let manifest = "[package]\nname = \"x\"\n\n[[bin]]\nname = \"pbnew\"\npath = \"src/main.rs\"\n\n[[bin]]\nname = \"pbsync\"\n";
+    let manifest = "[package]\nname = \"x\"\n\n[[bin]]\nname = \"pbnew\"\npath = \"src/main.rs\"\n\n[[bin]]\nname = \"pbdoc\"\n";
 
     // Act
     let found = unlisted_bins(manifest);

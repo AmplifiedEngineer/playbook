@@ -4,7 +4,7 @@
 #
 # Bootstrap for the playbook binary. It downloads the release binary for this
 # machine, checks it against SHA256SUMS (and its build attestation when gh can).
-# It does the same for the pbdoc and pbsync helpers and the release notes when the
+# It does the same for the pbdoc helper and the release notes when the
 # release has them, and leaves them beside the binary. Then it runs that binary's
 # own `playbook install`, which does the rest: it puts the binary and the helpers
 # in PLAYBOOK_BIN_DIR (default $HOME/.local/bin), prints the release notes after an
@@ -31,7 +31,7 @@ readonly SUMS_NAME=SHA256SUMS
 readonly NOTES_NAME=release-notes.json
 # The helpers that ship beside playbook, each in its own tarball. `playbook install`
 # places the ones staged beside the binary.
-readonly HELPERS=(pbdoc pbsync)
+readonly HELPERS=(pbdoc)
 readonly PBTOP_GONE="pbtop was removed from playbook. Run this script without the pbtop option to install playbook."
 readonly SKILLS_CMD="claude plugin marketplace add amplifiedengineer/marketplace && claude plugin install playbook@amplifiedengineer"
 PLAYBOOK_BIN_DIR="${PLAYBOOK_BIN_DIR:-$HOME/.local/bin}"
@@ -243,7 +243,7 @@ check_version() {
     esac
 }
 
-# Stages helper $1 (pbdoc or pbsync) of $RESOLVED_TAG in STAGE, beside the binary,
+# Stages helper $1 (pbdoc) of $RESOLVED_TAG in STAGE, beside the binary,
 # from <name>-<version>-<target>.tar.gz with the same checks as the binary. The
 # tarball's one regular file must run and report version $2. A release without
 # the tarball for this platform warns and goes on, and playbook installs without it.

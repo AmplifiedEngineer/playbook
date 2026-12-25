@@ -920,30 +920,20 @@ fn sync_rows(rows: &[Value]) -> Vec<&Value> {
 }
 
 #[test]
-fn the_sync_row_shows_only_when_sync_is_enabled() {
+fn an_old_sync_file_adds_no_sync_row() {
     // Arrange
     let b = Box::new("sync-row");
     b.settings("{}");
     let dir = b.stub("bin", "1.2.3", true);
-    let pbsync = dir.join("pbsync");
-    playbook::testing::write_stub(&pbsync, "#!/bin/sh\n").unwrap();
     let data = b.home().join(".ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("sync.json"), r#"{"version":1,"enabled":true}"#).unwrap();
 
     // Act
-    let off = b.run(&[&dir], "/bin/zsh", None);
-    fs::write(data.join("sync.json"), r#"{"version":1,"enabled":true}"#).unwrap();
-    let on = b.run(&[&dir], "/bin/zsh", None);
+    let rows = b.run(&[&dir], "/bin/zsh", None);
 
     // Assert
-    assert!(sync_rows(&off).is_empty(), "{off:?}");
-    assert_eq!(sync_rows(&on).len(), 1, "{on:?}");
-    let position = |rows: &[Value], prefix: &str| {
-        rows.iter()
-            .position(|r| r["message"].as_str().is_some_and(|m| m.starts_with(prefix)))
-            .unwrap()
-    };
-    assert!(position(&on, "store schema") < position(&on, "sync:"));
+    assert!(sync_rows(&rows).is_empty(), "{rows:?}");
 }
 
 // The hooks `playbook setup` writes into settings.json

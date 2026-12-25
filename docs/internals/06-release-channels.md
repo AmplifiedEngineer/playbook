@@ -4,7 +4,7 @@ A release reaches users through these channels: the GitHub release assets (built
 
 After a release is published and checked, the `downstream` job of `release.yml` opens a pull request in the tap and in the marketplace, as the section on the release workflow describes. The tap also checks every 30 minutes for a newer release and bumps a formula itself when the `downstream` job has not done it within an hour.
 
-A release attaches four `playbook` binaries, four `pbsync` archives, three `pbdoc` archives (macOS and Linux only), `release-notes.json` and `SHA256SUMS`, which lists the other twelve. It builds no plugin archive. The plugin in `plugins/playbook` ships with the same `vX.Y.Z`, as described next.
+A release attaches four `playbook` binaries, three `pbdoc` archives (macOS and Linux only), `release-notes.json` and `SHA256SUMS`, which lists the other eight. It builds no plugin archive. The plugin in `plugins/playbook` ships with the same `vX.Y.Z`, as described next.
 
 ## The plugin release
 
@@ -51,7 +51,7 @@ When the gate still fails on the release commit, land the fix and tag `vX.Y.Z` o
 ### After the tag
 
 - `draft` creates a draft release with the notes and attaches `release-notes.json`.
-- `build` compiles the four targets with `--locked` and attaches the `playbook` binary and `pbsync-X.Y.Z-<target>.tar.gz` for each target. The three macOS and Linux targets also get `pbdoc-X.Y.Z-<target>.tar.gz`. Each build job first runs its binaries with `--version`, runs `playbook sync status` against the built `pbsync` in an empty home and expects exit 0 with sync off, checks the pbsync and pbdoc size budgets and attests the assets it built.
+- `build` compiles the four targets with `--locked` and attaches the `playbook` binary for each target. The three macOS and Linux targets also get `pbdoc-X.Y.Z-<target>.tar.gz`. Each build job first runs its binaries with `--version`, checks the pbdoc size budget and attests the assets it built.
 - `publish` checks every draft asset against that attestation, writes `SHA256SUMS` over every asset, attests it and the notes, and makes the release public and the latest.
 - `verify` downloads the published release, checks the sums and the attestations of a run from `main`, and runs `--version` on the x86_64 Linux binaries.
 
@@ -141,16 +141,13 @@ Release assets by tool:
 
 - playbook: `playbook-<version>-<target>`, the raw binary.
 - pbdoc: `pbdoc-<version>-<target>.tar.gz` holding `pbdoc` and `NOTICE-pbdoc`, for the three macOS and Linux targets.
-- pbsync: `pbsync-<version>-<target>.tar.gz` holding `pbsync` alone, for every target.
 - Windows: `playbook-<version>-x86_64-pc-windows-msvc.exe`, the raw binary and the only Windows route.
 
 The Homebrew tap maps each formula to its asset.
 
 ### pbsync
 
-`pbsync`, the opt-in usage sync helper, ships in its own archive and installs only with the `playbook` formula in the tap, which adds it as a `resource "pbsync"`. There is no `pbsync` formula. The `formulas` job fails when the tap's `Formula/playbook.rb` has no `resource "pbsync"`, so merge that tap change before the release that adds the archives.
-
-`install.sh` and `playbook upgrade` install `pbsync` beside `playbook` the same way as `pbdoc`: the same download, SHA256 check, attestation check and atomic swap, with the old file kept as `pbsync.<version>.bak`. `playbook uninstall` removes it. A release without a `pbsync` archive, or a failed `pbsync` update, only warns and never fails the `playbook` install or update, because sync is optional and off by default. When the version of `playbook` is unchanged, `playbook upgrade` still installs a missing or older `pbsync`.
+Releases before 0.46.0 shipped a `pbsync` archive for the `playbook sync` command. Later releases ship neither. The `downstream` job fails when the tap's `Formula/playbook.rb` still has a `resource "pbsync"`. The first run of a newer `playbook` deletes the old `pbsync` helper beside it, unless Homebrew owns it, and the sync files in the data folder. `playbook uninstall` still removes a `pbsync` left behind.
 
 ### pbdoc
 

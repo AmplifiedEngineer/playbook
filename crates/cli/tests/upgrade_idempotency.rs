@@ -32,7 +32,7 @@ const BACKUP_OF_OLD: &str = "playbook.0.16.0.bak";
 const CHANGED: &str = "changed";
 const ALREADY_DONE: &str = "already done";
 const STEP_SEPARATOR: &str = " - ";
-const HELPERS: [&str; 2] = ["pbdoc", "pbsync"];
+const HELPERS: [&str; 1] = ["pbdoc"];
 
 /// A release served from memory. An unknown URL is a 404.
 struct FakeRelease(HashMap<String, Vec<u8>>);

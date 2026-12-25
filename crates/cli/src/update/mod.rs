@@ -379,7 +379,7 @@ fn releases(
 
 /// The helper binaries installed beside playbook, each in its own tarball.
 /// Both are optional: a problem with one is a warning, never a failed update.
-pub const HELPERS: [&str; 2] = ["pbdoc", "pbsync"];
+pub const HELPERS: [&str; 1] = ["pbdoc"];
 /// What a missing helper reports as its old version.
 const NO_HELPER: &str = "none";
 
@@ -743,7 +743,7 @@ mod tests {
         let exe = dir.join("playbook");
         std::fs::write(&exe, script_bytes("0.16.0")).unwrap();
         swap::make_executable(&exe).unwrap();
-        for name in ["pbdoc", "pbsync"] {
+        for name in HELPERS {
             let helper = dir.join(name);
             std::fs::write(&helper, pbdoc_fixture::script_of(name, "0.16.0")).unwrap();
             swap::make_executable(&helper).unwrap();
@@ -819,7 +819,7 @@ mod tests {
             crate::common::hash::sha256_hex(sums_hash_of)
         );
         f.0.insert(format!("{DL}/v0.17.0/SHA256SUMS"), sums.into_bytes());
-        for name in ["pbdoc", "pbsync"] {
+        for name in HELPERS {
             let tar = pbdoc_fixture::good_of(name, "0.17.0");
             pbdoc_fixture::serve_of(&mut f, &format!("{DL}/v0.17.0"), name, &tar, &tar);
         }
@@ -1445,10 +1445,6 @@ echo ran\n",
 
     const RELEASE: &str = "https://dl.test/v0.17.0";
 
-    fn pbsync_of(env: &Env) -> PathBuf {
-        env.exe.with_file_name("pbsync")
-    }
-
     fn pbdoc_of(env: &Env) -> PathBuf {
         env.exe.with_file_name("pbdoc")
     }
@@ -1778,11 +1774,6 @@ echo ran\n",
         let mut env = env_in("up-same-pbdoc-ok");
         env.current_version = "0.17.0".into();
         std::fs::write(pbdoc_of(&env), pbdoc_fixture::script("0.17.0")).unwrap();
-        std::fs::write(
-            pbsync_of(&env),
-            pbdoc_fixture::script_of("pbsync", "0.17.0"),
-        )
-        .unwrap();
         let attest = ok_attest();
 
         let out = run(
@@ -1796,121 +1787,6 @@ echo ran\n",
 
         assert_eq!(out.out.len(), 1, "{:?}", out.out);
         assert!(attest.1.borrow().is_empty());
-    }
-
-    #[test]
-    fn a_good_pbsync_is_swapped_with_the_playbook_and_backed_up() {
-        // Arrange
-        let env = env_in("up-pbsync-ok");
-        let bin = script_bytes("0.17.0");
-
-        // Act
-        let out = run(
-            &Options::default(),
-            &env,
-            &fixture(&bin, &bin),
-            &ok_attest(),
-            &swap::run_version,
-        )
-        .unwrap();
-
-        // Assert
-        assert_eq!(
-            swap::run_version(&pbsync_of(&env)).unwrap(),
-            "pbsync 0.17.0"
-        );
-        assert!(env.exe.with_file_name("pbsync.0.16.0.bak").exists());
-        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    }
-
-    #[test]
-    fn a_release_without_a_pbsync_asset_still_updates_playbook_and_warns() {
-        // Arrange
-        let env = env_in("up-pbsync-missing");
-        let bin = script_bytes("0.17.0");
-        let mut f = fixture(&bin, &bin);
-        pbdoc_fixture::remove_of(&mut f, RELEASE, "pbsync");
-
-        // Act
-        let out = run(
-            &Options::default(),
-            &env,
-            &f,
-            &ok_attest(),
-            &swap::run_version,
-        )
-        .unwrap();
-
-        // Assert
-        assert_eq!(swap::run_version(&env.exe).unwrap(), "playbook 0.17.0");
-        assert_eq!(
-            swap::run_version(&pbsync_of(&env)).unwrap(),
-            "pbsync 0.16.0"
-        );
-        assert_eq!(swap::run_version(&pbdoc_of(&env)).unwrap(), "pbdoc 0.17.0");
-        assert!(
-            out.warnings.iter().any(|w| w.contains("pbsync")),
-            "{:?}",
-            out.warnings
-        );
-    }
-
-    #[test]
-    fn a_pbsync_with_a_bad_checksum_is_left_untouched() {
-        // Arrange
-        let env = env_in("up-pbsync-badsum");
-        let bin = script_bytes("0.17.0");
-        let mut f = fixture(&bin, &bin);
-        let tar = pbdoc_fixture::good_of("pbsync", "0.17.0");
-        pbdoc_fixture::serve_of(&mut f, RELEASE, "pbsync", &tar, b"other");
-
-        // Act
-        let out = run(
-            &Options::default(),
-            &env,
-            &f,
-            &ok_attest(),
-            &swap::run_version,
-        )
-        .unwrap();
-
-        // Assert
-        assert_eq!(
-            swap::run_version(&pbsync_of(&env)).unwrap(),
-            "pbsync 0.16.0"
-        );
-        assert!(
-            out.warnings
-                .iter()
-                .any(|w| w.contains("pbsync") && w.contains("checksum")),
-            "{:?}",
-            out.warnings
-        );
-    }
-
-    #[test]
-    fn the_same_version_still_installs_a_missing_pbsync() {
-        // Arrange
-        let mut env = env_in("up-same-no-pbsync");
-        env.current_version = "0.17.0".into();
-        std::fs::remove_file(pbsync_of(&env)).unwrap();
-        let bin = script_bytes("0.17.0");
-
-        // Act
-        run(
-            &Options::default(),
-            &env,
-            &fixture(&bin, &bin),
-            &ok_attest(),
-            &swap::run_version,
-        )
-        .unwrap();
-
-        // Assert
-        assert_eq!(
-            swap::run_version(&pbsync_of(&env)).unwrap(),
-            "pbsync 0.17.0"
-        );
     }
 
     #[test]
@@ -2023,7 +1899,7 @@ echo ran\n",
         )
         .unwrap();
         // Once for playbook and once for each helper.
-        assert_eq!(*attest.1.borrow(), vec![true, true, true]);
+        assert_eq!(*attest.1.borrow(), vec![true; 1 + HELPERS.len()]);
     }
 
     #[test]

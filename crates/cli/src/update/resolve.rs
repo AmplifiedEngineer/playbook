@@ -231,12 +231,12 @@ mod tests {
 
     #[test]
     fn a_helper_asset_is_a_tarball_for_the_same_triple() {
-        for name in ["pbdoc", "pbsync"] {
+        for name in crate::update::HELPERS {
             assert_eq!(
                 helper_asset_name(name, "0.17.0", "macos", "aarch64").unwrap(),
                 format!("{name}-0.17.0-aarch64-apple-darwin.tar.gz")
             );
         }
-        assert!(helper_asset_name("pbsync", "0.17.0", "freebsd", "x86_64").is_err());
+        assert!(helper_asset_name("pbdoc", "0.17.0", "freebsd", "x86_64").is_err());
     }
 }

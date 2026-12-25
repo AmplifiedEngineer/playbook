@@ -14,8 +14,8 @@
 //! - `--from <path>` is required. It is the extracted `playbook` file itself,
 //!   not the tarball and not a folder. The file is copied, so the caller keeps
 //!   it and may delete it afterwards. The helpers and the release notes are
-//!   looked for in the same folder as this file: `pbdoc` and `pbsync` (the
-//!   extracted helper binaries), `release-notes.json` and `SHA256SUMS`. The
+//!   looked for in the same folder as this file: `pbdoc` (the extracted
+//!   helper binary), `release-notes.json` and `SHA256SUMS`. The
 //!   bootstrap installer puts them there after it checks them. A helper or the
 //!   notes missing from that folder are skipped, not an error.
 //! - `--bin-dir <dir>` is the folder that gets `playbook` and the `pb` link.
@@ -32,7 +32,7 @@
 //!    nothing is written and no backup is made. Otherwise the old file is
 //!    kept as `playbook.<old version>.bak`, the new file is smoke tested
 //!    and renamed into place, and the backup is restored if that test fails.
-//! 3. Places `pbdoc` and `pbsync` beside it, from the same folder as `--from`,
+//! 3. Places `pbdoc` beside it, from the same folder as `--from`,
 //!    with the same rule: equal bytes change nothing, a changed one is backed
 //!    up as `<name>.<old version>.bak`. A helper missing from that folder is
 //!    skipped and the line says so.

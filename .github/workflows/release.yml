@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The playbook release (ADR 0038, ADR 0039). One run releases the binary, the
-# plugin and pbsync under one version and one tag:
+# plugin and pbdoc under one version and one tag:
 #
 #   gh workflow run release.yml -f bump=patch     (or minor, or major)
 #   gh workflow run release.yml -f version=X.Y.Z
@@ -40,9 +40,8 @@
 #   x86_64-unknown-linux-musl   ubuntu-latest, native musl-gcc + rust-lld
 #   aarch64-unknown-linux-musl  ubuntu-24.04-arm, native musl-gcc + rust-lld
 #   x86_64-pc-windows-msvc      windows-latest
-# Each target gives two assets: the raw `playbook` binary and
-# pbsync-X.Y.Z-<target>.tar.gz with pbsync alone. The three unix targets add a
-# third, pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
+# Each target gives the raw `playbook` binary. The three unix targets add
+# pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
 #
 # rusqlite's `bundled` feature compiles SQLite's C source and needs a real C
 # compiler, which is why both musl legs install `musl-tools` and still link
@@ -509,9 +508,9 @@ jobs:
           fi
           # pbdoc ships on the unix targets only.
           if [ "$RUNNER_OS" = Windows ]; then
-            cargo build --release --locked -p playbook -p pbsync --bin playbook --bin pbsync --target "$TARGET"
+            cargo build --release --locked -p playbook --bin playbook --target "$TARGET"
           else
-            cargo build --release --locked -p playbook -p pbsync -p pbdoc --bin playbook --bin pbsync --bin pbdoc --target "$TARGET"
+            cargo build --release --locked -p playbook -p pbdoc --bin playbook --bin pbdoc --target "$TARGET"
           fi
 
       - name: Ad-hoc sign the macOS binaries
@@ -520,7 +519,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          for b in playbook pbsync pbdoc; do
+          for b in playbook pbdoc; do
             codesign --sign - --force "target/$TARGET/release/$b"
             codesign -dvv "target/$TARGET/release/$b" 2>&1 | grep -q 'Signature=adhoc'
           done
@@ -531,7 +530,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          for b in playbook pbsync pbdoc; do
+          for b in playbook pbdoc; do
             file -b "target/$TARGET/release/$b" | grep -qE 'static-pie linked|statically linked'
           done
 
@@ -551,29 +550,23 @@ jobs:
           # before the release.
           want="$VERSION"
           if [ "$DRY_RUN" = true ]; then want="$(scripts/check-plugin.sh cargo-version)"; fi
-          bins="playbook pbsync"
+          bins="playbook"
           if [ "$RUNNER_OS" != Windows ]; then bins="$bins pbdoc"; fi
           for b in $bins; do
             out="$("$dir/$b$EXT" --version)"
             [ "${out##* }" = "$want" ] \
               || { echo "::error::$b --version says '$out', not $want." >&2; exit 1; }
           done
-          # playbook sync forwards to the pbsync beside it. With sync off,
-          # status makes no network call and must exit 0.
-          sync_home="$(mktemp -d)"
-          HOME="$sync_home" USERPROFILE="$sync_home" "$dir/playbook$EXT" sync status \
-            || { echo "::error::playbook sync status failed beside the built pbsync." >&2; exit 1; }
           cp "$dir/playbook$EXT" "dist/playbook-$VERSION-$TARGET$EXT"
           # bsdtar on macOS adds a ._name AppleDouble entry for a file with
           # extended attributes, which the updater refuses. Keep it out.
           export COPYFILE_DISABLE=1
           mac_flag=""
           if [ "$RUNNER_OS" = macOS ]; then mac_flag="--no-mac-metadata"; fi
-          tar $mac_flag -czf "dist/pbsync-$VERSION-$TARGET.tar.gz" -C "$dir" "pbsync$EXT"
           if [ "$RUNNER_OS" != Windows ]; then
             tar $mac_flag -czf "dist/pbdoc-$VERSION-$TARGET.tar.gz" -C "$dir" pbdoc -C "$GITHUB_WORKSPACE" NOTICE-pbdoc
             # tar -t on macOS hides AppleDouble entries, so read the raw names.
-            for archive in "dist/pbsync-$VERSION-$TARGET.tar.gz" "dist/pbdoc-$VERSION-$TARGET.tar.gz"; do
+            for archive in "dist/pbdoc-$VERSION-$TARGET.tar.gz"; do
               python3 - "$archive" <<'PY'
           import sys, tarfile
           names = [m.name for m in tarfile.open(sys.argv[1])]
@@ -615,26 +608,6 @@ jobs:
             status=1
           fi
           exit "$status"
-
-      # pbsync is a small HTTP client, so the budget only catches a
-      # dependency that bloats it.
-      - name: Check the pbsync size budget
-        shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          EXT: ${{ matrix.ext }}
-          MAX_BINARY_BYTES: "12582912"
-        run: |
-          set -euo pipefail
-          binary_bytes="$(wc -c < "target/$TARGET/release/pbsync$EXT" | tr -d ' ')"
-          {
-            echo "### pbsync size, $TARGET"
-            echo "- binary: $binary_bytes bytes (limit $MAX_BINARY_BYTES)"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$binary_bytes" -gt "$MAX_BINARY_BYTES" ]; then
-            echo "::error::pbsync is $binary_bytes bytes on $TARGET, over the $MAX_BINARY_BYTES byte limit." >&2
-            exit 1
-          fi
 
       # Every command the session tool map and the playbook:playbook-usage skill name
       # must exist in the built binary's `playbook commands --json`.
@@ -708,17 +681,16 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
-          # playbook and pbsync for four targets, pbdoc for the three unix ones.
-          ASSET_COUNT: "11"
+          # playbook for four targets, pbdoc for the three unix ones.
+          ASSET_COUNT: "7"
           PBDOC_COUNT: "3"
         run: |
           set -euo pipefail
           [ "$(scripts/release-gh.sh state "$GH_REPO" "$TAG")" = release=draft ] \
             || { echo "::error::$TAG is not a draft. Nothing is published." >&2; exit 1; }
           mkdir -p dist && cd dist
-          # The binaries, the pbsync archives and the pbdoc archives of the
-          # three unix targets.
-          for p in "playbook-$VERSION-*" "pbsync-$VERSION-*" "pbdoc-$VERSION-*"; do
+          # The binaries and the pbdoc archives of the three unix targets.
+          for p in "playbook-$VERSION-*" "pbdoc-$VERSION-*"; do
             gh release download "$TAG" --pattern "$p" --clobber
           done
           count="$(find . -type f | wc -l | tr -d ' ')"
@@ -741,7 +713,7 @@ jobs:
           # Each asset must carry the attestation its build leg made. A fetch
           # failure, a missing attestation and a mismatch each get their own
           # message.
-          for f in playbook-* pbsync-* pbdoc-*; do
+          for f in playbook-* pbdoc-*; do
             if ! err="$(gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" 2>&1 >/dev/null)"; then
               echo "$err" >&2
@@ -758,7 +730,7 @@ jobs:
             fi
           done
           gh release download "$TAG" --pattern release-notes.json --clobber
-          shasum -a 256 playbook-* pbsync-* pbdoc-* release-notes.json > SHA256SUMS
+          shasum -a 256 playbook-* pbdoc-* release-notes.json > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --clobber
 
@@ -863,18 +835,17 @@ jobs:
           mkdir -p check && cd check
           gh release download "$TAG"
           sha256sum -c SHA256SUMS
-          for f in playbook-* pbsync-* pbdoc-* release-notes.json SHA256SUMS; do
+          for f in playbook-* pbdoc-* release-notes.json SHA256SUMS; do
             gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
           done
           t=x86_64-unknown-linux-musl
           chmod +x "playbook-$VERSION-$t"
           mkdir -p pb
-          tar -xzf "pbsync-$VERSION-$t.tar.gz" -C pb
           tar -xzf "pbdoc-$VERSION-$t.tar.gz" -C pb
           [ -s pb/NOTICE-pbdoc ] \
             || { echo "::error::pbdoc-$VERSION-$t.tar.gz has no NOTICE-pbdoc." >&2; exit 1; }
-          for bin in "./playbook-$VERSION-$t" pb/pbsync pb/pbdoc; do
+          for bin in "./playbook-$VERSION-$t" pb/pbdoc; do
             out="$("$bin" --version)"
             [ "${out##* }" = "$VERSION" ] \
               || { echo "::error::$bin --version says '$out', not $VERSION." >&2; exit 1; }
@@ -938,7 +909,7 @@ jobs:
             sums="$RUNNER_TEMP/sums"
             mkdir -p "$sums"
             for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
-              for a in "playbook-$VERSION-$t" "pbsync-$VERSION-$t.tar.gz" "pbdoc-$VERSION-$t.tar.gz"; do
+              for a in "playbook-$VERSION-$t" "pbdoc-$VERSION-$t.tar.gz"; do
                 printf '%s  %s\n' "$(printf '%s' "$a" | sha256sum | cut -d' ' -f1)" "$a"
               done
             done > "$sums/SHA256SUMS"
@@ -951,12 +922,13 @@ jobs:
           # PR 53 adds it and has to merge before a tag is cut.
           grep -q '^ *resource "pbdoc"' downstream/tap/Formula/playbook.rb \
             || { echo "::error::The tap's Formula/playbook.rb has no resource \"pbdoc\". Merge homebrew-tap PR 53 first." >&2; exit 1; }
-          # The release ships pbsync archives, so the playbook formula needs a
-          # pbsync resource to install the helper next to playbook.
-          grep -q '^ *resource "pbsync"' downstream/tap/Formula/playbook.rb \
-            || { echo "::error::The tap's Formula/playbook.rb has no resource \"pbsync\"." >&2; exit 1; }
-          # The caveats must tell users that usage sync starts with
-          # `playbook sync enable`, not with the helper's own name.
+          # The release ships no pbsync, so the formula must not install or
+          # name it.
+          if grep -q '^ *resource "pbsync"' downstream/tap/Formula/playbook.rb; then
+            echo "::error::The tap's Formula/playbook.rb still has a resource \"pbsync\"." >&2
+            exit 1
+          fi
+          # The caveats must not send users to the retired sync.
           source/scripts/check-formula-caveats.sh downstream/tap/Formula/playbook.rb
           echo "playbook=$(base64 -w0 < downstream/tap/Formula/playbook.rb)" >> "$GITHUB_OUTPUT"
 
@@ -1299,7 +1271,6 @@ jobs:
           }
           brew install amplifiedengineer/tap/playbook
           for b in playbook pb; do check_version "$b"; done
-          check_version pbsync
           # In an empty HOME the check has nothing to find and still must run.
           report="$(HOME="$scratch" "$(brew --prefix)/bin/playbook" doctor check)"
           [ -n "$report" ] || { echo "::error::playbook doctor check printed nothing." >&2; exit 1; }

@@ -35,19 +35,6 @@ use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const PANIC_MARKERS: [&str; 3] = ["panicked at", "RUST_BACKTRACE", "thread 'main'"];
-/// The `playbook sync` words that run the `pbsync` helper. Whether one sits
-/// beside the test binary varies, so `sync_cli.rs` covers them with a fake.
-/// `sync config` hands its `--help` to the helper too.
-fn helper_backed() -> BTreeSet<String> {
-    playbook_common::sync_commands::FORWARDED
-        .iter()
-        .map(|name| format!("sync {name}"))
-        .chain(std::iter::once(SYNC_CONFIG.to_string()))
-        .collect()
-}
-
-const SYNC_CONFIG: &str = "sync config";
-
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 // ---------------------------------------------------------------- environment
@@ -529,8 +516,6 @@ fn table() -> Vec<Case> {
         case("config list", &["config", "list"]).out("pr.review.enabled").plain(),
         case("config export", &["config", "export"]).out("\"version\": 1"),
         case("config import", &["config", "import", "{ROOT}/cfg.json"]).file( "cfg.json", r#"{"version":1,"global":{},"orgs":{},"repos":{}}"#, ).writes(),
-        case("sync config refresh", &["sync", "config", "refresh"]).out("refreshed").writes(),
-        case("sync config apply", &["sync", "config", "apply"]).out("No sync proposal to apply."),
         case("state list", &["state", "list"]).writes(),
         case( "effort resolve", &["effort", "resolve", "agent", "reviewer"], ).out("no such component"),
         case("effort choose", &["effort", "choose", "reviewer"]).out("playbook:reviewer"),
@@ -745,23 +730,17 @@ fn all_paths() -> Vec<Vec<String>> {
 fn every_command_has_a_smoke_entry() {
     let table = table();
     let covered: BTreeSet<&str> = table.iter().map(|c| c.path.as_str()).collect();
-    let backed = helper_backed();
-    let skipped: BTreeSet<&str> = backed.iter().map(String::as_str).collect();
     let all = leaves();
     let missing: Vec<&String> = all
         .iter()
-        .filter(|l| !covered.contains(l.as_str()) && !skipped.contains(l.as_str()))
+        .filter(|l| !covered.contains(l.as_str()))
         .collect();
     assert!(
         missing.is_empty(),
         "commands with no smoke row: {missing:?}"
     );
     let known: BTreeSet<&str> = all.iter().map(String::as_str).collect();
-    let stale: Vec<&&str> = covered
-        .iter()
-        .chain(skipped.iter())
-        .filter(|p| !known.contains(**p))
-        .collect();
+    let stale: Vec<&&str> = covered.iter().filter(|p| !known.contains(**p)).collect();
     assert!(
         stale.is_empty(),
         "smoke rows for commands that are gone: {stale:?}"
@@ -773,8 +752,7 @@ fn every_command_prints_help_and_exits_zero_with_no_stderr() {
     let paths = all_paths();
     let top = vec!["--help".to_string()];
     let mut runs = vec![top];
-    let backed = helper_backed();
-    for p in paths.iter().filter(|p| !backed.contains(&p.join(" "))) {
+    for p in &paths {
         let mut args = p.clone();
         args.push("--help".to_string());
         runs.push(args);

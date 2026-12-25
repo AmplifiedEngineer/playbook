@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! `install.sh` installs the pbdoc and pbsync helpers next to playbook by
-//! default, from the `<helper>-<version>-<target>.tar.gz` asset of the same
+//! `install.sh` installs the pbdoc helper next to playbook by default, from the `<helper>-<version>-<target>.tar.gz` asset of the same
 //! release, checked like the playbook binary. A release without an asset still
 //! installs playbook. The release's playbook asset is the real built binary, so
 //! its own `playbook install` places the helpers.
@@ -38,11 +37,6 @@ const PBDOC_ASSET: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     "-x86_64-unknown-linux-musl.tar.gz"
 );
-const PBSYNC_ASSET: &str = concat!(
-    "pbsync-",
-    env!("CARGO_PKG_VERSION"),
-    "-x86_64-unknown-linux-musl.tar.gz"
-);
 /// A helper version that is not the release's, for the mismatch case.
 const OTHER_VERSION: &str = "9.9.9";
 const BACKUP_SUFFIX: &str = ".bak";
@@ -63,9 +57,6 @@ case "$url" in
   */releases/download/*/pbdoc-*)
     [ -n "${STUB_PBDOC_FILE:-}" ] || exit 22
     cp "$STUB_PBDOC_FILE" "$out"; exit 0 ;;
-  */releases/download/*/pbsync-*)
-    [ -n "${STUB_PBSYNC_FILE:-}" ] || exit 22
-    cp "$STUB_PBSYNC_FILE" "$out"; exit 0 ;;
 esac
 exec "$STUB_REAL_CURL" "$@"
 "#;
@@ -81,18 +72,9 @@ struct Run {
 
 /// Runs the real `install.sh --no-init --no-migrate` against a fake release.
 /// `pbdoc` is the tarball and its SHA256SUMS line, or `None` for a release
-/// without the asset.
+/// without the asset. The home folder is `home` under `work`, so a second call
+/// reuses it.
 fn install(work: &Work, pbdoc: Option<(PathBuf, String)>) -> Run {
-    install_with(work, pbdoc, None)
-}
-
-/// Like `install`, with an optional pbsync tarball and SHA256SUMS line too.
-/// The home folder is `home` under `work`, so a second call reuses it.
-fn install_with(
-    work: &Work,
-    pbdoc: Option<(PathBuf, String)>,
-    pbsync: Option<(PathBuf, String)>,
-) -> Run {
     let stubs = work.dir("stubs");
     install_stubs(&stubs);
     let wrap = work.dir("wrap");
@@ -111,12 +93,6 @@ fn install_with(
         cmd.env("STUB_PBDOC_FILE", tarball);
     } else {
         cmd.env_remove("STUB_PBDOC_FILE");
-    }
-    if let Some((tarball, line)) = pbsync {
-        sums.push_str(&line);
-        cmd.env("STUB_PBSYNC_FILE", tarball);
-    } else {
-        cmd.env_remove("STUB_PBSYNC_FILE");
     }
     let out = cmd
         .env(
@@ -322,35 +298,9 @@ fn a_pbdoc_that_reports_another_version_fails_and_installs_nothing() {
 }
 
 #[test]
-fn pbsync_is_installed_next_to_playbook_from_its_verified_asset() {
+fn install_asks_for_no_pbsync_asset() {
     // Arrange
-    let work = Work::new("pbsync-ok");
-    let pbsync = helper_asset(&work, "pbsync", PBSYNC_ASSET, VERSION);
-
-    // Act
-    let run = install_with(&work, None, Some(pbsync));
-
-    // Assert
-    let text = both(&run.out);
-    assert!(run.out.status.success(), "{text}");
-    assert!(
-        text.contains(&format!("pbsync: changed - pbsync {VERSION} installed at")),
-        "{text}"
-    );
-    let version = Command::new(run.bindir.join("pbsync"))
-        .arg("--version")
-        .output()
-        .expect("pbsync runs");
-    assert_eq!(
-        String::from_utf8_lossy(&version.stdout),
-        format!("pbsync {VERSION}\n")
-    );
-}
-
-#[test]
-fn a_release_without_a_pbsync_asset_warns_and_still_installs_playbook_and_pbdoc() {
-    // Arrange
-    let work = Work::new("pbsync-absent");
+    let work = Work::new("helper-absent");
     let pbdoc = pbdoc_asset(&work, VERSION);
 
     // Act
@@ -359,27 +309,9 @@ fn a_release_without_a_pbsync_asset_warns_and_still_installs_playbook_and_pbdoc(
     // Assert
     let text = both(&run.out);
     assert!(run.out.status.success(), "{text}");
-    assert!(text.contains(PBSYNC_ASSET), "{text}");
+    assert!(!text.contains("pbsync"), "{text}");
     assert!(run.bindir.join("playbook").exists(), "{text}");
     assert!(run.bindir.join("pbdoc").exists(), "{text}");
-    assert!(!run.bindir.join("pbsync").exists());
-}
-
-#[test]
-fn a_pbsync_asset_with_a_wrong_checksum_fails_and_installs_nothing() {
-    // Arrange
-    let work = Work::new("pbsync-sum");
-    let (tarball, _) = helper_asset(&work, "pbsync", PBSYNC_ASSET, VERSION);
-    let wrong = sums_line(b"other", PBSYNC_ASSET);
-
-    // Act
-    let run = install_with(&work, None, Some((tarball, wrong)));
-
-    // Assert
-    let text = both(&run.out);
-    assert!(!run.out.status.success(), "{text}");
-    assert!(text.contains("checksum mismatch"), "{text}");
-    assert!(!run.bindir.join("playbook").exists());
     assert!(!run.bindir.join("pbsync").exists());
 }
 
@@ -388,10 +320,9 @@ fn a_second_run_changes_no_helper_bytes_and_makes_no_backup() {
     // Arrange
     let work = Work::new("helpers-twice");
     let pbdoc = pbdoc_asset(&work, VERSION);
-    let pbsync = helper_asset(&work, "pbsync", PBSYNC_ASSET, VERSION);
-    let first = install_with(&work, Some(pbdoc.clone()), Some(pbsync.clone()));
+    let first = install(&work, Some(pbdoc.clone()));
     assert!(first.out.status.success(), "{}", both(&first.out));
-    let placed = ["playbook", "pbdoc", "pbsync"].map(|name| {
+    let placed = ["playbook", "pbdoc"].map(|name| {
         (
             name,
             fs::read(first.bindir.join(name)).expect("placed file"),
@@ -399,7 +330,7 @@ fn a_second_run_changes_no_helper_bytes_and_makes_no_backup() {
     });
 
     // Act
-    let second = install_with(&work, Some(pbdoc), Some(pbsync));
+    let second = install(&work, Some(pbdoc));
 
     // Assert
     let text = both(&second.out);
@@ -414,10 +345,6 @@ fn a_second_run_changes_no_helper_bytes_and_makes_no_backup() {
     assert!(backups(&second.bindir).is_empty(), "{text}");
     assert!(
         text.contains(&format!("pbdoc: already done - pbdoc {VERSION} at")),
-        "{text}"
-    );
-    assert!(
-        text.contains(&format!("pbsync: already done - pbsync {VERSION} at")),
         "{text}"
     );
 }

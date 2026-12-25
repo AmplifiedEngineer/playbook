@@ -15,7 +15,6 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
-const PROPOSAL_FILE: &str = "config-proposal.json";
 
 fn scratch_dir(tag: &str) -> PathBuf {
     let n = SCRATCH_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -129,30 +128,6 @@ fn import_with_an_old_name_stores_the_new_name() {
 
         // Act
         let out = playbook(&home, &["config", "import", file.to_str().unwrap()]);
-
-        // Assert
-        assert!(out.status.success(), "{}: {}", row.old, text(&out.stderr));
-        assert_eq!(stored(&home)["global"][row.new], value, "{}", row.new);
-    }
-}
-
-#[test]
-fn apply_proposal_with_an_old_name_stores_the_new_name() {
-    for row in KEY_RENAMES.iter().filter(|r| keys::is_shared(r.new)) {
-        // Arrange
-        let home = scratch_dir("proposal");
-        let value = other_than_default(row);
-        let path = home.join(".ae/playbook/data").join(PROPOSAL_FILE);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let doc = json!({
-            "created_at": 1_700_000_000,
-            "proposed": { row.old: arg_text(&value) },
-            "from": {},
-        });
-        fs::write(&path, doc.to_string()).unwrap();
-
-        // Act
-        let out = playbook(&home, &["sync", "config", "apply", "--yes"]);
 
         // Assert
         assert!(out.status.success(), "{}: {}", row.old, text(&out.stderr));
