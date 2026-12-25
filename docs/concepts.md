@@ -13,7 +13,7 @@ The few ideas you need to read the rest of the Playbook docs: what the plugin an
 Playbook ships in two parts that work together.
 
 - The **plugin** is for Claude Code. It holds the slash commands, the skills and the subagents. It works on its own, and it writes nothing to `~/.claude`.
-- The **binary**, `playbook`, runs on your machine. It runs the hooks and the safety guards, the launcher (`playbook cc`), the status line, the usage dashboard, the memory store and the code index.
+- The **binary**, `playbook`, runs on your machine. It runs the hooks and the safety guards, the launcher (`playbook cc`), the status line, the memory store and the code index.
 
 The plugin without the binary gives you the skill text only. Hooks are bare `playbook hook <name>` commands, so without the binary they do nothing. The [install guide](guides/00-install.md#pick-an-install-mode) compares the three modes. `playbook setup` wires the binary into Claude Code and shows each change before it acts.
 

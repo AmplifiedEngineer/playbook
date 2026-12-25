@@ -1,6 +1,6 @@
 # ADR-0061: Sync Usage Between One User's Computers Only When the User Turns It On
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0067](0067-remove-the-usage-feature.md). Before that: Accepted
 - **Amended 2026-11-13:** users now run the sync commands as `playbook sync ...`, and `pbsync` stays as the helper and a short alias. Commands below are as they were when this record was written.
 - **Date created:** 2026-11-07
 - **Date modified:** 2026-11-17

@@ -1,6 +1,6 @@
 # ADR-0022: Tune Effort From Local Evidence, in Three Stages
 
-- **Status:** Accepted. Stage 1 shipped (#578). Stages 2 and 3 shipped (#784).
+- **Status:** Accepted. Stage 1 shipped (#578). Stages 2 and 3 shipped (#784). Amended by [ADR 0067](0067-remove-the-usage-feature.md): the evidence stage and `effort suggest` and `effort apply` are gone.
 - **Date created:** 2026-10-10
 - **Date modified:** 2026-10-11
 
