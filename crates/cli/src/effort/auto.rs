@@ -15,8 +15,8 @@
 //! ADR-0022 lowers only on usage evidence, and playbook keeps none since
 //! 0.46.0, so nothing is lowered.
 //!
-//! Every failure, a bad diff shape or a panic, gives the default. Each automatic choice is appended to `effort/auto.log` under the
-//! playbook root. Nothing leaves the machine and nothing outside playbook's
+//! Every failure, a bad diff shape or a panic, gives the default. Each
+//! automatic choice is appended to `effort/auto.log` under the playbook root. Nothing leaves the machine and nothing outside playbook's
 //! own files is written.
 
 use super::component::Resolution;
