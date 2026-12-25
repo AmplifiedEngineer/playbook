@@ -8,12 +8,13 @@
 #
 #   release-gh.sh pr <repo> <branch> <title> <body-file> <dir> <file>...
 #     Opens a pull request to the default branch of <repo> with one commit
-#     that sets each <file> to its content under <dir>, and turns on
-#     auto-merge. <dir> is a checkout of <repo>, and the commit starts from
+#     that sets each <file> to its content under <dir>, or deletes it when
+#     HEAD of <dir> has it and <dir> does not, and turns on auto-merge. <dir> is a checkout of <repo>, and the commit starts from
 #     its HEAD, which must still be the head of the default branch, so the
 #     commit cannot undo a change that landed after the checkout. The commit
 #     is made with createCommitOnBranch, so GitHub signs it. <branch> must be
-#     release/vX.Y.Z (the flake: release/nix-vX.Y.Z), and each <file> a regular file inside <dir>. An open
+#     release/vX.Y.Z (the flake: release/nix-vX.Y.Z), and each <file> that exists
+#     a regular file inside <dir>. An open
 #     pull request from <branch> in <repo> by the app is reused when its
 #     files match <dir> (auto-merge is turned on again), and a merged one is
 #     reported as merged. Any other open pull request on <branch> stops the
@@ -84,12 +85,25 @@ auto_merge() {
     || fail "could not turn on auto-merge for $repo#$number: $err"
 }
 
+# Whether <file> is in HEAD of the checkout <dir> and gone from its folder.
+deleted() {
+  [ ! -e "$1/$2" ] && [ ! -L "$1/$2" ] && git -C "$1" cat-file -e "HEAD:$2" 2>/dev/null
+}
+
+# Prints "present" when <file> is on <branch> of <repo>, or nothing on a 404.
+# Any other error fails, so a failed read never passes for a deleted file.
+remote_file_state() {
+  local out
+  if out="$(gh api "repos/$1/contents/$2?ref=$3" 2>/dev/null)"; then echo present; return 0; fi
+  [ "$(jq -r '.status // empty' <<<"$out" 2>/dev/null)" = 404 ] || fail "could not read $2 on $3 in $1"
+}
+
 pr() {
   [ "$#" -ge 6 ] || usage
   local repo="$1" branch="$2" title="$3" body="$4" dir="$5"
   shift 5
   [[ "$branch" =~ ^release/(nix-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "branch '$branch' is not release/vX.Y.Z or release/nix-vX.Y.Z"
-  local number base head want f root parent open
+  local number base head want f root parent open have
   # Each file is a regular file inside <dir>, checked before anything is
   # written. A symlink, the file or a folder on its path, could make jq read
   # a file outside the checkout.
@@ -99,6 +113,7 @@ pr() {
       //* | */../* | */./*) fail "'$f' is not a plain path inside the checkout" ;;
     esac
     [ ! -L "$dir/$f" ] || fail "$dir/$f is a symlink"
+    if deleted "$dir" "$f"; then continue; fi
     [ -f "$dir/$f" ] || fail "$dir/$f is missing"
     parent="$(cd "$(dirname "$dir/$f")" && pwd -P)"
     case "$parent/" in
@@ -113,6 +128,12 @@ pr() {
     # A pull request left by an earlier run must carry the same changes, or
     # it would merge content the checkout no longer has.
     for f in "$@"; do
+      if deleted "$dir" "$f"; then
+        have="$(remote_file_state "$repo" "$f" "$branch")" || exit 1
+        [ -z "$have" ] \
+          || fail "$f on $repo#$number is still there, and the checkout deletes it. Close the pull request, then run again."
+        continue
+      fi
       gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$f?ref=$branch" > "$TMP/remote" \
         || fail "could not read $f on $branch in $repo"
       cmp -s "$TMP/remote" "$dir/$f" \
@@ -144,16 +165,22 @@ pr() {
 
   # jq reads each file itself, so a large file never goes through argv.
   : > "$TMP/files.jsonl"
+  : > "$TMP/deleted.jsonl"
   for f in "$@"; do
+    if deleted "$dir" "$f"; then
+      jq -n -c --arg path "$f" '{path: $path}' >> "$TMP/deleted.jsonl"
+      continue
+    fi
     jq -n -c --arg path "$f" --rawfile c "$dir/$f" '{path: $path, contents: ($c | @base64)}' >> "$TMP/files.jsonl"
   done
   jq -s --arg repo "$repo" --arg branch "$branch" --arg head "$head" --arg msg "$title" \
+    --slurpfile deletions "$TMP/deleted.jsonl" \
     '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
       variables: {input: {
         branch: {repositoryNameWithOwner: $repo, branchName: $branch},
         message: {headline: $msg},
         expectedHeadOid: $head,
-        fileChanges: {additions: .}
+        fileChanges: {additions: ., deletions: $deletions}
       }}}' "$TMP/files.jsonl" > "$TMP/commit.json"
   local oid
   oid="$(gh api graphql --input "$TMP/commit.json" --jq '.data.createCommitOnBranch.commit.oid // empty')"

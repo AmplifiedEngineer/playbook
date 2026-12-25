@@ -1,6 +1,6 @@
 # Usage sync
 
-If you use playbook on more than one computer, `playbook sync` can copy your usage numbers between them. Then `pbtop` can show one account across both machines. The work runs in a separate helper, `pbsync`, that ships beside `playbook`. `pbsync` is a short name for the same commands. Sync is off by default.
+If you use playbook on more than one computer, `playbook sync` can copy your usage numbers between them. The work runs in a separate helper, `pbsync`, that ships beside `playbook`. `pbsync` is a short name for the same commands. Sync is off by default.
 
 ## What sync does and does not do
 
@@ -28,7 +28,7 @@ playbook sync enable --url https://YOUR-DB.turso.io --account you@example.com
 
 Before it changes anything, `enable` lists the columns it will send, the host they go to and the accounts that will sync. Nothing leaves the machine until you answer `yes`. `--yes` skips the question for a script.
 
-`--account KEY` is repeatable. The key is the account name as `playbook usage` shows it on this machine. Run `enable` again with a new list to change the accounts.
+`--account KEY` is repeatable. The key is the account name as the usage store records it on this machine. Run `enable` again with a new list to change the accounts.
 
 ## What leaves the machine
 
@@ -51,7 +51,6 @@ Removing an account from the list only stops new pushes. Rows already sent stay 
 
 - Limits and budgets belong to the account, and they add up across all your machines.
 - Sessions and consumption belong to the machine that ran them.
-- In `pbtop`, press `x` to step through your machines and then back to all of them. The machine selector filters the per-machine panels. The account panels always count every machine you synced.
 
 ## Run it
 
@@ -67,7 +66,7 @@ Pulled rows are copies. They sit in separate local tables, and the usage views m
 
 ## Share config between machines
 
-Only keys on a fixed list can sync: `usage.theme`, `usage.maskAccount`, `usage.weekStart`, `usage.timeZone`, the two `usage.budget` keys, `usage.ui.layout`, `effort.max`, `effort.auto`, `routing.escalate`, the three `auto.*` budget keys, `pr.draft`, `commit.signOff` and `commit.aiMessage`. Paths, hosts, token names and safety switches never sync, and no `sync.*` key does. See [Settings](12-settings.md).
+Only keys on a fixed list can sync: the two `usage.budget` keys, `effort.max`, `effort.auto`, `routing.escalate`, the three `auto.*` budget keys, `pr.draft`, `commit.signOff` and `commit.aiMessage`. Paths, hosts, token names and safety switches never sync, and no `sync.*` key does. See [Settings](12-settings.md).
 
 ```bash
 playbook sync config push     # send this machine's shared keys
@@ -88,7 +87,7 @@ playbook doctor check
 
 ## Stop
 
-- `playbook sync disable` turns sync off and keeps every local and remote row. Pulled copies stay visible in `pbtop`.
+- `playbook sync disable` turns sync off and keeps every local and remote row.
 - `playbook sync purge` deletes this machine's rows from the remote, clears the local copies that sync wrote and turns sync off. Your own usage data stays.
 - `playbook sync purge --account KEY` removes only the rows of that account from this machine's remote rows.
 - `playbook sync purge --all` deletes every machine's rows and the shared salt. It asks first, and `--yes` skips the question.
@@ -109,4 +108,4 @@ Data already in the remote stays there until you delete it at Turso or purge it.
 - **Resetting the salt takes two steps.** Run `playbook sync purge --all` on one machine, then `playbook sync purge` on each of the others, then enable sync again where you want it.
 - **Removing an account only stops new pushes.** Use `playbook sync purge --account KEY` to delete what was sent.
 
-See [ADR 0061](../adr/0061-opt-in-usage-sync.md) for the decision and the threat model, [pbtop](11-pbtop.md) for the dashboard and [Telemetry](10-telemetry.md) for the local collector, which is a separate thing.
+See [ADR 0061](../adr/0061-opt-in-usage-sync.md) for the decision and the threat model.

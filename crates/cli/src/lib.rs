@@ -124,12 +124,11 @@ pub mod worktree;
 use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 pub use code::cli::CodeCommand;
 use std::path::PathBuf;
-pub use usage::command::UsageCommand;
 
 /// Configure and support Claude Code from the command line.
 ///
 /// playbook install places the binary, and playbook installs hooks and a session
-/// launcher, shows the Agent Budget Dashboard, and helps with PRs, reviews,
+/// launcher, and helps with PRs, reviews,
 /// worktrees and session handoffs.
 #[derive(Parser, Debug)]
 #[command(
@@ -761,44 +760,6 @@ pub enum Command {
         /// Subcommand and arguments, passed through to claude
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
-    },
-    /// Show token and cost usage across your sessions
-    ///
-    /// With no subcommand, opens the terminal view, which opens on this month
-    /// compared with last month. When stdout is not a terminal, or with
-    /// `--summary`, prints a text summary of estimated cost instead. `--json`
-    /// prints the same numbers as JSON for scripts. Times and days use your
-    /// local time zone, shown in the output; `--utc` switches to UTC, or set
-    /// `usage.timeZone` or `PLAYBOOK_TELEMETRY_TZ` to `local` or `utc`. Ranges:
-    /// today, week, last-week, month, last-month, 30d, 60d, 90d, all. Weeks
-    /// start on Monday unless `usage.weekStart` says otherwise. For today,
-    /// week and month, `--json` adds a comparison with the previous period
-    /// over the same elapsed span, and `--summary` prints it. The cost per
-    /// agent and skill, tool latency and health views come from Claude Code's
-    /// OpenTelemetry export when it is available, see `playbook usage collect`.
-    ///
-    /// Example: `playbook usage --range today`
-    Usage {
-        #[command(subcommand)]
-        sub: Option<UsageCommand>,
-        /// Print the totals, groupings and live view as JSON
-        #[arg(long, conflicts_with_all = ["summary"])]
-        json: bool,
-        /// Print the text summary and exit (every recorded session unless `--range` is given)
-        #[arg(long, conflicts_with_all = ["json"])]
-        summary: bool,
-        /// Date range, counted in days of the chosen time zone. One of today, week, last-week, month, last-month, 30d, 60d, 90d or all. Default month for the terminal view, 30d for `--json`, all for `--summary`
-        #[arg(long, value_name = "RANGE")]
-        range: Option<String>,
-        /// Show only one account, by key or name. Scopes `--summary` and `--json`, and the terminal view opens on it
-        #[arg(long, value_name = "KEY_OR_NAME")]
-        account: Option<String>,
-        /// Show times and group days in UTC. Overrides `usage.timeZone` and `PLAYBOOK_TELEMETRY_TZ`
-        #[arg(long, global = true, conflicts_with = "local")]
-        utc: bool,
-        /// Show times and group days in your local time zone. This is the default. Overrides `usage.timeZone` and `PLAYBOOK_TELEMETRY_TZ`
-        #[arg(long, global = true, conflicts_with = "utc")]
-        local: bool,
     },
     /// List recent agent sessions and their state
     ///

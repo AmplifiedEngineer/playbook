@@ -280,7 +280,7 @@ mod tests {
     fn commands_with_a_bare_form_still_parse_without_arguments() {
         // Arrange
         type Check = fn(&Command) -> bool;
-        let rows: [(&str, Check); 4] = [
+        let rows: [(&str, Check); 3] = [
             (
                 "cc",
                 |c| matches!(c, Command::Cc { sub: None, args } if args.is_empty()),
@@ -292,20 +292,6 @@ mod tests {
                         sub: None,
                         level: None,
                         json: false
-                    }
-                )
-            }),
-            ("usage", |c| {
-                matches!(
-                    c,
-                    Command::Usage {
-                        sub: None,
-                        json: false,
-                        summary: false,
-                        range: None,
-                        account: None,
-                        utc: false,
-                        local: false,
                     }
                 )
             }),

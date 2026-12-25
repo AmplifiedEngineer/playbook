@@ -18,13 +18,13 @@ A map of the Playbook docs, for people who use Claude Code and want to know wher
 | Review | Commit, review and answer feedback | [Guide](guides/02-review-and-pr-flow.md) |
 | Code search | One index per repo, searched with `playbook code` | [Page](code-search.md), [recipe](recipes/search-the-code.md) |
 | Document reading | A PDF or Office file as text, for fewer tokens | [Guide](guides/06-reading-documents.md), [recipe](recipes/read-a-document.md) |
-| pbtop | The Agent Budget Dashboard | [Page](pbtop.md) |
+| Status line | Session cost, next message cost and limits | [Page](internals/04-status-line-budget.md) |
 | Safety guards | The rm guard and the opt-in policy guard | [rm guard](guides/07-rm-guard.md), [policy guard](guides/08-policy-guard.md) |
 | Memory | Facts that sessions recall, per repo, org and global | [Guide](guides/15-memory.md) |
 | Launcher | `playbook cc`, worktrees and the `pb` alias | [Guide](guides/09-launcher.md) |
 | Usage sync | An opt-in preview that shares usage between your own machines with `playbook sync` | [Guide](guides/17-sync.md) |
 
-More guides: [decisions and memory](guides/03-decisions-and-memory.md), [auto mode](guides/04-auto-mode.md), [telemetry](guides/10-telemetry.md), [settings](guides/12-settings.md), [security defaults](guides/13-security-defaults.md), [models and effort](guides/14-models-and-effort.md) and the [watch acceptance run](guides/16-watch-acceptance-run.md).
+More guides: [decisions and memory](guides/03-decisions-and-memory.md), [auto mode](guides/04-auto-mode.md), [settings](guides/12-settings.md), [security defaults](guides/13-security-defaults.md), [models and effort](guides/14-models-and-effort.md) and the [watch acceptance run](guides/16-watch-acceptance-run.md).
 
 ## Look it up
 
@@ -39,7 +39,7 @@ More guides: [decisions and memory](guides/03-decisions-and-memory.md), [auto mo
 1. [Launcher and hooks](internals/01-launcher-and-hooks.md)
 2. [Model routing and memory](internals/02-model-routing-and-memory.md)
 3. [Worktree engine](internals/03-worktree.md)
-4. [Agent Budget Dashboard](internals/04-usage-dashboard.md)
+4. [Status line budget](internals/04-status-line-budget.md)
 5. [Headless mode](internals/05-headless-mode.md)
 6. [Release channels](internals/06-release-channels.md)
 7. [Migrations](internals/07-migrations.md)

@@ -71,17 +71,8 @@ pub const KNOWN_KEYS: &[&str] = &[
     "fix.maxFiles",
     "fix.maxLines",
     "security.defaults",
-    "usage.theme",
-    "usage.maskAccount",
-    "usage.weekStart",
-    "usage.timeZone",
-    "usage.telemetry",
-    "usage.toolDetails",
-    "usage.priceRefresh",
     "usage.budget.monthlyUsd",
     "usage.budget.weeklyUsd",
-    "usage.ui.layout",
-    "usage.ui.state",
     "sessions.autoClose",
     "hygiene.enabled",
     "docs.convert",
@@ -112,6 +103,20 @@ pub const RETIRED_KEYS: &[&str] = &[
     "hooks.rmGuard.allowedRoots",
     "launcher.claudeOverride",
     "agents.variants",
+    "usage.theme",
+    "usage.maskAccount",
+    "usage.weekStart",
+    "usage.timeZone",
+    "usage.telemetry",
+    "usage.toolDetails",
+    "usage.priceRefresh",
+    "usage.ui.layout",
+    "usage.ui.state",
+    "usage.refreshSeconds",
+    "usage.telemetryRetentionDays",
+    "usage.telemetryMaxRows",
+    "usage.autoIngest",
+    "usage.autoIngestMinutes",
 ];
 
 /// Keys that became built-in constants, each with the value the constant now
@@ -144,11 +149,6 @@ pub static FIXED_KEYS: LazyLock<Vec<(&'static str, Value)>> = LazyLock::new(|| {
         ("worktreeCleanup.conflictGracePeriodDays", json!(90)),
         ("update.checkIntervalHours", json!(24)),
         ("auto.warnPct", json!(70)),
-        ("usage.refreshSeconds", json!(5)),
-        ("usage.telemetryRetentionDays", json!(90)),
-        ("usage.telemetryMaxRows", json!(500_000)),
-        ("usage.autoIngest", json!(true)),
-        ("usage.autoIngestMinutes", json!(10)),
         ("review.suggest.deepLines", json!(400)),
         ("review.suggest.quickLines", json!(60)),
         ("review.suggest.deepFiles", json!(25)),
@@ -299,9 +299,6 @@ pub const USER_KEYS: &[&str] = &[
     "watch.tokenEnv",
     "watch.limits.dailyActions",
     "watch.limits.dailyUsd",
-    "usage.telemetry",
-    "usage.toolDetails",
-    "usage.priceRefresh",
 ];
 
 /// Whether `key` is a per-user setting. `config set` writes it to the global
@@ -315,13 +312,8 @@ pub fn is_user_key(key: &str) -> bool {
 /// preferences that mean the same on every machine. A key missing from this
 /// list stays local, so a new key never leaks by default.
 pub const SHARED_KEYS: &[&str] = &[
-    "usage.theme",
-    "usage.maskAccount",
-    "usage.weekStart",
-    "usage.timeZone",
     "usage.budget.monthlyUsd",
     "usage.budget.weeklyUsd",
-    "usage.ui.layout",
     "effort.max",
     "effort.auto",
     "routing.escalate",
@@ -354,10 +346,6 @@ pub const LOCAL_ONLY_KEYS: &[&str] = &[
     "fix.maxFiles",
     "fix.maxLines",
     "security.defaults",
-    "usage.telemetry",
-    "usage.toolDetails",
-    "usage.priceRefresh",
-    "usage.ui.state",
     "sessions.autoClose",
     "hygiene.enabled",
     "docs.convert",
@@ -454,13 +442,7 @@ pub fn default_value(key: &str) -> Option<Value> {
         "fix.maxFiles" => Some(Value::Number(3.into())),
         "fix.maxLines" => Some(Value::Number(500.into())),
         "security.defaults" => Some(Value::Bool(false)),
-        "usage.theme" => Some(Value::String("default".to_string())),
-        "usage.maskAccount" => Some(Value::Bool(false)),
-        "usage.weekStart" => Some(Value::String("monday".to_string())),
-        "usage.timeZone" => Some(Value::String("local".to_string())),
-        "usage.telemetry" | "usage.priceRefresh" => Some(Value::String("auto".to_string())),
         "usage.budget.monthlyUsd" | "usage.budget.weeklyUsd" => Some(Value::Number(0.into())),
-        "usage.ui.layout" | "usage.ui.state" => Some(Value::String(String::new())),
         "sessions.autoClose" => Some(Value::String("off".to_string())),
         "hygiene.enabled" => Some(Value::Bool(true)),
         "docs.convert" => Some(Value::String("auto".to_string())),
@@ -468,7 +450,6 @@ pub fn default_value(key: &str) -> Option<Value> {
         "launcher.shortName" => Some(Value::Bool(false)),
         "systemPrompt.enabled" => Some(Value::Bool(true)),
         "attribution.enabled" => Some(Value::Bool(false)),
-        "usage.toolDetails" => Some(Value::Bool(true)),
         "hooks.proseLint.mode" => Some(Value::String("warn".to_string())),
         "hooks.policyGuard.enabled" => Some(Value::Bool(false)),
         "upgrade.mode" => Some(Value::String("notify".to_string())),
@@ -503,10 +484,6 @@ pub fn allowed_enum_values(key: &str) -> Option<&'static [&'static str]> {
         "memory.source" => Some(&["both", "playbook"]),
         "effort.auto" => Some(&["off", "suggest", "on"]),
         "routing.escalate" => Some(&["ask", "auto", "deny"]),
-        "usage.theme" => Some(&["default", "spectrum", "dark", "light", "mono"]),
-        "usage.weekStart" => Some(&["monday", "sunday", "saturday"]),
-        "usage.timeZone" => Some(&["local", "utc"]),
-        "usage.telemetry" | "usage.priceRefresh" => Some(&["auto", "off"]),
         "docs.convert" => Some(&["auto", "off"]),
         "sessions.autoClose" => Some(AUTONOMY_LEVELS),
         "hooks.proseLint.mode" => Some(&["warn", "block", "off"]),
@@ -548,7 +525,7 @@ const COMPOUND_GROUPS: &[&str] = &["proseLint", "policyGuard", "systemPrompt"];
 /// The exact count of `KNOWN_KEYS`: adding or bringing back a key raises it,
 /// cutting keys lowers it.
 #[cfg(test)]
-const KEY_CEILING: usize = 58;
+const KEY_CEILING: usize = 49;
 
 #[cfg(test)]
 mod tests {
@@ -559,7 +536,6 @@ mod tests {
         "watch.allowedAuthors",
         "watch.repos",
         "watch.tokenEnv",
-        "usage.ui.state",
     ];
 
     #[test]
@@ -607,7 +583,7 @@ mod tests {
     fn is_shared_rejects_sync_keys_and_unclassified_keys() {
         // Arrange
         let cases = [
-            ("usage.theme", true),
+            ("usage.budget.monthlyUsd", true),
             ("sync.url", false),
             ("docs.anydocPath", false),
             ("not.a.key", false),
@@ -721,31 +697,6 @@ mod tests {
     }
 
     #[test]
-    fn every_cut_pbtop_key_is_fixed_to_its_old_default_and_no_longer_known() {
-        // Arrange
-        let cut = [
-            ("usage.refreshSeconds", json!(5)),
-            ("usage.telemetryRetentionDays", json!(90)),
-            ("usage.telemetryMaxRows", json!(500_000)),
-            ("usage.autoIngest", json!(true)),
-            ("usage.autoIngestMinutes", json!(10)),
-        ];
-
-        // Act
-        let fixed = FIXED_KEYS.clone();
-
-        // Assert
-        for (key, value) in cut {
-            assert!(
-                fixed.contains(&(key, value)),
-                "{key} is not fixed to its old default"
-            );
-            assert!(!KNOWN_KEYS.contains(&key), "{key} is still known");
-            assert!(default_value(key).is_none(), "{key} still has a default");
-        }
-    }
-
-    #[test]
     fn every_cut_review_stack_body_and_brief_key_is_fixed_to_its_old_default() {
         // Arrange
         let cut = [
@@ -829,7 +780,7 @@ mod tests {
         let home = crate::common::test_support::scratch_dir("retired-key");
         let root = crate::common::paths::playbook_root_from(&home);
         std::fs::create_dir_all(&root).unwrap();
-        let doc = serde_json::json!({"global": {"hooks.rmGuard.allowedRoots": ["~/a/b"], "usage.theme": "dark"}});
+        let doc = serde_json::json!({"global": {"hooks.rmGuard.allowedRoots": ["~/a/b"], "usage.budget.monthlyUsd": 5}});
         assert_eq!(super::super::store::import(&root, &doc).unwrap(), 1);
         let set = super::super::write::set(
             super::super::write::Tier::Global,
@@ -883,26 +834,6 @@ mod tests {
         // Assert
         assert_eq!(default, Some(Value::String("auto".to_string())));
         assert_eq!(allowed, Some(&["ask", "auto", "deny"][..]));
-    }
-
-    #[test]
-    fn the_time_zone_key_is_known_and_accepts_local_and_utc() {
-        // Act
-        let known = KNOWN_KEYS.contains(&"usage.timeZone");
-        let allowed = allowed_enum_values("usage.timeZone");
-        let default = default_value("usage.timeZone");
-
-        // Assert
-        assert!(known);
-        assert_eq!(allowed, Some(&["local", "utc"][..]));
-        assert_eq!(default, Some(Value::String("local".to_string())));
-    }
-
-    #[test]
-    fn the_theme_key_accepts_only_the_current_names() {
-        let allowed = allowed_enum_values("usage.theme").unwrap();
-        assert!(allowed.contains(&"default") && !allowed.contains(&"solarized"));
-        assert!(allowed.contains(&"spectrum"));
     }
 
     #[test]

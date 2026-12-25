@@ -126,7 +126,7 @@ const INSTALL_HINT: &str = "run: curl -fsSL https://raw.githubusercontent.com/am
 type Probe = fn(&Env) -> Vec<Row>;
 
 /// Every probe, in table order.
-const PROBES: [Probe; 27] = [
+const PROBES: [Probe; 26] = [
     |env| vec![layer1(env)],
     |env| vec![layer2(env)],
     |env| vec![layer3(env)],
@@ -152,7 +152,6 @@ const PROBES: [Probe; 27] = [
     },
     |env| vec![attribution_row(env)],
     update_rows,
-    super::pbtop::rows,
     |env| vec![policy_guard_row(env)],
     |env| vec![codex_row(env)],
     doc_rows,
@@ -1703,7 +1702,7 @@ pub fn failed(rows: &[Row]) -> bool {
 mod tests {
     use super::*;
 
-    const PROBE_COUNT: usize = 27;
+    const PROBE_COUNT: usize = 26;
     const COMPLETION_PROBE_AT: usize = PROBE_COUNT - 2;
 
     fn env_for(home: &Path) -> Env {
@@ -1864,7 +1863,7 @@ mod tests {
     }
 
     #[test]
-    fn the_probes_table_has_24_entries_in_order() {
+    fn the_probes_table_has_every_entry_in_order() {
         // Arrange
         let home = crate::common::test_support::scratch_dir("doctor-probes");
         std::fs::create_dir_all(&home).unwrap();

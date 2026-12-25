@@ -1,6 +1,6 @@
 # Sessions
 
-`playbook sessions` lists your recent agent sessions in one table, so you can see which ones still matter. It is read only. The usage terminal view shows the same records (key `p`). Design: [ADR-0024](../adr/0024-session-management-view-and-lifecycle.md), stage 1.
+`playbook sessions` lists your recent agent sessions in one table, so you can see which ones still matter. It is read only. Design: [ADR-0024](../adr/0024-session-management-view-and-lifecycle.md), stage 1.
 
 ```
 playbook sessions
@@ -18,15 +18,9 @@ playbook sessions --json
 | Link | The PR of the branch from `gh pr list --head`, or `issue #N?` when only the branch name has a number (the `?` marks a guess). A session on `main` has no PR link. |
 | Last | Time since the last message. |
 | Context | Input plus cache read plus cache write tokens of the newest request, the size of the prompt the model last read. |
-| Cost | The whole session's cost, as in `playbook usage`. |
+| Cost | The whole session's cost, from the usage store. |
 
-Reads: the same store as `playbook usage` (new history is ingested first), the first transcript lines of each session for its working directory, `git` for the worktree and `git status`, and `gh` for the PR. `gh` and `git` calls have timeouts. A missing `gh` or no network leaves the link empty.
-
-## The sessions view
-
-In `playbook usage`, press `p` for a full screen table of the same records, in the usage theme and in the chosen time zone. Keys: `j` and `k` move, `v` changes the order (newest activity, grouped by repo, or by state with the ones that need attention first), `r` reads again now, `p` or `Esc` goes back, `q` quits.
-
-The view reads again every 30 seconds, off the drawing loop, so a slow `gh` never freezes the screen. The selected session's suggestion shows under the table. The view has no key that closes, removes or stops anything.
+Reads: the usage store (new history is ingested first), the first transcript lines of each session for its working directory, `git` for the worktree and `git status`, and `gh` for the PR. `gh` and `git` calls have timeouts. A missing `gh` or no network leaves the link empty.
 
 ## Sweep dry run
 

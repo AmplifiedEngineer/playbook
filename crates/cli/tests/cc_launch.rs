@@ -8,7 +8,6 @@
 #[path = "support/isolated.rs"]
 mod isolated;
 
-use playbook::cc::telemetry::TEST_SPAWN_VAR;
 use playbook::usage::daemon::{lock_state, stamp_path, LockState};
 use playbook::usage::run::Paths;
 use std::fs;
@@ -983,7 +982,6 @@ fn cc_starts_no_collector_and_sets_no_telemetry_variable() {
     log_otel_endpoint(&e);
     let paths = Paths::from_home(&e.home);
     let mut cmd = cc_not_headless(&e);
-    cmd.env(TEST_SPAWN_VAR, "1");
 
     // Act
     let out = cmd.output().unwrap();

@@ -23,8 +23,7 @@ pub enum UsageCommand {
     /// telemetry are read from transcripts as before. While it runs, `cc`
     /// points its sessions at it unless `usage.telemetry` is `off` or you set
     /// telemetry yourself. When the settings that `setup` wrote point at it and
-    /// none runs, playbook commands and hooks start one with `--idle-seconds 0`
-    /// (see `docs/internals/04-usage-dashboard.md`).
+    /// none runs, playbook commands and hooks start one with `--idle-seconds 0`.
     ///
     /// Example: `playbook usage collect --idle-seconds 1800`
     Collect {

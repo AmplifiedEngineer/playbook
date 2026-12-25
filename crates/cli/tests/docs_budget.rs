@@ -63,15 +63,6 @@ const LIMITS: &[Limits] = &[
         max_commands: None,
     },
     Limits {
-        path: "docs/pbtop.md",
-        max_lines: None,
-        max_words: 2500,
-        max_h2: None,
-        max_pictures: None,
-        max_badges: None,
-        max_commands: None,
-    },
-    Limits {
         path: "docs/code-search.md",
         max_lines: None,
         max_words: 900,
@@ -534,7 +525,7 @@ mod synthetic {
 
     #[test]
     fn a_linked_hero_image_after_the_h1_is_a_picture_not_a_badge() {
-        let text = "# T\n\n[![Hero](docs/images/hero.svg)](docs/pbtop.md)\n";
+        let text = "# T\n\n[![Hero](docs/images/hero.svg)](docs/a.md)\n";
         assert_eq!(count_badges(text), 0);
         assert_eq!(count_pictures(text), 1);
     }

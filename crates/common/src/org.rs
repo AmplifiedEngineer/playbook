@@ -42,8 +42,6 @@ pub const PLAYBOOK_REPOS: [&str; 3] = [
 pub const MARKETPLACE_REPO: &str = concat!(current_org!(), "/marketplace");
 /// The fully qualified Homebrew formula, for `brew install`.
 pub const BREW_FORMULA: &str = concat!(current_org!(), "/tap/playbook");
-/// The fully qualified Homebrew formula for the pbtop viewer.
-pub const BREW_PBTOP_FORMULA: &str = concat!(current_org!(), "/tap/pbtop");
 
 /// Whether `owner` is the current or an old organization name, ignoring case.
 pub fn is_playbook_org(owner: &str) -> bool {
@@ -88,6 +86,5 @@ mod tests {
         assert_eq!(PLAYBOOK_REPO, format!("{ORG}/playbook"));
         assert_eq!(MARKETPLACE_REPO, format!("{ORG}/marketplace"));
         assert_eq!(BREW_FORMULA, format!("{ORG}/tap/playbook"));
-        assert_eq!(BREW_PBTOP_FORMULA, format!("{ORG}/tap/pbtop"));
     }
 }

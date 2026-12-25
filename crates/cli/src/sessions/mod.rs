@@ -23,12 +23,11 @@ pub mod links;
 pub(crate) mod state;
 pub(crate) mod store;
 mod sweep;
+mod view;
 
-pub use crate::usage::session_view::{
-    age, link_label, tokens, worktree_label, Place, Pr, PrKind, Record, State,
-};
 use crate::usage::UsageEvent;
 use serde_json::{json, Value};
+pub use view::{age, link_label, tokens, worktree_label, Place, Pr, PrKind, Record, State};
 
 /// Seconds of silence after which a session no longer counts as active.
 pub(crate) const ACTIVE_SECONDS: i64 = 900;
@@ -203,7 +202,7 @@ pub fn render_text(records: &[Record], now: i64) -> String {
         .map(|r| {
             [
                 r.state.label().to_string(),
-                crate::usage::query::short_id(&r.id),
+                view::short_id(&r.id),
                 r.repo.clone(),
                 r.branch.clone(),
                 worktree_label(r),
@@ -243,7 +242,7 @@ pub fn render_text(records: &[Record], now: i64) -> String {
             let mark = if r.needs_attention { "!" } else { "-" };
             out.push_str(&format!(
                 "{mark} {} {}: {}\n",
-                crate::usage::query::short_id(&r.id),
+                view::short_id(&r.id),
                 r.branch,
                 r.hint
             ));
@@ -252,7 +251,7 @@ pub fn render_text(records: &[Record], now: i64) -> String {
     out.push_str(&format!(
         "\n{} sessions, as of {} UTC. Issue links marked ? are guessed from the branch name.\n",
         records.len(),
-        crate::usage::query::clock(now)
+        crate::usage::tz::clock(now)
     ));
     out
 }

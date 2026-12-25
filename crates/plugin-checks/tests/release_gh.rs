@@ -771,3 +771,95 @@ fn find_reports_an_open_or_merged_pull_request_from_the_app() {
     );
     assert!(!bad.status.success());
 }
+
+const CONTENTS: &str = "api repos/o/tap/contents/Formula/pbtop.rb?ref=release/v1.0.0";
+
+#[test]
+fn a_file_removed_from_the_checkout_is_deleted_in_the_commit() {
+    // Arrange
+    let gh = FakeGh::new(&[]);
+    let (work, head) = checkout(&gh);
+    fs::remove_file(work.join("Formula/pbtop.rb")).expect("remove");
+    gh.answer(&[
+        ("pr list *", 0, ""),
+        ("api repos/o/tap --jq .default_branch", 0, DEFAULT_BRANCH),
+        ("api repos/o/tap/git/ref/heads/main *", 0, &head_ref(&head)),
+        ("api repos/o/tap/git/ref/heads/release/v1.0.0", 1, NOT_FOUND),
+        ("api -X POST repos/o/tap/git/refs *", 0, ""),
+        ("api graphql *", 0, COMMIT),
+        ("api -X POST repos/o/tap/pulls *", 0, PULL),
+        ("pr merge 34 --repo o/tap --auto --squash", 0, ""),
+    ]);
+
+    // Act
+    let out = gh.run(&work, &PR_ARGS);
+    let input = fs::read_to_string(gh.dir.join("input.json")).expect("the commit payload");
+
+    // Assert
+    assert!(out.status.success(), "{}", text_of(&out));
+    let flat: String = input.split_whitespace().collect();
+    assert!(flat.contains(r#""additions":[]"#), "{input}");
+    assert!(
+        flat.contains(r#""deletions":[{"path":"Formula/pbtop.rb"}]"#),
+        "{input}"
+    );
+}
+
+/// An open pull request from the app, for a checkout that deletes the file.
+fn reuse_with(contents: (i32, &str)) -> (FakeGh, Output) {
+    let gh = FakeGh::new(&[]);
+    let (work, _) = checkout(&gh);
+    fs::remove_file(work.join("Formula/pbtop.rb")).expect("remove");
+    gh.answer(&[
+        ("api repos/o/tap --jq .default_branch", 0, DEFAULT_BRANCH),
+        (
+            "pr list * --state open *",
+            0,
+            r#"[{"number":12,"isCrossRepository":false}]"#,
+        ),
+        (CONTENTS, contents.0, contents.1),
+        ("pr merge 12 --repo o/tap --auto --squash", 0, ""),
+    ]);
+    let out = gh.run(&work, &PR_ARGS);
+    (gh, out)
+}
+
+#[test]
+fn an_open_pull_request_that_already_deletes_the_file_is_reused() {
+    // Act
+    let (gh, out) = reuse_with((1, NOT_FOUND));
+
+    // Assert
+    assert_eq!(text_of(&out), "pr=12\nstate=open\n");
+    assert!(gh.log().contains("pr merge 12"), "{}", gh.log());
+}
+
+#[test]
+fn an_open_pull_request_that_still_has_the_file_is_not_reused() {
+    // Act
+    let (gh, out) = reuse_with((0, r#"{"name":"pbtop.rb"}"#));
+
+    // Assert
+    assert!(!out.status.success());
+    assert!(
+        text_of(&out).contains("is still there"),
+        "{}",
+        text_of(&out)
+    );
+    assert!(!gh.log().contains("pr merge"), "{}", gh.log());
+}
+
+#[test]
+fn a_failed_read_of_a_deleted_file_stops_the_run() {
+    // Act
+    let (gh, out) = reuse_with((1, r#"{"message":"Bad","status":"502"}"#));
+
+    // Assert
+    assert!(!out.status.success());
+    assert!(
+        text_of(&out).contains("could not read Formula/pbtop.rb"),
+        "{}",
+        text_of(&out)
+    );
+    assert!(!gh.log().contains("pr merge"), "{}", gh.log());
+}

@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 /// Top-level files the manifest allows verbatim.
-const ALLOW_FILES: [&str; 16] = [
+const ALLOW_FILES: [&str; 15] = [
     ".gitignore",
     "CHANGELOG.md",
     "README.md",
@@ -26,7 +26,6 @@ const ALLOW_FILES: [&str; 16] = [
     "NOTICE-pbdoc",
     "justfile",
     "install.sh",
-    "install-pbtop.sh",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "SECURITY.md",

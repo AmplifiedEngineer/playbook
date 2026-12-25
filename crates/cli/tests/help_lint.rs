@@ -115,10 +115,7 @@ const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     ("setup.txt", &["setup", "init"]),
-    (
-        "launcher.txt",
-        &["cc", "ccd", "usage", "sessions", "skills"],
-    ),
+    ("launcher.txt", &["cc", "ccd", "sessions", "skills"]),
     (
         "config.txt",
         &["config", "effort", "mode", "memory", "state"],

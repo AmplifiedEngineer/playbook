@@ -400,13 +400,13 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_theme_value_in_the_config_file_falls_back_to_the_default_theme() {
-        let home = scratch_home("unknown-theme");
+    fn an_invalid_choice_in_the_config_file_falls_back_to_the_default() {
+        let home = scratch_home("unknown-choice");
         let file = home.join(".ae/playbook/config.json");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, r#"{"usage.theme": "solarized"}"#).unwrap();
-        let (value, _, ignored) = resolve_valid("usage.theme", &home, None).unwrap();
-        assert_eq!(value, Value::String("default".into()));
+        fs::write(&file, r#"{"routing.escalate": "sometimes"}"#).unwrap();
+        let (value, _, ignored) = resolve_valid("routing.escalate", &home, None).unwrap();
+        assert_eq!(value, Value::String("auto".into()));
         assert!(ignored.is_some());
     }
 

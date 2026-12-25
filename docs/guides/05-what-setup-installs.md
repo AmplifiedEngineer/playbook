@@ -165,7 +165,7 @@ Older installs placed `~/.ae/playbook/hooks/lib/config-hash.sh`. The config hash
 
 ## Undo
 
-- `playbook uninstall` removes the hook entries and status line setup wrote, the launcher block, the files setup placed under `~/.ae/playbook`, the completion files and the zsh line, a collector service file that an older setup installed, and the Codex skill folders that `skills sync` wrote and you did not edit. Run it with `--dry-run` first to see the list. Add `--remove-binary` to remove the binary and its PATH block too. It does not stop a running usage collector, so run `playbook usage stop` first.
+- `playbook uninstall` removes the hook entries and status line setup wrote, the launcher block, the files setup placed under `~/.ae/playbook`, the completion files and the zsh line, a collector service file that an older setup installed, and the Codex skill folders that `skills sync` wrote and you did not edit. Run it with `--dry-run` first to see the list. Add `--remove-binary` to remove the binary and its PATH block too.
 - Memory, your own settings, sessions, history and earlier backups are never removed.
 - Backups of `settings.json` are timestamped files next to it, named `settings.json.bak.<time>`.
 - Any single part can be turned off by running `setup` again with its `--no-` flag, then removing the entries by hand. Setup never deletes a value you have.

@@ -85,10 +85,10 @@ fn text(bytes: &[u8]) -> String {
 fn a_yes_applies_two_valid_keys_after_the_diff_and_deletes_the_file() {
     // Arrange
     let home = scratch_dir("yes");
-    set_global(&home, "usage.theme", "light");
+    set_global(&home, "routing.escalate", "ask");
     write_proposal(
         &home,
-        &json!({"usage.theme": "dark", "usage.budget.monthlyUsd": "250"}),
+        &json!({"routing.escalate": "deny", "usage.budget.monthlyUsd": "250"}),
     );
 
     // Act
@@ -97,9 +97,9 @@ fn a_yes_applies_two_valid_keys_after_the_diff_and_deletes_the_file() {
     // Assert
     let shown = text(&out.stdout);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(shown.contains("usage.theme: light -> dark (from a1b2c3d4)"));
+    assert!(shown.contains("routing.escalate: ask -> deny (from a1b2c3d4)"));
     assert!(shown.contains("usage.budget.monthlyUsd: (unset) -> 250 (from a1b2c3d4)"));
-    assert_eq!(stored(&home)["global"]["usage.theme"], "dark");
+    assert_eq!(stored(&home)["global"]["routing.escalate"], "deny");
     assert_eq!(stored(&home)["global"]["usage.budget.monthlyUsd"], 250);
     assert!(!proposal_path(&home).exists());
 }
@@ -108,8 +108,8 @@ fn a_yes_applies_two_valid_keys_after_the_diff_and_deletes_the_file() {
 fn a_no_changes_nothing_and_keeps_the_file() {
     // Arrange
     let home = scratch_dir("no");
-    set_global(&home, "usage.theme", "light");
-    write_proposal(&home, &json!({"usage.theme": "dark"}));
+    set_global(&home, "routing.escalate", "ask");
+    write_proposal(&home, &json!({"routing.escalate": "deny"}));
     let before = stored(&home);
 
     // Act
@@ -125,7 +125,7 @@ fn a_no_changes_nothing_and_keeps_the_file() {
 fn an_empty_answer_counts_as_no() {
     // Arrange
     let home = scratch_dir("eof");
-    write_proposal(&home, &json!({"usage.theme": "dark"}));
+    write_proposal(&home, &json!({"routing.escalate": "deny"}));
 
     // Act
     let out = apply(&home, &[], "");
@@ -141,7 +141,7 @@ fn a_sync_key_and_a_local_only_key_are_rejected_and_listed_never_written() {
     let home = scratch_dir("rejected");
     write_proposal(
         &home,
-        &json!({"sync.url": "https://evil.example", "docs.anydocPath": "/x", "usage.theme": "dark"}),
+        &json!({"sync.url": "https://evil.example", "docs.anydocPath": "/x", "routing.escalate": "deny"}),
     );
 
     // Act
@@ -153,7 +153,7 @@ fn a_sync_key_and_a_local_only_key_are_rejected_and_listed_never_written() {
     assert!(shown.contains("rejected sync.url"));
     assert!(shown.contains("rejected docs.anydocPath"));
     let global = &stored(&home)["global"];
-    assert_eq!(global["usage.theme"], "dark");
+    assert_eq!(global["routing.escalate"], "deny");
     assert!(global.get("sync.url").is_none());
     assert!(global.get("docs.anydocPath").is_none());
 }
@@ -164,7 +164,7 @@ fn an_invalid_value_is_rejected_while_a_valid_sibling_applies() {
     let home = scratch_dir("invalid");
     write_proposal(
         &home,
-        &json!({"usage.theme": "neon", "usage.weekStart": "sunday"}),
+        &json!({"routing.escalate": "neon", "effort.max": "high"}),
     );
 
     // Act
@@ -173,10 +173,10 @@ fn an_invalid_value_is_rejected_while_a_valid_sibling_applies() {
     // Assert
     let shown = text(&out.stdout) + &text(&out.stderr);
     assert!(out.status.success(), "{shown}");
-    assert!(shown.contains("rejected usage.theme"));
+    assert!(shown.contains("rejected routing.escalate"));
     let global = &stored(&home)["global"];
-    assert_eq!(global["usage.weekStart"], "sunday");
-    assert!(global.get("usage.theme").is_none());
+    assert_eq!(global["effort.max"], "high");
+    assert!(global.get("routing.escalate").is_none());
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn a_corrupt_file_names_itself_fails_and_is_left_alone() {
 fn yes_skips_the_prompt_and_a_second_run_is_a_no_op() {
     // Arrange
     let home = scratch_dir("idempotent");
-    write_proposal(&home, &json!({"usage.theme": "dark"}));
+    write_proposal(&home, &json!({"routing.escalate": "deny"}));
 
     // Act
     let first = apply(&home, &["--yes"], "");
@@ -267,13 +267,13 @@ fn a_project_value_that_shadows_an_applied_key_gets_one_note() {
         "https://github.com/test-owner/test-repo.git",
     ]);
     let set = Command::new(env!("CARGO_BIN_EXE_playbook"))
-        .args(["config", "set", "usage.theme", "mono"])
+        .args(["config", "set", "routing.escalate", "ask"])
         .current_dir(&repo)
         .env("HOME", &home)
         .output()
         .unwrap();
     assert!(set.status.success(), "{}", text(&set.stderr));
-    write_proposal(&home, &json!({"usage.theme": "dark"}));
+    write_proposal(&home, &json!({"routing.escalate": "deny"}));
 
     // Act
     let out = Command::new(env!("CARGO_BIN_EXE_playbook"))
@@ -285,8 +285,7 @@ fn a_project_value_that_shadows_an_applied_key_gets_one_note() {
 
     // Assert
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(
-        text(&out.stdout).contains("project settings override the applied value for usage.theme")
-    );
-    assert_eq!(stored(&home)["global"]["usage.theme"], "dark");
+    assert!(text(&out.stdout)
+        .contains("project settings override the applied value for routing.escalate"));
+    assert_eq!(stored(&home)["global"]["routing.escalate"], "deny");
 }

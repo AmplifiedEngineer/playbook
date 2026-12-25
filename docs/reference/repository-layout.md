@@ -8,7 +8,7 @@ The Rust code is a Cargo workspace under `crates/`:
 - `common`
 - `code`
 - `code-bench`: a dev-only benchmark for the code index (corpus and metrics, with a gate). The shipped binary does not depend on it.
-- `telemetry`: the `playbook-telemetry` package, which builds `pbtop`.
+- `telemetry`: the `playbook-telemetry` package: prices, limits and time zones for the status line.
 - `data`
 - `pbdoc`: the offline document to Markdown converter that ships next to `playbook`.
 - `pbsync`: the opt-in usage sync helper, with the Turso HTTP transport. Users run it as `playbook sync`.

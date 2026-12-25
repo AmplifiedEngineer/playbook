@@ -21,7 +21,7 @@ This is a Cargo workspace. The skills, commands and agents live in `plugins/play
 | `crates/plugin-checks` | `playbook-plugin-checks` | tests that read `plugins/playbook`: prose, structure and policy table |
 | `crates/common` | `playbook-common` | shared helpers: paths, git, sqlite, atomic files |
 | `crates/code` | `playbook-code` | the code index, search, symbols and references |
-| `crates/telemetry` | `playbook-telemetry` | the Agent Budget Dashboard, with the `pbtop` binary |
+| `crates/telemetry` | `playbook-telemetry` | the usage code the status line reads: prices, limits and time zones |
 | `crates/data` | `playbook-data` | shared storage (data folder, `config.db`, `memory.db`) |
 | `crates/pbsync` | `pbsync` | the opt-in usage sync helper that `playbook sync` runs: the Turso SQL-over-HTTP transport and token handling |
 | `crates/store` | `playbook-store` | the shim over the SQLite engine, with the busy-retry helpers |
@@ -74,7 +74,7 @@ A shared `CARGO_TARGET_DIR` makes parallel builds wait on cargo's build lock. `s
 
 ### Releases
 
-`vX.Y.Z` releases the `playbook` binary, the plugin and `pbtop` together, with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). The `release` workflow does every step ([ADR-0039](docs/adr/0039-release-workflow.md)):
+`vX.Y.Z` releases the `playbook` binary, and the plugin together, with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). The `release` workflow does every step ([ADR-0039](docs/adr/0039-release-workflow.md)):
 
 ```bash
 gh workflow run release.yml -f bump=patch -f dry_run=true   # rehearse

@@ -164,12 +164,6 @@ fn real_main() {
         eprintln!("{line}");
     }
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    // The `pbtop` link of the Homebrew formula is the standalone dashboard,
-    // without playbook's host, as the separate `pbtop` binary runs.
-    if playbook::fastpath::invoked_as_pbtop(&args) {
-        playbook::usage::cli::main();
-        return;
-    }
     // Copy state keyed by an old org name to the current one, once.
     let _ = playbook::common::org_state::migrate(&playbook::common::paths::playbook_root());
     playbook::usage_host::install();
@@ -957,39 +951,6 @@ fn real_main() {
                 }
             }
         },
-        Command::Usage {
-            sub,
-            json,
-            summary,
-            range,
-            account,
-            utc,
-            local,
-        } => {
-            usage::tz::init(match (utc, local) {
-                (true, _) => Some(usage::tz::Zone::Utc),
-                (_, true) => Some(usage::tz::Zone::Local),
-                _ => None,
-            });
-            let paths = usage::run::Paths::real();
-            let opts = usage::entry::Opts {
-                json,
-                summary,
-                range,
-                account,
-            };
-            match usage::entry::run(sub, &opts, &paths, usage::entry::interactive()) {
-                Ok(output) => {
-                    if !output.is_empty() {
-                        println!("{}", output.trim_end());
-                    }
-                }
-                Err(err) => {
-                    eprintln!("usage: {err}");
-                    std::process::exit(1);
-                }
-            }
-        }
         Command::Code { sub } => match playbook::code::run(sub, &playbook::code::Env::real()) {
             Ok(output) => print!("{output}"),
             Err(err) => {

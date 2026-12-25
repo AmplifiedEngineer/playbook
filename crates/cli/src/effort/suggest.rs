@@ -544,7 +544,7 @@ pub fn run(
         root.ok_or("no plugin root found: run `playbook path plugin-root` to see what was tried")?;
     if !db_path.is_file() {
         return Err(format!(
-            "no usage store at {}: run `playbook usage --summary` once to create it",
+            "no usage store at {}: it fills as you use Claude Code",
             db_path.display()
         ));
     }

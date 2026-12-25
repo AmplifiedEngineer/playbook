@@ -4,9 +4,7 @@
 //! Guards the pictures under `docs/images`: each file and the folder stay
 //! small, every image in `README.md` and `docs/` has alt text, every picture
 //! is used by a page, and no SVG holds a path or an address that names a
-//! person or a machine. The pbtop captures come from fake sample data and a
-//! fixed clock (`crates/telemetry/src/tui/screenshot.rs`), so a hit here means
-//! real data leaked in.
+//! person or a machine.
 
 use std::fs;
 use std::path::{Path, PathBuf};

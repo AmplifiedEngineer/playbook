@@ -43,7 +43,7 @@ A hook that fails or cannot read its input allows the call. Only the hooks marke
 
 ## Usage tracking and auto mode
 
-The usage store is filled by `playbook usage` itself and from telemetry by `playbook usage collect`. See [usage telemetry privacy](../internals/04-usage-dashboard.md#telemetry-privacy). These hooks keep per-session counters and enforce the spend cap in `auto` mode.
+These hooks keep per-session counters and enforce the spend cap in `auto` mode.
 
 | Event | Matcher | Command | What it does | Can block or change | Reads and writes | Turn off |
 | :- | :- | :- | :- | :- | :- | :- |

@@ -130,7 +130,14 @@ mod tests {
     fn values_hold_only_set_global_shared_keys() {
         // Arrange
         let home = scratch_home("values");
-        set(Tier::Global, "usage.theme", &json!("dark"), &home, None).unwrap();
+        set(
+            Tier::Global,
+            "routing.escalate",
+            &json!("deny"),
+            &home,
+            None,
+        )
+        .unwrap();
         set(
             Tier::Global,
             "auto.budget.mainUsd",
@@ -156,7 +163,7 @@ mod tests {
         let doc = read(&home, VALUES_FILE);
         assert_eq!(
             doc,
-            json!({ "values": { "usage.theme": "dark", "auto.budget.mainUsd": "150" } })
+            json!({ "values": { "routing.escalate": "deny", "auto.budget.mainUsd": "150" } })
         );
     }
 
@@ -164,12 +171,19 @@ mod tests {
     fn a_removed_value_leaves_the_values_file_on_refresh() {
         // Arrange
         let home = scratch_home("removed");
-        set(Tier::Global, "usage.theme", &json!("dark"), &home, None).unwrap();
+        set(
+            Tier::Global,
+            "routing.escalate",
+            &json!("deny"),
+            &home,
+            None,
+        )
+        .unwrap();
         write_sync_files(&home).unwrap();
         let root = crate::common::paths::playbook_root_from(&home);
         store::open(&root)
             .unwrap()
-            .execute("DELETE FROM config WHERE key = 'usage.theme'", [])
+            .execute("DELETE FROM config WHERE key = 'routing.escalate'", [])
             .unwrap();
 
         // Act
@@ -191,7 +205,14 @@ mod tests {
             None,
         )
         .unwrap();
-        set(Tier::Global, "usage.theme", &json!("dark"), &home, None).unwrap();
+        set(
+            Tier::Global,
+            "routing.escalate",
+            &json!("deny"),
+            &home,
+            None,
+        )
+        .unwrap();
 
         // Act
         write_sync_files(&home).expect("write should succeed");
