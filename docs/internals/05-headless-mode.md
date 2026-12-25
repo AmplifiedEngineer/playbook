@@ -27,7 +27,7 @@ All run with `CI=true`, stdin from `/dev/null`, and an empty `HOME`.
 | `pr prepare --help` | yes | exit 0, so a caller can detect support |
 | `setup` | yes | no prompt; second run changes nothing; with no plugin root it wires hooks and skips the rest |
 
-Nothing needed anything from `~/.claude` except `setup`, which writes `~/.claude/settings.json`. State created under an empty `HOME`: `data/` (`config.db`, `usage.db`, and `data/gate/<owner>/<repo>/<worktree>.db` for the gate), `runtime/` (handoffs, session folders, `session-start.log`), and `memory/`.
+Nothing needed anything from `~/.claude` except `setup`, which writes `~/.claude/settings.json`. State created under an empty `HOME`: `data/` (`config.db`, `playbook.db`, and `data/gate/<owner>/<repo>/<worktree>.db` for the gate), `runtime/` (handoffs, session folders, `session-start.log`), and `memory/`.
 
 ## Running Claude headless
 

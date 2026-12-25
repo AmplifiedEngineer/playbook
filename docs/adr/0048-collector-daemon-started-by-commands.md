@@ -1,6 +1,6 @@
 # ADR-0048: Start the Usage Collector From Playbook Commands and Keep It Running
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0067](0067-remove-the-usage-feature.md). Before that: Accepted
 - **Date created:** 2026-10-19
 - **Date modified:** 2026-10-20
 - **Supersedes:** [ADR 0043](0043-collector-service-in-setup.md), which kept the collector alive with a launchd agent or a systemd user unit that setup installed.

@@ -23,11 +23,11 @@ Each file here records one decision and why it was made. A decision can have a b
 | [0017](0017-per-component-effort-ceilings.md) | Per-component effort ceilings | Accepted | 2026-10-09 |
 | [0018](0018-tls-platform-verifier-not-adopted.md) | Keep the bundled root certificates, do not adopt the TLS platform verifier yet | Accepted | 2026-10-09 |
 | [0019](0019-pr-stack-review.md) | Review a whole pull request stack with shared context | Accepted | 2026-10-09 |
-| [0020](0020-usage-terminal-ui.md) | A terminal UI for `playbook usage`, with ratatui and crossterm | Accepted, amended | 2026-10-10 |
+| [0020](0020-usage-terminal-ui.md) | A terminal UI for `playbook usage`, with ratatui and crossterm | Superseded by 0067 | 2026-10-10 |
 | [0021](0021-reviewer-at-opus-medium.md) | Ship the reviewer agent at Opus medium | Accepted | 2026-10-10 |
-| [0022](0022-effort-auto-tune-from-evidence.md) | Tune effort from local evidence, in three stages | Accepted | 2026-10-10 |
+| [0022](0022-effort-auto-tune-from-evidence.md) | Tune effort from local evidence, in three stages | Accepted, amended by 0067 | 2026-10-10 |
 | [0023](0023-commands-at-medium.md) | Ship the Opus and Sonnet commands at medium | Accepted | 2026-10-11 |
-| [0024](0024-session-management-view-and-lifecycle.md) | Session management view with a derived record and suggest first lifecycle | Accepted | 2026-10-11 |
+| [0024](0024-session-management-view-and-lifecycle.md) | Session management view with a derived record and suggest first lifecycle | Accepted, amended by 0067 | 2026-10-11 |
 | [0025](0025-self-improving-playbook.md) | A self improving playbook proposes config patches behind a staged trust ladder | Proposed, amended on 2026-10-21 | 2026-10-11 |
 | [0026](0026-local-code-index-in-the-binary.md) | Ship a local code index in the binary, accepting about 5 MB of size | Accepted | 2026-10-12 |
 | [0027](0027-anydoc-as-optional-local-tool.md) | Use anydoc as an optional local tool found on PATH, never vendored | Superseded by 0051 | 2026-10-12 |
@@ -36,22 +36,22 @@ Each file here records one decision and why it was made. A decision can have a b
 | [0030](0030-skills-and-commands-in-their-own-repo.md) | Keep the skills, commands and agents in their own repository | Accepted, partly superseded by 0031 and 0032 | 2026-10-13 |
 | [0031](0031-hooks-in-settings-json.md) | Put the hooks in settings.json | Accepted, amended by 0034 | 2026-10-14 |
 | [0032](0032-plugin-in-the-playbook-repo.md) | Keep the plugin in the playbook repository | Accepted, amended by 0037, partly superseded by 0038 | 2026-10-14 |
-| [0033](0033-telemetry-on-by-default.md) | Turn Claude Code telemetry on by default at install | Accepted, amended by 0044 | 2026-10-15 |
+| [0033](0033-telemetry-on-by-default.md) | Turn Claude Code telemetry on by default at install | Superseded by 0067 | 2026-10-15 |
 | [0034](0034-self-healing-upgrades.md) | One plugin root resolver and migrations between versions | Accepted, amended by 0037, 0038, 0042, 0044 and 0046 | 2026-10-15 |
 | [0035](0035-breaking-change-notices.md) | Breaking change notices on every update channel | Superseded by 0037 | 2026-10-15 |
 | [0036](0036-release-check-and-automatic-updates.md) | A release check and automatic updates | Accepted, amended by 0037 | 2026-10-15 |
 | [0037](0037-release-notes-from-conventional-commits.md) | Release notes built from Conventional Commits | Accepted, amended by 0038, 0039 and 0047 | 2026-10-16 |
-| [0038](0038-one-release-line.md) | One release line for the binary and the plugin | Accepted, amended by 0041 | 2026-10-16 |
-| [0039](0039-release-workflow.md) | A release workflow that runs every step | Accepted, amended by 0041, 0046 and on 2026-10-17 | 2026-10-16 |
+| [0038](0038-one-release-line.md) | One release line for the binary and the plugin | Accepted, amended by 0041 and 0067 | 2026-10-16 |
+| [0039](0039-release-workflow.md) | A release workflow that runs every step | Accepted, amended by 0041, 0046, 0067 and on 2026-10-17 | 2026-10-16 |
 | [0040](0040-rename-init-to-setup.md) | Rename `playbook init` to `playbook setup` and keep `init` as a deprecated name | Accepted, amended by 0044 | 2026-10-16 |
-| [0041](0041-retire-playbook-telemetry.md) | Retire the `playbook-telemetry` binary and formula, and keep `pbtop` | Accepted, amended by 0043, 0047 and 0048 | 2026-10-16 |
+| [0041](0041-retire-playbook-telemetry.md) | Retire the `playbook-telemetry` binary and formula, and keep `pbtop` | Superseded by 0067 | 2026-10-16 |
 | [0042](0042-attribution-off-in-setup.md) | Turn off Claude Code attribution in setup | Accepted, amended by 0044 and on 2026-10-19 | 2026-10-17 |
 | [0043](0043-collector-service-in-setup.md) | Keep the usage collector running with a per-user service | Superseded by 0048 | 2026-10-17 |
 | [0044](0044-drop-the-shell-launcher.md) | Drop the shell launcher and turn every setup part on with `--yes` | Accepted, amended on 2026-10-19 and by 0048 | 2026-10-18 |
 | [0045](0045-rm-guard-roots-and-parser.md) | Read rm commands as real words and build in the safe roots (cut down 2026-10-19) | Accepted | 2026-10-18 |
 | [0046](0046-migrations-by-release-version.md) | Attach each migration to the release that introduced it | Accepted, amended on 2026-10-19 and by 0048 | 2026-10-18 |
 | [0047](0047-repo-tidy.md) | Tidy the repo root, the settings seed and the leftovers | Accepted, amended on 2026-10-20 | 2026-10-19 |
-| [0048](0048-collector-daemon-started-by-commands.md) | Start the usage collector from playbook commands and keep it running | Accepted | 2026-10-19 |
+| [0048](0048-collector-daemon-started-by-commands.md) | Start the usage collector from playbook commands and keep it running | Superseded by 0067 | 2026-10-19 |
 | [0049](0049-spend-limit-credential-access.md) | Read the Claude Code login token to fetch the server spend limit | Superseded by 0050 | 2026-10-20 |
 | [0050](0050-limits-from-claude-data-not-the-login-token.md) | Derive usage limits from Claude Code's own data, not the login token | Accepted | 2026-10-20 |
 | [0051](0051-bundle-anydoc-as-pbdoc-helper.md) | Bundle the anydoc converter as the pbdoc helper | Accepted | 2026-10-21 |
@@ -64,9 +64,10 @@ Each file here records one decision and why it was made. A decision can have a b
 | [0058](0058-answer-symbol-questions-with-language-servers.md) | Answer Symbol Questions With Language Servers, One Per Call, Behind a Trust Gate | Superseded by 0060 | 2026-10-21 |
 | [0059](0059-tombstone-format.md) | Tombstone format for on disk state | Accepted | 2026-11-05 |
 | [0060](0060-use-tree-sitter-only-for-the-code-index.md) | Answer Code Questions From the Tree-sitter Index Only, With a Precision and Recall Gate | Accepted | 2026-11-06 |
-| [0061](0061-opt-in-usage-sync.md) | Sync Usage Between One User's Computers Only When the User Turns It On | Accepted | 2026-11-07 |
+| [0061](0061-opt-in-usage-sync.md) | Sync Usage Between One User's Computers Only When the User Turns It On | Superseded by 0067 | 2026-11-07 |
 | [0062](0062-playbook-bridges-the-ae-skills.md) | Playbook Bridges the Independent ae Skills With Hidden Markers | Accepted | 2026-11-20 |
 | [0063](0063-config-root-under-ae.md) | Keep Playbook's Files Under `~/.config/ae/playbook` | Superseded by 0066 | 2026-12-02 |
 | [0064](0064-hook-commands-name-the-binary-by-full-folder.md) | Hook Commands Name the Binary by Its Full Folder | Accepted | 2026-12-03 |
 | [0065](0065-install-is-a-binary-command-behind-a-bootstrap.md) | `playbook install` Is a Binary Command Behind a Bootstrap | Accepted | 2026-12-03 |
 | [0066](0066-config-root-under-home-ae.md) | Keep Playbook's Files Under `~/.ae/playbook` | Accepted | 2026-12-11 |
+| [0067](0067-remove-the-usage-feature.md) | Remove the Usage Feature | Accepted | 2026-12-26 |

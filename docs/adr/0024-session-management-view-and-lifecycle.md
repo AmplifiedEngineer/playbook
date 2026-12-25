@@ -1,6 +1,6 @@
 # ADR-0024: A Session Management View With a Derived Record and a Suggest-First Lifecycle
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [ADR 0067](0067-remove-the-usage-feature.md): the session list comes from the session rows in `playbook.db`.
 - **Date created:** 2026-10-11
 - **Date modified:** 2026-11-04
 
