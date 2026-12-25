@@ -3,33 +3,25 @@
 # Secret-scanning gate. GitHub's native secret scanning isn't available
 # on free-tier private repos; betterleaks fills that gap. MIT-licensed
 # successor to gitleaks (same author + team, no org-license required).
-# Scans every PR, every push to main, and the full git history on a
-# weekly cron. Binary is downloaded from the upstream GitHub release
-# and verified against the SHA256 hardcoded below before extraction.
+# Scans the full git history on each run. Binary is downloaded from the
+# upstream GitHub release and verified against the SHA256 hardcoded below
+# before extraction.
 
 name: betterleaks
 
 on:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "0 3 * * 1"  # weekly Monday 03:00 UTC
-  workflow_dispatch:
+  # rust-ci.yml calls it, behind its gates.
+  workflow_call:
 
 permissions: {}
 
-concurrency:
-  group: betterleaks-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # Job key is deliberately NOT `scan`: osv-scan.yml uses that key, and
-  # two check runs with the same name make a ruleset's required `scan`
-  # context ambiguous (either one satisfies it). Keep this key unique.
   betterleaks:
     name: betterleaks
     runs-on: ubuntu-latest
+    concurrency:
+      group: betterleaks-${{ github.run_id }}
+      cancel-in-progress: false
     # timeout-minutes: max(5, 3x slowest success seen); a hung job fails fast.
     timeout-minutes: 5
     permissions:

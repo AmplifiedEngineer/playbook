@@ -31,7 +31,7 @@ TIMEOUT_STEP_CONCLUSION='cancelled'
 SETUP_STEP_PATTERNS='set up job|initialize containers|run step-security/harden-runner*|harden runner*|run actions/checkout*|checkout*|run actions/setup-*|set up *|run actions/cache*|run actions/download-artifact*|download*|restore cache*'
 # Step names (lowercased) of a job that only reports on other jobs. Such a job
 # fails for whatever reason the others did, so it does not count either way.
-GATE_STEP_PATTERNS='require the * jobs to succeed'
+GATE_STEP_PATTERNS='require the * jobs to succeed|run amplifiedengineer/workflows/ci/gate@*'
 CANCELLED_RUN='cancelled'
 EXIT_RERUN=0
 EXIT_SKIP=1

@@ -12,40 +12,22 @@
 name: osv-scan
 
 on:
-  pull_request:
-    # A docs-only pull request cannot change a dependency, and the scan is
-    # not a required check, so it is skipped there. The push to main, the
-    # weekly run and a manual run still scan everything. The patterns match
-    # the docs-only rule in rust-ci.yml and shell-ci.yml. Change all three
-    # together.
-    paths-ignore:
-      - "docs/**/*.md"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "CODE_OF_CONDUCT.md"
-      - "CHANGELOG.md"
-  push:
-    branches: [main]
-  schedule:
-    - cron: "0 4 * * 1"  # weekly Monday 04:00 UTC
-  workflow_dispatch:
+  # rust-ci.yml calls it, behind its gates.
+  workflow_call:
 
 permissions: {}
-
-concurrency:
-  group: osv-scan-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   scan:
     name: scan
     runs-on: ubuntu-latest
+    concurrency:
+      group: osv-scan-${{ github.run_id }}
+      cancel-in-progress: false
     # timeout-minutes: max(5, 3x slowest success seen); a hung job fails fast.
     timeout-minutes: 5
     permissions:
       contents: read
-      security-events: write  # upload SARIF
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:

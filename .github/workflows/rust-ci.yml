@@ -1,16 +1,21 @@
 # SPDX-FileCopyrightText: 2026 Igor Santos
 # SPDX-License-Identifier: Apache-2.0
 #
-# CI gate for the Rust binary. Pull requests, the merge queue and pushes to
-# main build and test on Linux. macOS builds and tests in the daily run, on a
-# manual run, on the release pull request (branch release/v*), and in every
-# release: release.yml calls this workflow with the commit it is about to tag,
-# and the release stops when macOS is red. Testing the release pull request
-# keeps a macOS break from reaching main inside a version bump, where the
-# release could not move past it.
+# The CI of this repository. It ends in two gates with fixed names:
 #
-# A job added below also runs in every release gate unless its `if` has
-# `!inputs.ref`, and a red one stops the release.
+#   pr-gate       required to merge. It covers the lint, shell, secret, license
+#                 and workflow checks. The tests are advisory on a pull request.
+#   release-gate  required for a v tag, on the tagged commit of main. It covers
+#                 every job, macOS and Windows included, and a skipped job
+#                 fails it.
+#
+# Pull requests and the merge queue build and test on Linux. Pushes to main,
+# the daily run, a manual run and the release pull request (branch release/v*)
+# add macOS. release.yml also calls this workflow with the commit it is about
+# to tag, and that run has the macOS lane alone.
+#
+# A new job goes in the `needs` of release-gate, and of pr-gate when it is
+# fast. Give it `!inputs.ref` in its `if`, or it also runs in that call.
 #
 # Validates:
 #   - cargo fmt --all --check
@@ -29,8 +34,8 @@ on:
   merge_group:
   push:
     branches: [main]
-  # Daily full matrix on main, macOS included. Pull requests and the merge
-  # queue run Linux only, so this catches a platform-only break within a day.
+  # Daily full matrix on main. It catches a break that comes with no commit,
+  # such as a new runner image.
   schedule:
     - cron: "17 5 * * *"
   # The full matrix on demand, macOS included.
@@ -59,10 +64,9 @@ env:
 # A release gate gets a group per commit, and the daily and manual runs groups
 # of their own, so none of them waits behind or cancels a push to main.
 concurrency:
-  group: rust-ci-${{ inputs.ref && format('gate-{0}', inputs.ref) || (github.event_name == 'schedule' && 'schedule') || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref)) || github.ref }}
-  # Only a newer pull request or queue run cancels an older one. A push to
-  # main saves the cargo cache, and back-to-back merges were cancelling it
-  # before the save step.
+  group: rust-ci-${{ inputs.ref && format('gate-{0}', inputs.ref) || (github.event_name == 'schedule' && 'schedule') || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref)) || (github.event_name == 'push' && github.sha) || github.ref }}
+  # Only a newer pull request or queue run cancels an older one. Each push to
+  # main has its own group, so every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
@@ -108,15 +112,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MG_BASE: ${{ github.event.merge_group.base_sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          # The docs-only pattern below is also kept in shell-ci.yml and in the
-          # paths-ignore list of osv-scan.yml. Change all three together.
           docs_only=false
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
             merge_group) base="$MG_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
+            # A push to main runs everything. A light run after a red commit
+            # would turn release-gate green with the break still in main.
             *) base="" ;;
           esac
           if [ -n "$base" ] && [ "${base#0000000}" = "$base" ] \
@@ -157,10 +159,9 @@ jobs:
 
   # Builds and runs the tests. build-test below waits for this job and for
   # lint, so a slow lint step never delays the tests. The macOS leg always
-  # reports, because "build-test (macos-latest)" is a required check through
-  # build-test. It builds and tests on the daily run, a manual run, the
-  # release pull request and a release gate (a call from release.yml, whose
-  # event is workflow_dispatch). Anywhere else it skips its steps on a Linux
+  # reports. It builds and tests on a push to main, the daily run, a manual
+  # run, the release pull request and a release gate (a call from release.yml,
+  # whose event is workflow_dispatch). Anywhere else it skips its steps on a Linux
   # runner, so it costs no macOS runner. The check name comes from the matrix
   # value, never the runner. A release gate runs the macOS leg alone.
   test:
@@ -176,7 +177,7 @@ jobs:
     # turn a required check into a skipped one.
     if: ${{ !cancelled() }}
     # The macOS condition here and in LANE below must stay the same.
-    runs-on: ${{ (matrix.os == 'macos-latest' && !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '')) && 'ubuntu-latest' || matrix.os }}
+    runs-on: ${{ (matrix.os == 'macos-latest' && !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '')) && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -188,11 +189,10 @@ jobs:
       # Whether this leg builds and tests. Each step below checks it. The
       # macOS condition matches runs-on above and reads only the event, and
       # a missing docs_only output counts as not docs-only, so it fails open.
-      LANE: ${{ needs.changes.outputs.docs_only != 'true' && (matrix.os != 'macos-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '') }}
+      LANE: ${{ needs.changes.outputs.docs_only != 'true' && (matrix.os != 'macos-latest' || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '') }}
       # Whether this leg saves the cargo cache: Linux after a push to main,
-      # macOS after a daily or manual run on main, the runs that build it
-      # there. A release gate never saves, so it does not slow the release.
-      SAVE_CACHE: ${{ (github.event_name == 'push' && matrix.os == 'ubuntu-latest' && matrix.shard == '1/2') || (matrix.os == 'macos-latest' && github.ref == 'refs/heads/main' && (inputs.ref || '') == '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) }}
+          # macOS after a push, daily or manual run on main.      # there. A release gate never saves, so it does not slow the release.
+      SAVE_CACHE: ${{ (github.event_name == 'push' && matrix.os == 'ubuntu-latest' && matrix.shard == '1/2') || (matrix.os == 'macos-latest' && github.ref == 'refs/heads/main' && (inputs.ref || '') == '' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) }}
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         # Linux-only action; it self-skips on macOS with a confusing warning
@@ -408,7 +408,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     # The macOS condition here and in LANE below must stay the same as in test.
-    runs-on: ${{ (matrix.os == 'macos-latest' && !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '')) && 'ubuntu-latest' || matrix.os }}
+    runs-on: ${{ (matrix.os == 'macos-latest' && !(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '')) && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -416,7 +416,7 @@ jobs:
       # Whether this leg lints. Each step below checks it. It must match LANE
       # in the test job. The macOS condition matches runs-on above and reads only the event, and
       # a missing docs_only output counts as not docs-only, so it fails open.
-      LANE: ${{ needs.changes.outputs.docs_only != 'true' && (matrix.os != 'macos-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '') }}
+      LANE: ${{ needs.changes.outputs.docs_only != 'true' && (matrix.os != 'macos-latest' || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/v') || (inputs.ref || '') != '') }}
       # Single source of truth for the cache key and the install command
       # below, so they can't drift apart. Bump deliberately, not implicitly.
       CARGO_AUDIT_VERSION: "0.22.2"
@@ -614,9 +614,8 @@ jobs:
           echo "test: $TEST_RESULT, lint: $LINT_RESULT"
           [ "$TEST_RESULT" = success ] && [ "$LINT_RESULT" = success ]
 
-  # Runs the completion scripts in real bash, zsh and fish. Non-required by
-  # design, and skipped in a release gate (`!inputs.ref`) so a flaky or newly
-  # broken shell test can never stop a release.
+  # Runs the completion scripts in real bash, zsh and fish. Advisory on a pull
+  # request, required by release-gate.
   shell-tests:
     name: shell-tests
     needs: changes
@@ -1179,3 +1178,103 @@ jobs:
           echo "VERDICT: PASS" | (cd "$work" && "$bin" gate record smoke-test ci fact-check - --source "$work/source.txt")
           (cd "$work" && "$bin" gate check smoke-test ci fact-check --source "$work/source.txt")
           echo "gate record/check round-tripped a real PASS through rusqlite on $TARGET"
+
+  # A missing macOS runner must not hold a merge, so macOS is a job of its own.
+  shell:
+    name: shell
+    needs: changes
+    # Fail open, like the jobs above.
+    if: ${{ !cancelled() && !inputs.ref }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/shell-ci.yml
+    with:
+      os: ubuntu-latest
+      docs_only: ${{ needs.changes.outputs.docs_only == 'true' }}
+
+  shell-macos:
+    name: shell-macos
+    needs: changes
+    # Fail open, like the jobs above.
+    if: ${{ !cancelled() && !inputs.ref }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/shell-ci.yml
+    with:
+      os: macos-latest
+      docs_only: ${{ needs.changes.outputs.docs_only == 'true' }}
+
+  betterleaks:
+    name: betterleaks
+    if: ${{ !inputs.ref }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/betterleaks.yml
+
+  license:
+    name: license
+    if: ${{ !inputs.ref }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/license.yml
+
+  osv-scan:
+    name: osv-scan
+    if: ${{ !inputs.ref }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/osv-scan.yml
+
+  zizmor:
+    name: zizmor
+    if: ${{ !inputs.ref }}
+    permissions:
+      contents: read
+    uses: AmplifiedEngineer/workflows/.github/workflows/zizmor.yml@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+
+  # Both gates need always(): a failed job would skip them, and GitHub counts a
+  # skipped check as passed.
+  pr-gate:
+    name: pr-gate
+    if: ${{ always() && !inputs.ref }}
+    needs:
+      - lint
+      - docs-checks
+      - shell
+      - betterleaks
+      - license
+      - zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/gate@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow-skipped: "true"
+
+  # Off main it has another name, so a tag never counts a pull request result.
+  release-gate:
+    name: ${{ github.ref == 'refs/heads/main' && 'release-gate' || 'release-gate (preview)' }}
+    if: ${{ always() && !inputs.ref }}
+    needs:
+      - changes
+      - build-test
+      - shell-tests
+      - shell
+      - shell-macos
+      - windows-check
+      - windows-smoke
+      - container-smoke
+      - betterleaks
+      - license
+      - osv-scan
+      - zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/gate@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow-skipped: ${{ github.ref != 'refs/heads/main' }}

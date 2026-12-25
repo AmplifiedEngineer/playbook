@@ -45,9 +45,9 @@ jobs:
       # this workflow, release (a publish must not repeat on its own),
       # auto-update-pr, dependabot-auto-merge, lock, stale and scorecard.
       WATCHED: >-
-        betterleaks,breaking-changes,CLA & DCO,PR Quality Gate,commit-message-guard,
-        Commit Lint,Dependency Review,docs-links,intents-contract,license,osv-scan,
-        plugin-guards,rust-ci,shell-ci,zizmor
+        breaking-changes,CLA & DCO,PR Quality Gate,commit-message-guard,
+        Commit Lint,Dependency Review,docs-links,intents-contract,plugin-guards,
+        rust-ci
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
