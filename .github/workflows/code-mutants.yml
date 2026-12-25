@@ -5,9 +5,8 @@
 # outcomes, then `code-bench mutants` compares the score with the floor in
 # crates/code-bench/data/floor.json, in integer basis points. Runs on a
 # schedule and on demand only, never on a pull request, and stays off until
-# the repository variable CODE_CI_PILOT_GATE_RAN is "true". The owner sets it
-# after the benchmark pilot gate has run once, then commits the first score
-# as the floor.
+# the repository variable CODE_MUTANTS_ENABLED is "true". After the first run
+# the owner commits its score as the floor.
 
 name: code-mutants
 
@@ -30,7 +29,7 @@ env:
 jobs:
   mutants:
     name: mutants
-    if: vars.CODE_CI_PILOT_GATE_RAN == 'true'
+    if: vars.CODE_MUTANTS_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
