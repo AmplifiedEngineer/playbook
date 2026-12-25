@@ -34,7 +34,7 @@ pub const RETIRED_ATTRIBUTION_MIGRATION: &str = "attribution-off";
 /// Slugs taken out of the registry. A record row or pending id under one
 /// loads and is ignored. A retired slug is never given to a new migration,
 /// because old applied rows would mark that one as already run.
-pub const RETIRED_IDS: [&str; 7] = [
+pub const RETIRED_IDS: [&str; 13] = [
     RETIRED_SHELL_INIT_MIGRATION,
     RETIRED_ATTRIBUTION_MIGRATION,
     RETIRED_DISK_GUARD_MIGRATION,
@@ -42,11 +42,19 @@ pub const RETIRED_IDS: [&str; 7] = [
     RETIRED_COLLECTOR_LABEL_MIGRATION,
     RETIRED_MEMORY_MOVE_MIGRATION,
     RETIRED_CONFIG_HASH_MIGRATION,
+    "auto-budget-defaults",
+    "plugin-update-mode",
+    "policy-guard-off-by-default",
+    "rm-guard-simplified",
+    "code-index-per-worktree-files",
+    "rename-config-keys",
 ];
 /// Moved `~/.claude/memory` into the playbook root from 0.18.0. Every
 /// supported upgrade starts at 0.45.0 or later, where the move already ran.
 pub const RETIRED_MEMORY_MOVE_MIGRATION: &str = "memory-store-move";
 /// Removed the shell config-hash script from 0.20.0, retired like the move.
+/// The one-time defaults, notices and file moves after it in [`RETIRED_IDS`]
+/// shipped between 0.36.0 and 0.44.0 and are retired the same way.
 pub const RETIRED_CONFIG_HASH_MIGRATION: &str = "remove-config-hash-script";
 /// The `Consent` reminder for the collector-service part, shipped from
 /// 0.36.0 as `0016-collector-service` and retired with the service.
@@ -75,8 +83,6 @@ const SYNC_HELPER: &str = "pbsync";
 const SYNC_STEP: &str = "retired sync";
 /// The `Consent` removal of the telemetry keys earlier setups wrote.
 pub const TELEMETRY_KEYS_MIGRATION: &str = "telemetry-keys-removed";
-/// The `Owned` move of stored auto budgets off the old $5 default (ADR 0028).
-pub const AUTO_BUDGET_MIGRATION: &str = "auto-budget-defaults";
 /// The `Consent` removal of the retired launcher rc lines (ADR 0044). Releases
 /// up to 0.36.0 wrote them, so an upgrade from one still needs this. Remove it
 /// in 1.0.0 with doctor layer 3 and the launcher half of `init::rcfile`.
@@ -90,32 +96,11 @@ pub const RETIRED_DISK_GUARD_MIGRATION: &str = "disk-guard-hook";
 /// The `Consent` removal of the retired `no-slop-guard` and `no-dash-guard`
 /// hook entries setup used to write.
 pub const NO_SLOP_GUARD_MIGRATION: &str = "no-slop-guard-entry";
-/// The `Owned` move of a stored `update.plugin` boolean to `auto` or `off`.
-pub const PLUGIN_UPDATE_MODE_MIGRATION: &str = "plugin-update-mode";
-/// The `Owned` notice that the policy guard is now off by default. It changes
-/// nothing and is recorded once it has run.
-pub const POLICY_GUARD_NOTICE_MIGRATION: &str = "policy-guard-off-by-default";
-/// The `Owned` move of stored config rows from a renamed key's old name to its new one.
-pub const RENAME_CONFIG_KEYS_MIGRATION: &str = "rename-config-keys";
-/// The step name of that notice, which the heal line shows in full.
-pub const POLICY_GUARD_NOTICE_STEP: &str = "policy guard";
-/// What the notice says (docs/guides/08-policy-guard.md).
-const POLICY_GUARD_NOTICE: &str = "the policy guard is now off by default; to turn it on, run: playbook config set --global hooks.policyGuard.enabled true";
-/// The `Owned` notice that the rm guard is now a short fixed rule (ADR 0045,
-/// 2026-10-19 amendment). It changes nothing and is recorded once it has run.
-pub const RM_GUARD_NOTICE_MIGRATION: &str = "rm-guard-simplified";
-/// The `Owned` removal of the per-worktree code index files (ADR 0056). The
-/// shared store replaces them.
-pub const CODE_INDEX_FILES_MIGRATION: &str = "code-index-per-worktree-files";
 /// The `Owned` move of loaded handoffs from the old `used` folder into the gc
 /// tombstone folder.
 pub const HANDOFF_USED_MIGRATION: &str = "handoff-used-to-tombstone";
 /// The `Manual` report of stored values for keys that became built-in constants.
 pub const FIXED_CONFIG_KEYS_MIGRATION: &str = "fixed-config-keys";
-/// The step name of that notice, which the heal line shows in full.
-pub const RM_GUARD_NOTICE_STEP: &str = "rm guard";
-/// What the notice says (docs/guides/07-rm-guard.md).
-const RM_GUARD_NOTICE: &str = "the rm guard now denies only rm of / or your home folder, and hooks.rmGuard.allowedRoots is no longer used; see docs/guides/07-rm-guard.md";
 
 /// The `Consent` question 0.45.0 asked about real plugin skill names. The part
 /// that answered it is gone, so the entry does nothing and keeps its id.
@@ -396,13 +381,6 @@ pub fn registry() -> Vec<Migration> {
             run: orphaned_plugin_caches,
         },
         Migration {
-            id: AUTO_BUDGET_MIGRATION,
-            since: "0.36.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: auto_budget_defaults,
-        },
-        Migration {
             id: RC_LINE_MIGRATION,
             since: "0.37.0",
             kind: Kind::Idempotent,
@@ -433,39 +411,11 @@ pub fn registry() -> Vec<Migration> {
             run: no_slop_guard_entry,
         },
         Migration {
-            id: PLUGIN_UPDATE_MODE_MIGRATION,
-            since: "0.39.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: plugin_update_mode,
-        },
-        Migration {
             id: COLLECTOR_REMOVAL_MIGRATION,
             since: "0.39.0",
             kind: Kind::Idempotent,
             scope: Scope::Owned,
             run: collector_service_removed,
-        },
-        Migration {
-            id: POLICY_GUARD_NOTICE_MIGRATION,
-            since: "0.39.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: policy_guard_off_notice,
-        },
-        Migration {
-            id: RM_GUARD_NOTICE_MIGRATION,
-            since: "0.39.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: rm_guard_simplified_notice,
-        },
-        Migration {
-            id: CODE_INDEX_FILES_MIGRATION,
-            since: "0.40.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: code_index_per_worktree_files,
         },
         Migration {
             id: HANDOFF_USED_MIGRATION,
@@ -480,13 +430,6 @@ pub fn registry() -> Vec<Migration> {
             kind: Kind::Manual,
             scope: Scope::Owned,
             run: fixed_config_keys,
-        },
-        Migration {
-            id: RENAME_CONFIG_KEYS_MIGRATION,
-            since: "0.44.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: rename_config_keys,
         },
         Migration {
             id: "sessions-runtime-files-to-db",
@@ -599,34 +542,6 @@ fn old_path_blocks(ctx: &Ctx) -> Outcome {
     }
 }
 
-/// Moves every stored row of a renamed config key to its new name, in every
-/// tier. Where a scope already holds the new name, that row stays.
-fn rename_config_keys(ctx: &Ctx) -> Outcome {
-    move_renamed_rows(ctx, crate::config::keys::renames())
-}
-
-fn move_renamed_rows(ctx: &Ctx, renames: &[crate::config::keys::KeyRename]) -> Outcome {
-    const STEP: &str = "config key names";
-    let root = playbook_root_from(&ctx.home);
-    let mut moved = 0;
-    for rename in renames {
-        match crate::config::store::rename_key(&root, rename.old, rename.new) {
-            Ok(n) => moved += n,
-            Err(err) => return Outcome::Failed(StepReport::failed(STEP, err.to_string())),
-        }
-    }
-    if moved == 0 {
-        return Outcome::Done(StepReport::skipped(
-            STEP,
-            "no stored row has an old key name",
-        ));
-    }
-    Outcome::Done(StepReport::wired(
-        STEP,
-        format!("moved {moved} stored config row(s) to their new key names"),
-    ))
-}
-
 /// The stored values of `key` that differ from its built-in `fixed` value.
 fn differing_stored_values(root: &Path, key: &str, fixed: &serde_json::Value) -> Vec<String> {
     crate::config::store::stored_values(root, key)
@@ -656,170 +571,6 @@ fn fixed_config_keys(ctx: &Ctx) -> Outcome {
         "these config keys are now built in and their stored values are ignored: {}",
         found.join("; ")
     ))
-}
-
-/// The code index files that earlier versions kept per worktree: the
-/// `<worktree-id>.db` files and `index.lock` under `data/code/<owner>/<repo>/`,
-/// and the index under the worktree state folder when its schema is older
-/// than this build's. A current file at that state path is the fallback store
-/// of a repo with no safe data folder path, so it stays, and so does a file
-/// that is not SQLite or comes from a newer build. The walk never follows a
-/// symlink, so a link in the data folder cannot lead a delete outside it.
-fn code_index_per_worktree_files(ctx: &Ctx) -> Outcome {
-    const STEP: &str = "code index files";
-    let root = playbook_root_from(&ctx.home);
-    let mut doomed = per_worktree_code_files(&playbook_data::data_dir_from(&ctx.home));
-    doomed.extend(old_state_indexes(&root.join("repos")));
-    let mut removed = 0;
-    let mut failed: Vec<String> = Vec::new();
-    for file in doomed {
-        for path in with_sidecars(&file) {
-            match fs::remove_file(&path) {
-                Ok(()) => removed += 1,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => failed.push(format!("{}: {e}", path.display())),
-            }
-        }
-    }
-    if let Some(first) = failed.first() {
-        return Outcome::Failed(StepReport::failed(
-            STEP,
-            format!(
-                "could not delete {} file(s), the first is {first}; the rest were deleted",
-                failed.len()
-            ),
-        ));
-    }
-    if removed == 0 {
-        return Outcome::Done(StepReport::skipped(
-            STEP,
-            "no per-worktree code index files",
-        ));
-    }
-    Outcome::Done(StepReport::wired(
-        STEP,
-        format!("deleted {removed} per-worktree code index file(s); `playbook code index` builds the shared store"),
-    ))
-}
-
-fn with_sidecars(file: &Path) -> Vec<PathBuf> {
-    ["-wal", "-shm", ""]
-        .iter()
-        .map(|suffix| {
-            let mut name = file.as_os_str().to_owned();
-            name.push(suffix);
-            PathBuf::from(name)
-        })
-        .collect()
-}
-
-fn subdirs(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.path())
-        .collect()
-}
-
-/// `data/code/<owner>/<repo>/*.db` and the old repo-wide `index.lock`.
-fn per_worktree_code_files(data: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for owner in subdirs(&data.join("code")) {
-        for repo in subdirs(&owner) {
-            for entry in fs::read_dir(&repo).into_iter().flatten().flatten() {
-                let path = entry.path();
-                let is_db = path.extension().is_some_and(|x| x == "db");
-                let is_lock = path.file_name().is_some_and(|n| n == "index.lock");
-                let is_file = entry.file_type().is_ok_and(|t| t.is_file());
-                if is_file && (is_db || is_lock) {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// `repos/<owner>/<repo>/<worktree-id>/code/index.sqlite3` files whose
-/// `user_version` is below the current schema.
-fn old_state_indexes(repos: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for owner in subdirs(repos) {
-        for repo in subdirs(&owner) {
-            for worktree in subdirs(&repo) {
-                let file = worktree
-                    .join("code")
-                    .join(playbook_code::host::FALLBACK_FILE);
-                let is_file = fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
-                if is_file
-                    && schema_version(&file)
-                        .is_some_and(|v| v != 0 && v < playbook_code::db::SCHEMA_VERSION)
-                {
-                    out.push(file);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// `PRAGMA user_version` of a SQLite file, or `None` for any other file.
-fn schema_version(file: &Path) -> Option<i64> {
-    let conn = playbook_store::Connection::open_with_flags(
-        file,
-        playbook_store::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .ok()?;
-    conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()
-}
-
-/// One notice for an install that has the policy guard wired and never stored
-/// `hooks.policyGuard.enabled`: it had the guard on by default and now has it
-/// off. It changes nothing and never turns the guard on. A fresh install, or
-/// one that stored the key either way, gets nothing.
-fn policy_guard_off_notice(ctx: &Ctx) -> Outcome {
-    let settings = ctx.claude_home.join("settings.json");
-    let wired =
-        crate::doctor::field::hook_commands_for_event(&settings, "PreToolUse", &["policy-guard"])
-            .iter()
-            .any(|(_, n)| *n > 0);
-    let stored = matches!(
-        crate::config::resolve(crate::hooks::policy_guard::ENABLED_KEY, &ctx.home, None),
-        Ok((_, source)) if source != crate::config::Source::Default
-    );
-    if !wired || stored {
-        return Outcome::Done(StepReport::skipped(
-            POLICY_GUARD_NOTICE_STEP,
-            "the policy guard was not relying on its old default",
-        ));
-    }
-    Outcome::Done(StepReport::wired(
-        POLICY_GUARD_NOTICE_STEP,
-        POLICY_GUARD_NOTICE,
-    ))
-}
-
-/// One notice for an install that had the rm guard wired: it now denies only
-/// `rm` of `/` or the home folder, and `hooks.rmGuard.allowedRoots` is no
-/// longer read. It changes nothing. A fresh install gets nothing.
-fn rm_guard_simplified_notice(ctx: &Ctx) -> Outcome {
-    let settings = ctx.claude_home.join("settings.json");
-    let wired = crate::doctor::field::hook_commands_for_event(
-        &settings,
-        "PreToolUse",
-        &["rm-workspace-guard"],
-    )
-    .iter()
-    .any(|(_, n)| *n > 0);
-    if !wired {
-        return Outcome::Done(StepReport::skipped(
-            RM_GUARD_NOTICE_STEP,
-            "the rm guard was not in use",
-        ));
-    }
-    Outcome::Done(StepReport::wired(RM_GUARD_NOTICE_STEP, RM_GUARD_NOTICE))
 }
 
 /// Removes the retired `no-slop-guard`, `no-dash-guard` and `usage-warm`
@@ -1155,96 +906,6 @@ fn retired_rc_line(ctx: &Ctx) -> Outcome {
         Some(done) => Outcome::Repeat(StepReport::wired("rc-line", done)),
         None => Outcome::Quiet,
     }
-}
-
-/// The default both auto budgets had before the 2026-10-17 amendment to ADR
-/// 0028, in US dollars.
-const OLD_AUTO_BUDGET_USD: f64 = 5.0;
-
-/// Moves a stored `auto.budgetUsd` or `auto.agentBudgetUsd` that holds the
-/// old default of 5 to the new default (ADR 0028, 2026-10-17 amendment). Any
-/// other stored value was chosen on purpose and stays. A key that is not
-/// stored already resolves to the new default, so nothing is written for it.
-/// A global `auto.sessionCeilingUsd` the user set below the new default caps
-/// the moved value, so the ceiling stays at or above both budgets.
-fn auto_budget_defaults(ctx: &Ctx) -> Outcome {
-    use crate::config::keys::{AUTO_AGENT_BUDGET_USD, AUTO_BUDGET_USD};
-    let root = playbook_root_from(&ctx.home);
-    let ceiling = crate::config::resolve("auto.sessionCeilingUsd", &ctx.home, None)
-        .ok()
-        .and_then(|(value, _)| crate::config::auto_cap_cents(&value));
-    let rows = [
-        ("auto.budgetUsd", AUTO_BUDGET_USD),
-        ("auto.agentBudgetUsd", AUTO_AGENT_BUDGET_USD),
-    ];
-    let mut moved = Vec::new();
-    for (key, default) in rows {
-        let new_value = match ceiling {
-            Some(cents) if cents < i64::from(default) * 100 => {
-                serde_json::Value::from(cents as f64 / 100.0)
-            }
-            _ => serde_json::Value::from(default),
-        };
-        match crate::config::store::replace_number(&root, key, OLD_AUTO_BUDGET_USD, &new_value) {
-            Ok(0) => {}
-            Ok(_) => moved.push(format!(
-                "{key} $5 to ${}",
-                new_value.to_string().trim_end_matches(".0")
-            )),
-            Err(err) => return Outcome::Failed(StepReport::failed("auto budget", err.to_string())),
-        }
-    }
-    if moved.is_empty() {
-        return Outcome::Done(StepReport::skipped(
-            "auto budget",
-            "no stored auto budget held the old $5 default",
-        ));
-    }
-    let capped = match ceiling {
-        Some(cents) if cents < i64::from(AUTO_BUDGET_USD) * 100 => {
-            " (held at your auto.sessionCeilingUsd; set it to 0 for ten times auto.budgetUsd)"
-        }
-        _ => "",
-    };
-    Outcome::Done(StepReport::wired(
-        "auto budget",
-        format!(
-            "raised the old default: {}{capped}. Run `playbook config set <key> <usd>` to pick another cap",
-            moved.join(", ")
-        ),
-    ))
-}
-
-/// Moves a stored `update.plugin` boolean to the word the key takes now:
-/// `true` was the automatic update, `false` was off. Any word stays.
-fn plugin_update_mode(ctx: &Ctx) -> Outcome {
-    use serde_json::Value;
-    const STEP: &str = "plugin update mode";
-    const KEY: &str = "update.plugin";
-    const MOVES: [(bool, &str); 2] = [(true, "auto"), (false, "off")];
-    let root = playbook_root_from(&ctx.home);
-    let mut moved = 0;
-    for (old, new) in MOVES {
-        match crate::config::store::replace_value(
-            &root,
-            KEY,
-            &Value::Bool(old),
-            &Value::String(new.to_string()),
-        ) {
-            Ok(n) => moved += n,
-            Err(err) => return Outcome::Failed(StepReport::failed(STEP, err.to_string())),
-        }
-    }
-    if moved == 0 {
-        return Outcome::Done(StepReport::skipped(
-            STEP,
-            "no stored update.plugin held a true or false",
-        ));
-    }
-    Outcome::Done(StepReport::wired(
-        STEP,
-        format!("moved update.plugin from true or false to auto or off in {moved} place(s)"),
-    ))
 }
 
 /// Hook entries whose `~/.claude/hooks/` script is gone (ADR 0034 decision
@@ -2290,45 +1951,9 @@ mod tests {
         rows
     }
 
-    /// The rows without the index cleanup. Its `since` is `next` until a
-    /// release fills it in, so whether it is recorded depends on that.
-    fn rows_without_the_index_cleanup(home: &Path) -> Vec<String> {
-        let mut rows = rows(home);
-        // Both run once a release fills in their `since`, and neither is
-        // what these tests are about.
-        rows.retain(|r| {
-            !r.contains(CODE_INDEX_FILES_MIGRATION) && !r.contains(RENAME_CONFIG_KEYS_MIGRATION)
-        });
-        rows
-    }
-
-    /// The budget is stored and read under its old name, the way an older
-    /// binary left it: the value migration runs before the key rename.
-    const OLD_BUDGET_KEY: &str = "auto.budgetUsd";
-
-    fn set_budget(home: &Path, usd: f64) {
-        crate::config::store::put(
-            &playbook_root_from(home),
-            crate::config::write::Tier::Global,
-            None,
-            OLD_BUDGET_KEY,
-            &serde_json::Value::from(usd),
-        )
-        .unwrap();
-    }
-
-    fn budget(home: &Path) -> String {
-        crate::config::store::lookup(&playbook_root_from(home), OLD_BUDGET_KEY, None)
-            .unwrap()
-            .global
-            .unwrap()
-            .to_string()
-    }
-
     #[test]
     fn a_record_from_0_37_converts_to_slugs_and_keeps_its_numbered_rows() {
-        // Arrange: the rows a 0.37.0 heal leaves, with the budget migration
-        // applied and a $5 budget the user set again on purpose afterwards.
+        // Arrange: the rows a 0.37.0 heal leaves.
         let h = home("convert");
         write_state(
             &h,
@@ -2339,11 +1964,10 @@ mod tests {
             ],
         )
         .unwrap();
-        set_budget(&h, 5.0);
 
         // Act
         let first = run_owned(&ctx(&h), 0, None);
-        let after_first = rows_without_the_index_cleanup(&h);
+        let after_first = rows(&h);
         let second = run_owned(&ctx(&h), 0, None);
 
         // Assert
@@ -2354,18 +1978,10 @@ mod tests {
                 "migrations/applied/0017-auto-budget-defaults=1",
                 "migrations/applied/0020-collector-service-label=1",
                 "migrations/applied/auto-budget-defaults=1",
-                "migrations/applied/plugin-update-mode=1",
-                "migrations/applied/policy-guard-off-by-default=1",
-                "migrations/applied/rm-guard-simplified=1",
                 "migrations/shipped/system-prompt=abc",
             ]
         );
-        assert_eq!(
-            rows_without_the_index_cleanup(&h),
-            after_first,
-            "the conversion runs once"
-        );
-        assert_eq!(budget(&h), "5.0", "an applied migration does not run again");
+        assert_eq!(rows(&h), after_first, "the conversion runs once");
     }
 
     #[test]
@@ -2413,26 +2029,6 @@ mod tests {
         assert!(plan.iter().all(|p| p.id != RETIRED_SHELL_INIT_MIGRATION));
         assert!(open.iter().all(|i| i.id != RETIRED_SHELL_INIT_MIGRATION));
         assert!(rows(&h).contains(&"migrations/applied/0007-shell-init-rc-line=1".to_string()));
-    }
-
-    #[test]
-    fn applying_a_migration_with_an_old_number_writes_both_rows() {
-        // Arrange: a home from 0.35 that never ran the budget migration.
-        let h = home("both-rows");
-        set_budget(&h, 5.0);
-
-        // Act
-        let report = run_owned(&ctx(&h), 0, None);
-
-        // Assert
-        assert!(!report.failed, "{:?}", report.warnings);
-        assert_ne!(budget(&h), "5.0");
-        let rows = rows(&h);
-        assert!(rows.contains(&"migrations/applied/auto-budget-defaults=1".to_string()));
-        assert!(
-            rows.contains(&"migrations/applied/0017-auto-budget-defaults=1".to_string()),
-            "an older binary looks for its own id: {rows:?}"
-        );
     }
 
     #[test]
@@ -2951,69 +2547,6 @@ mod tests {
     }
 
     #[test]
-    fn the_policy_guard_notice_shows_once_and_only_where_the_key_was_never_stored() {
-        let h = home("policy-guard-notice");
-        let ctx = ctx(&h);
-        let shown = |o: Outcome| match o {
-            Outcome::Done(step) => step.status == crate::init::run::StepStatus::Wired,
-            _ => panic!("the notice is an Auto migration that finishes"),
-        };
-        assert!(!shown(policy_guard_off_notice(&ctx)), "fresh install");
-        let settings = ctx.claude_home.join("settings.json");
-        let doc = serde_json::json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-            {"type": "command", "command": "playbook hook policy-guard"}]}]}});
-        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-        std::fs::write(&settings, doc.to_string()).unwrap();
-        let ms = [Migration {
-            id: POLICY_GUARD_NOTICE_MIGRATION,
-            since: "0.1.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: policy_guard_off_notice,
-        }];
-        let (mut first, mut second) = (Report::default(), Report::default());
-        run_auto(&ms, &ctx, &mut first, None);
-        run_auto(&ms, &ctx, &mut second, None);
-        assert_eq!(first.steps.len(), 1, "shown on the first run");
-        assert!(first.steps[0]
-            .detail
-            .contains("playbook config set --global hooks.policyGuard.enabled true"));
-        assert!(second.steps.is_empty(), "recorded, so not shown again");
-        assert!(
-            !crate::hooks::policy_guard::stored_enabled(&h),
-            "the notice never turns the guard on"
-        );
-    }
-
-    #[test]
-    fn the_policy_guard_notice_is_silent_when_the_key_is_stored_either_way() {
-        for value in [true, false] {
-            let h = home(&format!("policy-guard-stored-{value}"));
-            let ctx = ctx(&h);
-            let settings = ctx.claude_home.join("settings.json");
-            let doc = serde_json::json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-                {"type": "command", "command": "playbook hook policy-guard"}]}]}});
-            std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-            std::fs::write(&settings, doc.to_string()).unwrap();
-            crate::config::write::set(
-                crate::config::write::Tier::Global,
-                crate::hooks::policy_guard::ENABLED_KEY,
-                &serde_json::Value::Bool(value),
-                &h,
-                None,
-            )
-            .unwrap();
-            let Outcome::Done(step) = policy_guard_off_notice(&ctx) else {
-                panic!("the notice finishes");
-            };
-            assert!(
-                step.status != crate::init::run::StepStatus::Wired,
-                "stored as {value}"
-            );
-        }
-    }
-
-    #[test]
     fn the_no_slop_guard_entry_is_removed_once_and_other_entries_stay() {
         // Arrange
         let h = home("no-slop-entry");
@@ -3035,39 +2568,6 @@ mod tests {
         assert!(matches!(second, Outcome::Quiet));
         let text = std::fs::read_to_string(&settings).unwrap();
         assert!(!text.contains("no-slop-guard") && text.contains("policy-guard"));
-    }
-
-    #[test]
-    fn the_rm_guard_notice_shows_once_and_only_where_the_guard_was_wired() {
-        let h = home("rm-guard-notice");
-        let ctx = ctx(&h);
-        let step = |o: Outcome| match o {
-            Outcome::Done(step) => step,
-            _ => panic!("the notice is an Auto migration that finishes"),
-        };
-        let fresh = step(rm_guard_simplified_notice(&ctx));
-        assert!(
-            fresh.status != crate::init::run::StepStatus::Wired,
-            "fresh install"
-        );
-        let settings = ctx.claude_home.join("settings.json");
-        let doc = serde_json::json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-            {"type": "command", "command": "playbook hook rm-workspace-guard"}]}]}});
-        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-        std::fs::write(&settings, doc.to_string()).unwrap();
-        let ms = [Migration {
-            id: RM_GUARD_NOTICE_MIGRATION,
-            since: "0.1.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: rm_guard_simplified_notice,
-        }];
-        let (mut first, mut second) = (Report::default(), Report::default());
-        run_auto(&ms, &ctx, &mut first, None);
-        run_auto(&ms, &ctx, &mut second, None);
-        assert_eq!(first.steps.len(), 1, "shown on the first run");
-        assert!(first.steps[0].detail.contains("hooks.rmGuard.allowedRoots"));
-        assert!(second.steps.is_empty(), "recorded, so not shown again");
     }
 
     #[test]
@@ -3322,7 +2822,6 @@ mod tests {
 
         // Assert
         assert_eq!(at_034.len(), 11, "{at_034:?}");
-        assert!(!at_034.contains(&AUTO_BUDGET_MIGRATION));
         assert!(at_037.contains(&PROMPT_DEFAULT_MIGRATION));
         let unreleased: Vec<&str> = registry()
             .iter()
@@ -3729,201 +3228,6 @@ mod tests {
         }
     }
 
-    fn sqlite_file(path: &Path, user_version: i64) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let conn = playbook_store::Connection::open(path).unwrap();
-        conn.execute_batch(&format!(
-            "CREATE TABLE t(x); PRAGMA user_version = {user_version};"
-        ))
-        .unwrap();
-    }
-
-    fn plain_file(path: &Path) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, b"x").unwrap();
-    }
-
-    fn state_index(h: &Path, worktree: &str) -> PathBuf {
-        playbook_root_from(h)
-            .join("repos/o/r")
-            .join(worktree)
-            .join("code/index.sqlite3")
-    }
-
-    #[test]
-    fn the_per_worktree_code_files_go_and_the_store_and_gate_files_stay() {
-        // Arrange
-        let h = home("code-index-files");
-        let data = playbook_root_from(&h).join("data");
-        let code = data.join("code/o/r");
-        for name in ["wt.db", "wt.db-wal", "wt.db-shm", "index.lock"] {
-            plain_file(&code.join(name));
-        }
-        for name in ["store-v4.sqlite3", "store-v4.lock", "wt.lock"] {
-            plain_file(&code.join(name));
-        }
-        plain_file(&data.join("gate/o/r/wt.db"));
-        let old = state_index(&h, "wt");
-        sqlite_file(&old, playbook_code::db::SCHEMA_VERSION - 2);
-        plain_file(&PathBuf::from(format!("{}-wal", old.display())));
-        plain_file(&PathBuf::from(format!("{}-shm", old.display())));
-
-        // Act
-        let outcome = code_index_per_worktree_files(&ctx(&h));
-
-        // Assert
-        let Outcome::Done(step) = outcome else {
-            panic!("the migration finishes");
-        };
-        assert_eq!(step.status, crate::init::run::StepStatus::Wired);
-        for gone in ["wt.db", "wt.db-wal", "wt.db-shm", "index.lock"] {
-            assert!(!code.join(gone).exists(), "{gone}");
-        }
-        assert!(!old.exists());
-        assert!(!PathBuf::from(format!("{}-wal", old.display())).exists());
-        assert!(!PathBuf::from(format!("{}-shm", old.display())).exists());
-        for kept in ["store-v4.sqlite3", "store-v4.lock", "wt.lock"] {
-            assert!(code.join(kept).exists(), "{kept}");
-        }
-        assert!(data.join("gate/o/r/wt.db").exists());
-    }
-
-    #[test]
-    fn an_older_schema_at_the_state_path_goes_and_a_current_or_newer_one_stays() {
-        // Arrange
-        let h = home("code-index-state-versions");
-        let current = playbook_code::db::SCHEMA_VERSION;
-        sqlite_file(&state_index(&h, "older-1"), current - 1);
-        sqlite_file(&state_index(&h, "older-2"), current - 2);
-        sqlite_file(&state_index(&h, "current"), current);
-        sqlite_file(&state_index(&h, "newer"), current + 1);
-        let junk = state_index(&h, "not-sqlite");
-        fs::create_dir_all(junk.parent().unwrap()).unwrap();
-        fs::write(&junk, vec![b'x'; 4096]).unwrap();
-
-        // Act
-        let outcome = code_index_per_worktree_files(&ctx(&h));
-
-        // Assert
-        let Outcome::Done(step) = outcome else {
-            panic!("the migration finishes");
-        };
-        assert_eq!(step.status, crate::init::run::StepStatus::Wired);
-        assert!(!state_index(&h, "older-1").exists());
-        assert!(!state_index(&h, "older-2").exists());
-        for kept in ["current", "newer", "not-sqlite"] {
-            assert!(state_index(&h, kept).exists(), "{kept}");
-        }
-    }
-
-    #[test]
-    fn the_code_index_migration_runs_once_and_a_home_without_code_files_reports_nothing() {
-        // Arrange
-        let h = home("code-index-once");
-        let ctx = ctx(&h);
-        plain_file(&playbook_root_from(&h).join("data/code/o/r/wt.db"));
-        let ms = [Migration {
-            id: CODE_INDEX_FILES_MIGRATION,
-            since: "0.1.0",
-            kind: Kind::Auto,
-            scope: Scope::Owned,
-            run: code_index_per_worktree_files,
-        }];
-        let (mut first, mut second) = (Report::default(), Report::default());
-
-        // Act
-        run_auto(&ms, &ctx, &mut first, None);
-        run_auto(&ms, &ctx, &mut second, None);
-        let empty = code_index_per_worktree_files(&super::Ctx::for_home(&home("code-index-none")));
-
-        // Assert
-        assert_eq!(first.steps.len(), 1);
-        assert!(second.steps.is_empty(), "recorded, so not run again");
-        let Outcome::Done(step) = empty else {
-            panic!("the migration finishes");
-        };
-        assert_eq!(step.status, crate::init::run::StepStatus::Skipped);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_symlinked_folder_or_file_is_never_followed_or_deleted() {
-        // Arrange: an owner folder and a repo file that link outside the data folder.
-        use std::os::unix::fs::symlink;
-        let h = home("code-index-symlinks");
-        let data = playbook_root_from(&h).join("data");
-        let outside = home("code-index-symlinks-outside");
-        plain_file(&outside.join("r/app.db"));
-        plain_file(&outside.join("lone.db"));
-        fs::create_dir_all(data.join("code/linked-repo-parent/r")).unwrap();
-        fs::create_dir_all(data.join("code")).unwrap();
-        symlink(&outside, data.join("code/o")).unwrap();
-        symlink(
-            outside.join("lone.db"),
-            data.join("code/linked-repo-parent/r/wt.db"),
-        )
-        .unwrap();
-        let state = playbook_root_from(&h).join("repos/o/r");
-        fs::create_dir_all(&state).unwrap();
-        symlink(&outside, state.join("wt")).unwrap();
-
-        // Act
-        let outcome = code_index_per_worktree_files(&ctx(&h));
-
-        // Assert
-        assert!(matches!(outcome, Outcome::Done(_)));
-        assert!(outside.join("r/app.db").exists());
-        assert!(outside.join("lone.db").exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_delete_that_fails_reports_it_and_still_removes_the_other_files() {
-        // Arrange: one old file in a folder that cannot be changed.
-        use std::os::unix::fs::PermissionsExt;
-        // Root ignores folder permissions, so the delete cannot be made to fail.
-        if std::process::Command::new("id")
-            .arg("-u")
-            .output()
-            .is_ok_and(|o| o.stdout == b"0\n")
-        {
-            return;
-        }
-        let h = home("code-index-delete-fails");
-        let data = playbook_root_from(&h).join("data");
-        let locked = data.join("code/o/locked");
-        let open = data.join("code/o/open");
-        plain_file(&locked.join("wt.db"));
-        plain_file(&open.join("wt.db"));
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
-
-        // Act
-        let outcome = code_index_per_worktree_files(&ctx(&h));
-
-        // Assert
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        let Outcome::Failed(step) = outcome else {
-            panic!("a failed delete is reported as a failure");
-        };
-        assert!(step.detail.contains("wt.db"), "{}", step.detail);
-        assert!(locked.join("wt.db").exists());
-        assert!(!open.join("wt.db").exists());
-    }
-
-    #[test]
-    fn a_state_index_with_no_version_yet_stays() {
-        // Arrange: a store another process is still creating reads version 0.
-        let h = home("code-index-state-v0");
-        sqlite_file(&state_index(&h, "fresh"), 0);
-
-        // Act
-        let outcome = code_index_per_worktree_files(&ctx(&h));
-
-        // Assert
-        assert!(matches!(outcome, Outcome::Done(_)));
-        assert!(state_index(&h, "fresh").exists());
-    }
-
     /// A stored value that differs from the fixed default, of the same type.
     fn differing(default: &serde_json::Value) -> serde_json::Value {
         use serde_json::Value;
@@ -3992,225 +3296,5 @@ mod tests {
 
         // Assert: its `since` is `next` on main and a version after a release
         assert!(matches!(entry.kind, Kind::Manual));
-    }
-
-    /// The two stored names of a rename, as booleans (the test table's
-    /// rows are booleans).
-    fn flag(key: &str) -> bool {
-        crate::config::keys::default_value(key)
-            .and_then(|v| v.as_bool())
-            .expect("a boolean key")
-    }
-
-    #[test]
-    fn rename_config_keys_moves_rows_in_every_tier_and_is_a_no_op_the_second_time() {
-        use crate::config::{keys, store, write};
-        for row in keys::renames() {
-            // Arrange
-            let h = home("rename-keys-moves");
-            let root = playbook_root_from(&h);
-            let stored = serde_json::json!(!flag(row.new));
-            store::put(&root, write::Tier::Global, None, row.old, &stored).unwrap();
-            store::put(&root, write::Tier::Org, Some("o/r"), row.old, &stored).unwrap();
-            store::put(&root, write::Tier::Repo, Some("o/r"), row.old, &stored).unwrap();
-
-            // Act
-            let first = rename_config_keys(&ctx(&h));
-            let second = rename_config_keys(&ctx(&h));
-
-            // Assert
-            let found = store::lookup(&root, row.new, Some("o/r")).unwrap();
-            assert_eq!(found.global, Some(stored.clone()), "{}", row.new);
-            assert_eq!(found.org, Some(stored.clone()), "{}", row.new);
-            assert_eq!(found.repo, Some(stored), "{}", row.new);
-            assert!(store::stored_values(&root, row.old).unwrap().is_empty());
-            let Outcome::Done(moved) = first else {
-                panic!("{}: the first run is recorded", row.old);
-            };
-            assert!(moved.detail.contains("3"), "{}", moved.detail);
-            let Outcome::Done(nothing) = second else {
-                panic!("{}: the second run is recorded", row.old);
-            };
-            assert!(nothing.detail.contains("no stored"), "{}", nothing.detail);
-        }
-    }
-
-    #[test]
-    fn rename_config_keys_keeps_the_new_row_when_both_exist() {
-        use crate::config::{keys, store, write};
-        for row in keys::renames() {
-            // Arrange
-            let h = home("rename-keys-both");
-            let root = playbook_root_from(&h);
-            let (old, new) = (
-                serde_json::json!(flag(row.new)),
-                serde_json::json!(!flag(row.new)),
-            );
-            store::put(&root, write::Tier::Repo, Some("o/r"), row.old, &old).unwrap();
-            store::put(&root, write::Tier::Repo, Some("o/r"), row.new, &new).unwrap();
-
-            // Act
-            let outcome = rename_config_keys(&ctx(&h));
-
-            // Assert
-            assert!(matches!(outcome, Outcome::Done(_)));
-            let found = store::lookup(&root, row.new, Some("o/r")).unwrap();
-            assert_eq!(found.repo, Some(new), "{}", row.new);
-            assert!(store::stored_values(&root, row.old).unwrap().is_empty());
-        }
-    }
-
-    #[test]
-    fn rename_config_keys_is_an_unattended_migration() {
-        // Arrange
-        let entry = registry()
-            .into_iter()
-            .find(|m| m.id == RENAME_CONFIG_KEYS_MIGRATION)
-            .expect("registered");
-
-        // Assert: its `since` is `next` on main and a version after a release
-        assert!(matches!(entry.kind, Kind::Auto));
-        assert!(matches!(entry.scope, Scope::Owned));
-    }
-
-    #[test]
-    fn the_real_budget_and_effort_renames_move_global_and_repo_rows_once() {
-        use crate::config::keys::KEY_RENAMES;
-        use crate::config::{store, write};
-        let rows = [
-            ("auto.budgetUsd", "auto.budget.mainUsd", 12),
-            ("auto.agentBudgetUsd", "auto.budget.agentUsd", 6),
-            ("auto.sessionCeilingUsd", "auto.budget.ceilingUsd", 900),
-        ];
-        for (old, new, usd) in rows {
-            // Arrange
-            let h = home("rename-real-budget");
-            let root = playbook_root_from(&h);
-            let global = serde_json::json!(usd);
-            let repo = serde_json::json!(usd + 1);
-            store::put(&root, write::Tier::Global, None, old, &global).unwrap();
-            store::put(&root, write::Tier::Repo, Some("o/r"), old, &repo).unwrap();
-
-            // Act
-            let first = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-            let second = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-
-            // Assert
-            let found = store::lookup(&root, new, Some("o/r")).unwrap();
-            assert_eq!(found.global, Some(global), "{new}");
-            assert_eq!(found.repo, Some(repo), "{new}");
-            assert!(store::stored_values(&root, old).unwrap().is_empty());
-            assert!(matches!(first, Outcome::Done(ref r) if r.detail.contains('2')));
-            assert!(matches!(second, Outcome::Done(ref r) if r.detail.contains("no stored")));
-        }
-    }
-
-    #[test]
-    fn a_stored_old_default_budget_is_raised_first_and_then_lands_under_the_new_name() {
-        use crate::config::keys::KEY_RENAMES;
-        use crate::config::store;
-        // Arrange: the budget move runs before the rename, so it sees the old name
-        let h = home("rename-after-budget");
-        set_budget(&h, 5.0);
-
-        // Act
-        let raised = auto_budget_defaults(&ctx(&h));
-        let renamed = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-
-        // Assert
-        assert!(matches!(raised, Outcome::Done(_)));
-        assert!(matches!(renamed, Outcome::Done(_)));
-        let found = store::lookup(&playbook_root_from(&h), "auto.budget.mainUsd", None).unwrap();
-        assert_eq!(
-            found.global,
-            Some(serde_json::json!(crate::config::keys::AUTO_BUDGET_USD))
-        );
-    }
-
-    #[test]
-    fn the_real_worktree_watch_and_upgrade_renames_move_every_tier_once() {
-        use crate::config::keys::KEY_RENAMES;
-        use crate::config::{store, write};
-        let rows = [
-            ("worktreeCleanup.enabled", "worktree.cleanup.enabled"),
-            ("watch.maxCatchupHours", "watch.catchup.maxHours"),
-            ("watch.limits.actionsPerDay", "watch.limits.dailyActions"),
-            ("watch.limits.usdPerDay", "watch.limits.dailyUsd"),
-            ("update.mode", "upgrade.mode"),
-            ("update.plugin", "upgrade.plugin"),
-        ];
-        let tiers = [
-            (write::Tier::Global, None, "global"),
-            (write::Tier::Org, Some("acme/app"), "org"),
-            (write::Tier::Repo, Some("acme/app"), "repo"),
-        ];
-        for (old, new) in rows {
-            // Arrange
-            let h = home("rename-real-worktree-watch");
-            let root = playbook_root_from(&h);
-            for (tier, scope, label) in tiers {
-                store::put(&root, tier, scope, old, &serde_json::json!(label)).unwrap();
-            }
-
-            // Act
-            let first = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-            let second = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-
-            // Assert
-            let found = store::lookup(&root, new, Some("acme/app")).unwrap();
-            assert_eq!(found.global, Some(serde_json::json!("global")), "{new}");
-            assert_eq!(found.org, Some(serde_json::json!("org")), "{new}");
-            assert_eq!(found.repo, Some(serde_json::json!("repo")), "{new}");
-            assert!(store::stored_values(&root, old).unwrap().is_empty());
-            assert!(matches!(first, Outcome::Done(ref r) if r.detail.contains('3')));
-            assert!(matches!(second, Outcome::Done(ref r) if r.detail.contains("no stored")));
-        }
-    }
-
-    #[test]
-    fn a_legacy_plugin_boolean_becomes_a_word_and_then_lands_under_the_new_name() {
-        use crate::config::keys::KEY_RENAMES;
-        use crate::config::{store, write};
-        // Arrange: the boolean move runs before the rename, so it sees the old name
-        let h = home("plugin-bool-then-rename");
-        let root = playbook_root_from(&h);
-        store::put(
-            &root,
-            write::Tier::Global,
-            None,
-            "update.plugin",
-            &serde_json::json!(false),
-        )
-        .unwrap();
-        store::put(
-            &root,
-            write::Tier::Org,
-            Some("acme/app"),
-            "update.plugin",
-            &serde_json::json!(false),
-        )
-        .unwrap();
-        store::put(
-            &root,
-            write::Tier::Repo,
-            Some("acme/app"),
-            "update.plugin",
-            &serde_json::json!(false),
-        )
-        .unwrap();
-
-        // Act
-        let moved = plugin_update_mode(&ctx(&h));
-        let renamed = move_renamed_rows(&ctx(&h), KEY_RENAMES);
-
-        // Assert
-        assert!(matches!(moved, Outcome::Done(_)));
-        assert!(matches!(renamed, Outcome::Done(_)));
-        let found = store::lookup(&root, "upgrade.plugin", Some("acme/app")).unwrap();
-        let off = Some(serde_json::json!("off"));
-        assert_eq!(
-            (found.global, found.org, found.repo),
-            (off.clone(), off.clone(), off)
-        );
     }
 }

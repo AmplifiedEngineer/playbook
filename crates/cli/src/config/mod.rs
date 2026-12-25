@@ -246,7 +246,7 @@ pub fn resolve(
 
 /// The rows of `key` per tier, where a tier without a row under `key` falls
 /// back to a row under an old name of it, so a setting stored before a rename
-/// keeps applying until the `rename-config-keys` migration moves it.
+/// keeps applying.
 fn lookup_with_old_rows(
     root: &Path,
     key: &str,

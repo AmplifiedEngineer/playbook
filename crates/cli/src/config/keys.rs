@@ -166,9 +166,8 @@ pub static FIXED_KEYS: LazyLock<Vec<(&'static str, Value)>> = LazyLock::new(|| {
     ]
 });
 
-/// A key that changed its name: `config get`, `set`, `import` and
-/// `sync config apply` accept `old` and act on `new`, and a stored `old` row
-/// still applies until the `rename-config-keys` migration moves it.
+/// A key that changed its name: `config get`, `set` and `import` accept
+/// `old` and act on `new`, and a stored `old` row still applies.
 #[derive(Debug, Clone, Copy)]
 pub struct KeyRename {
     pub old: &'static str,
