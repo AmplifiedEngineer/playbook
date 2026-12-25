@@ -135,35 +135,24 @@ An agent runs at its own effort unless the orchestrator passes another `effort` 
 
 A ceiling for one component is the key `effort.<agents|commands|skills>.<name>` (see [ADR-0017](../adr/0017-per-component-effort-ceilings.md)). `playbook effort list` prints every component with its shipped, configured and effective effort. `playbook effort resolve agents <name> --json` returns, for an agent, the file to dispatch under the ceilings and every file allowed at or below them. The `Agent` tool has no per-call effort, so choosing the file is how an agent's ceiling is enforced.
 
-### Tuning from usage
+### Automatic choice per dispatch
 
-**Stage 1.** `playbook effort suggest` is a read only report (stage 1 of [ADR-0022](../adr/0022-effort-auto-tune-from-evidence.md)). For each agent it shows the dispatches in the window and how many used a variant above or below the shipped effort, repeats inside a session, the cost per effort bucket, your ceilings, and whether lowering is permitted or something needs a look.
+[ADR-0022](../adr/0022-effort-auto-tune-from-evidence.md) planned a usage report, a patch that lowered ceilings, and a choice per dispatch. The report and the patch (`effort suggest`, `effort apply`) are gone with the usage store. `playbook effort reset` stays to undo a patch an older version applied (`crates/cli/src/effort/patch.rs`).
 
-Permission to lower comes only from the quality floor table in `crates/cli/src/effort/floor.rs`, one row per agent with the benchmark run behind it. A floor is pinned to the shipped effort when the bench is thin, so a row moves below shipped only when a larger bench says so. The policy table above stays the human readable record. Usage evidence can hold a change back or ask for a look, and it never grants a lowering. `crates/cli/tests/effort_suggest.rs` fails when an agent has no floor row or a floor is above the effort in the agent file, so change both with the agent file.
-
-**Stage 2** of the same ADR: `playbook effort suggest --patch`, `playbook effort apply` and `playbook effort reset` (`crates/cli/src/effort/patch.rs`).
-
-- The patch is built only from agents the report marks `lower`.
-- `validate` repeats the checks at apply time: a floor row exists, the agent is not costly to miss, the value is not below the floor, and it is below what the agent runs at now (so it cannot pass any ceiling).
-- Apply needs a `y` at a terminal or `--yes`. It writes a backup of the global `effort.*` keys, records each key in `effort/ledger.json`, appends to `effort/changes.log`, and sets the keys through the config store.
-- `reset` restores ledgered keys that still hold the applied value and leaves edited ones.
-- All files are under `~/.ae/playbook/effort/`, written with `write_atomic` and `atomic_append`. Claude Code settings and memory are never written.
-
-**Stage 3.** The key `effort.auto` (`off`, `suggest`, `on`; `crates/cli/src/effort/auto.rs`). `playbook effort choose <agent>` takes:
+The key `effort.auto` (`off`, `suggest`, `on`; `crates/cli/src/effort/auto.rs`). `playbook effort choose <agent>` takes:
 
 - the diff shape (from `git diff --numstat <ref>` or explicit flags);
-- a risk class (path patterns and memory facts anchored to touched paths whose name or description names a risk);
-- the stage 1 evidence.
+- a risk class (path patterns and memory facts anchored to touched paths whose name or description names a risk).
 
 The candidates are the levels at or under every ceiling, so the result is an `effort` that `resolve` would allow. The orchestrator passes it as the `effort` parameter of the `Agent` call on the base agent.
 
 - Raising (large diff, risky path, security lens) aims for `high`.
-- Lowering needs a small, clean diff, a row in the floor table, an agent that is not costly to miss, a level at or above the floor, and evidence with enough history and no escalation or repeat signal.
+- Every other diff keeps the shipped effort. Nothing is lowered.
 - Any error or panic gives the default.
 - Every call in `suggest` or `on` mode appends a row to `effort/auto.log`.
 - `resolve` keeps its contract, so `choose` is a separate lookup.
 
-No new ceiling key was added: the patch works inside the existing ceilings (`effort.max` and `effort.<kind>.<name>`, ADR-0017).
+No new ceiling key was added: the choice works inside the existing ceilings (`effort.max` and `effort.<kind>.<name>`, ADR-0017).
 
 ### Model tiers and the 5.5 rule
 

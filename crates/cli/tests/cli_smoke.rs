@@ -533,8 +533,6 @@ fn table() -> Vec<Case> {
         case("sync config apply", &["sync", "config", "apply"]).out("No sync proposal to apply."),
         case("state list", &["state", "list"]).writes(),
         case( "effort resolve", &["effort", "resolve", "agent", "reviewer"], ).out("no such component"),
-        case("effort suggest", &["effort", "suggest"]).code(1).err("no plugin root"),
-        case("effort apply", &["effort", "apply"]).code(1).err("no plugin root"),
         case("effort choose", &["effort", "choose", "reviewer"]).out("playbook:reviewer"),
         case("effort log", &["effort", "log"]).out("No automatic effort choices"),
         case("effort reset", &["effort", "reset"]).out("nothing to reset"),

@@ -512,7 +512,7 @@ Also says whether your own fallback replaces playbook's, and when the effort in 
 
 Set playbook's own ceiling on effort, or inspect one component's
 
-`playbook effort list` shows every command, skill and agent with its shipped effort and effective level. `playbook effort resolve agents reviewer` says which agent file to dispatch under the ceilings. Set a per-component ceiling with `playbook config set --global effort.agents.reviewer medium`. `playbook effort suggest` reads your usage and lists agents where a change looks safe or needed.
+`playbook effort list` shows every command, skill and agent with its shipped effort and effective level. `playbook effort resolve agents reviewer` says which agent file to dispatch under the ceilings. Set a per-component ceiling with `playbook config set --global effort.agents.reviewer medium`.
 
 `auto` (the default) sets no ceiling, so Claude Code's own `maxEffortLevel` decides how high effort may go. Each skill, command and agent still keeps the effort it ships with. `low`, `medium`, `high`, `xhigh` or `max` set playbook's own ceiling. The key is `effort.max`. The effective ceiling is the lower of this and Claude Code's own `maxEffortLevel`, which playbook only reads and never changes. Sessions started with `playbook cc` or `playbook ccd` get the ceiling. With no level, shows both values and the one that wins.
 
@@ -523,24 +523,13 @@ Example: `playbook effort xhigh`
 - `<LEVEL>`: One of auto, low, medium, high, xhigh or max
 - `--json`: Print the status as JSON (with no level)
 
-Subcommands: `apply`, `choose`, `list`, `log`, `reset`, `resolve`, `suggest`
-
-### `playbook effort apply`
-
-Apply the proposed effort patch to playbook's config, after approval
-
-Builds the same patch as `suggest --patch`, shows it, and asks `y/N`. `--yes` approves without asking, and is required when not at a terminal. Writes only playbook's own config: the global tier, a backup of the previous `effort.*` keys under `~/.ae/playbook/effort/`, a ledger and a change log. Never goes below an agent's quality floor, never touches the reviewer, the auditor or any agent marked costly to miss, and never exceeds a ceiling. Claude Code's settings are not touched.
-
-Example: `playbook effort apply --range 90d`
-
-- `--range <RANGE>`: One of 30d, 60d, 90d, month or all
-- `--yes`: Approve without asking
+Subcommands: `choose`, `list`, `log`, `reset`, `resolve`
 
 ### `playbook effort choose`
 
 Choose an effort for one dispatch from its diff
 
-Does nothing while `effort.auto` is `off` (the default). With `suggest` it logs what it would pick and the dispatch keeps the default. With `on` it names the `effort` to pass to the `Agent` call on the base agent, picked strictly between the agent's quality floor and every ceiling, raised (to `high` at most) for risky or large diffs and lowered only for small clean ones. An agent marked costly to miss is never lowered. Any error gives the default. Every choice is appended to a local log (`playbook effort log`).
+Does nothing while `effort.auto` is `off` (the default). With `suggest` it logs what it would pick and the dispatch keeps the default. With `on` it names the `effort` to pass to the `Agent` call on the base agent: raised (to `high` at most, under every ceiling) for a risky or large diff or the security lens, else the default. It never lowers. Any error gives the default. Every choice is appended to a local log (`playbook effort log`).
 
 Example: `playbook effort choose reviewer --base origin/main --json`
 
@@ -572,7 +561,7 @@ Example: `playbook effort log --limit 20`
 
 ### `playbook effort reset`
 
-Undo what `effort apply` changed, in one command
+Undo the effort changes an older `effort apply` made
 
 Restores each key the patch changed to its earlier value, unless you edited it since. `--all` also sets every other `effort.*` key in the global tier back to its default. A backup is written first.
 
@@ -594,18 +583,6 @@ Example: `playbook effort resolve agents reviewer --cap medium --json`
 - `<NAME>`: Component name, such as `reviewer` or `review`
 - `--cap <CAP>`: Extra ceiling from the caller: low, medium, high, xhigh or max
 - `--json`: Print JSON
-
-### `playbook effort suggest`
-
-List agents where a change to effort looks safe or needed (read only)
-
-Reads the local usage store and the quality floor table and prints, for each agent, its dispatches, reruns and overrides, the cost per effort level, and whether lowering is permitted or something needs a look. Lowering is only ever proposed down to the benchmark floor. Nothing is written: not the store, not memory, not any settings file. Cost is per model and effort bucket, shared with the main session.
-
-Example: `playbook effort suggest --range 90d --json`
-
-- `--range <RANGE>`: One of 30d, 60d, 90d, month or all
-- `--json`: Print JSON
-- `--patch`: Print a proposed config patch instead (still read only)
 
 ### `playbook eval`
 
