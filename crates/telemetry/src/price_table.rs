@@ -557,6 +557,12 @@ mod tests {
         let full = std::fs::read_to_string(from).unwrap();
         let now = crate::util::time::now_secs();
         let out = trim(&full, now).unwrap();
+        let table = PriceTable::parse(&out).unwrap();
+        assert!(
+            table.is_plausible(),
+            "the list has {} models, fewer than {MIN_ENTRIES}; the snapshot is kept",
+            table.len()
+        );
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/litellm-prices.json");
         std::fs::write(path, out).unwrap();

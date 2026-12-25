@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Refreshes crates/telemetry/data/litellm-prices.json from LiteLLM's public
+# price list once a week. playbook has no price refresh at run time, so this
+# snapshot is the only price source of the status line and auto-cost. The
+# regenerator refuses a list with too few models, which fails the job and keeps
+# the old snapshot. A list that changes only the snapshot time opens nothing.
+# The pull request comes from the bot app, so its checks run and it merges
+# through the queue like any other.
+name: Price snapshot
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # every Monday at 05:23 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: price-snapshot
+  cancel-in-progress: false
+
+env:
+  SNAPSHOT: crates/telemetry/data/litellm-prices.json
+  SOURCE_URL: https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json
+
+jobs:
+  refresh:
+    name: refresh
+    runs-on: ubuntu-latest
+    # Holds the GitHub App credentials. Protection rules for them live on this environment.
+    environment: cicd
+    # timeout-minutes: max(5, 3x slowest success seen); a hung job fails fast.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            crates.io:443
+            github.com:443
+            index.crates.io:443
+            objects.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            static.crates.io:443
+            static.rust-lang.org:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the price list
+        run: curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/litellm-full.json" "$SOURCE_URL"
+
+      - name: Regenerate the snapshot
+        run: |
+          LITELLM_FULL_JSON="$RUNNER_TEMP/litellm-full.json" \
+            cargo test --locked -p playbook-telemetry --lib regenerate_snapshot -- --ignored
+
+      - name: Check for a price change
+        id: change
+        run: |
+          set -euo pipefail
+          if git diff --quiet -I '"snapshot_epoch":' -- "$SNAPSHOT"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No price changed. Nothing to open." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat -- "$SNAPSHOT"
+          fi
+
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: steps.change.outputs.changed == 'true'
+        id: app
+        with:
+          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request
+        if: steps.change.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day="$(date -u +%F)"
+          printf 'Refreshes the model price snapshot from %s.\n\nOpened by the weekly price snapshot workflow. It merges once the checks pass.\n' \
+            "$SOURCE_URL" > "$RUNNER_TEMP/body.md"
+          scripts/release-gh.sh pr "$GH_REPO" "chore/prices-$day" \
+            "chore(deps): refresh the model price snapshot" \
+            "$RUNNER_TEMP/body.md" . "$SNAPSHOT"

@@ -13,7 +13,8 @@
 #     its HEAD, which must still be the head of the default branch, so the
 #     commit cannot undo a change that landed after the checkout. The commit
 #     is made with createCommitOnBranch, so GitHub signs it. <branch> must be
-#     release/vX.Y.Z (the flake: release/nix-vX.Y.Z), and each <file> that exists
+#     release/vX.Y.Z (the flake: release/nix-vX.Y.Z, the price snapshot:
+#     chore/prices-YYYY-MM-DD), and each <file> that exists
 #     a regular file inside <dir>. An open
 #     pull request from <branch> in <repo> by the app is reused when its
 #     files match <dir> (auto-merge is turned on again), and a merged one is
@@ -53,6 +54,10 @@
 set -euo pipefail
 
 fail() { echo "FAIL $*" >&2; exit 1; }
+
+# The branches `pr` may open: a release, a flake release, or the weekly
+# price snapshot.
+PR_BRANCH='^(release/(nix-)?v[0-9]+\.[0-9]+\.[0-9]+|chore/prices-[0-9]{4}-[0-9]{2}-[0-9]{2})$'
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -102,7 +107,7 @@ pr() {
   [ "$#" -ge 6 ] || usage
   local repo="$1" branch="$2" title="$3" body="$4" dir="$5"
   shift 5
-  [[ "$branch" =~ ^release/(nix-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "branch '$branch' is not release/vX.Y.Z or release/nix-vX.Y.Z"
+  [[ "$branch" =~ $PR_BRANCH ]] || fail "branch '$branch' is not release/vX.Y.Z, release/nix-vX.Y.Z or chore/prices-YYYY-MM-DD"
   local number base head want f root parent open have
   # Each file is a regular file inside <dir>, checked before anything is
   # written. A symlink, the file or a folder on its path, could make jq read
@@ -282,7 +287,7 @@ release() {
 find_cmd() {
   [ "$#" -eq 2 ] || usage
   local repo="$1" branch="$2" base number state
-  [[ "$branch" =~ ^release/(nix-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "branch '$branch' is not release/vX.Y.Z or release/nix-vX.Y.Z"
+  [[ "$branch" =~ $PR_BRANCH ]] || fail "branch '$branch' is not release/vX.Y.Z, release/nix-vX.Y.Z or chore/prices-YYYY-MM-DD"
   base="$(gh api "repos/$repo" --jq .default_branch)"
   for state in open merged; do
     number="$(find_pr "$repo" "$branch" "$base" "$state")"
