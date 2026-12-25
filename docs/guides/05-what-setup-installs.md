@@ -80,7 +80,7 @@ Each part has a flag pair. With no flag, `setup` asks in a terminal and uses the
 
 `--settings` and `--no-settings` no longer exist. Each option that part used to carry now sits behind the hooks, status line or security part, or is not shipped.
 
-Three steps run every time and have no flag: the memory migration, the trust step and the retired config-hash cleanup. They are described below.
+One step runs every time and has no flag: the trust step. It is described below.
 
 ### Plugin
 
@@ -145,19 +145,11 @@ Attribution is what Claude Code adds to commits and pull requests: a `Co-Authore
 - OFF, the default (`--no-attribution`; a no to the question gives it too, and so does `--yes` unless you chose ON before): setup sets `attribution` to `{"commit": "", "pr": "", "sessionUrl": false}` in `~/.claude/settings.json`, so Claude Code adds none of it. Setup adds only the keys that are missing. A key that holds your own value stays, unless you pass `--no-attribution`.
 - ON (`--attribution`, or a yes to the question): setup removes each key that holds exactly that off value, so Claude Code adds its attribution again. Any other value stays.
 
-The choice is stored as `attribution.enabled`, so `--yes` and `--only attribution` keep an ON. `playbook doctor` shows a pass for OFF with every key set or for ON by your choice, a warning with `playbook setup --only attribution` when OFF is the choice and a key is missing, or when ON is the choice and a key still holds the off value, and info for a value of your own. `playbook doctor --fix` asks before it adds a missing key, and a no stores ON. A project or managed settings file can still set its own value. The old flags `--attribution-off` (now `--no-attribution`) and `--no-attribution-off` (now `--attribution`) and the part name `attribution-off` still work and print a note. See [ADR 0042](../adr/0042-attribution-off-in-setup.md).
-
-### Memory migration
-
-Early installs kept playbook's memory in `~/.claude/memory`. On the first run, setup moves that tree to `~/.ae/playbook/memory` and renames `graph.json` to `memory.graph.json`. The next tool that reads the graph folds that file into `~/.ae/playbook/data/memory.db`, where the graph lives now, and renames it `memory.graph.json.migrated`. The move runs once and a `.migration-complete` marker records it. This is playbook's own store. Claude Code's auto memory under `~/.claude/projects/` is never touched. The `session-init` and `memory-capture` hooks run the same check, so a store left behind by a partial move heals itself.
+The choice is stored as `attribution.enabled`, so `--yes` and `--only attribution` keep an ON. `playbook doctor` shows a pass for OFF with every key set or for ON by your choice, a warning with `playbook setup --only attribution` when OFF is the choice and a key is missing, or when ON is the choice and a key still holds the off value, and info for a value of your own. `playbook doctor --fix` asks before it adds a missing key, and a no stores ON. A project or managed settings file can still set its own value. See [ADR 0042](../adr/0042-attribution-off-in-setup.md).
 
 ### Trust step
 
 If `~/.claude.json` exists, setup marks `~/.ae/playbook` as trusted there, so a session started in that folder skips Claude Code's trust dialog. This is the one edit setup makes to `~/.claude.json`. If the file is missing or cannot be written, setup skips the step and reports it.
-
-### Config-hash cleanup
-
-Older installs placed `~/.ae/playbook/hooks/lib/config-hash.sh`. The config hash now runs inside `playbook`, so setup removes that script once. The hash itself is a fingerprint of your Claude Code config files that `session-init` stores in the session directory, to warn when a resumed session's config has changed. It is never sent anywhere.
 
 ## Codex skills (not part of setup)
 
