@@ -388,10 +388,16 @@ fn a_pull_request_is_refused_when_main_moved_or_the_branch_is_not_a_release() {
     ]);
     let mut feature = PR_ARGS;
     feature[2] = "main";
+    let mut prices = PR_ARGS;
+    prices[2] = "chore/prices-2026-12-28";
+    let mut undated = PR_ARGS;
+    undated[2] = "chore/prices-latest";
 
     // Act
     let moved = gh.run(&work, &PR_ARGS);
     let wrong = gh.run(&work, &feature);
+    let price_branch = gh.run(&work, &prices);
+    let no_date = gh.run(&work, &undated);
 
     // Assert
     assert!(!moved.status.success());
@@ -409,6 +415,16 @@ fn a_pull_request_is_refused_when_main_moved_or_the_branch_is_not_a_release() {
         text_of(&wrong).contains("branch 'main' is not release/vX.Y.Z"),
         "{}",
         text_of(&wrong)
+    );
+    assert!(
+        text_of(&price_branch).contains(&format!("moved from {head} to {B}")),
+        "a dated price branch passes the branch check: {}",
+        text_of(&price_branch)
+    );
+    assert!(
+        text_of(&no_date).contains("branch 'chore/prices-latest' is not"),
+        "{}",
+        text_of(&no_date)
     );
 }
 
