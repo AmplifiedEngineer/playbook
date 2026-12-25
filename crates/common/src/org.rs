@@ -31,8 +31,10 @@ pub const ORGS: [&str; 3] = [ORG, LEGACY_ORGS[0], LEGACY_ORGS[1]];
 
 /// The playbook repository under the current organization.
 pub const PLAYBOOK_REPO: &str = concat!(current_org!(), "/playbook");
-/// Every playbook repository to accept, current name first.
-pub const PLAYBOOK_REPOS: [&str; 3] = [
+/// Every name a build attestation of playbook may carry, newest first. The check
+/// compares upper and lower case, and GitHub signed the current name in both forms.
+pub const PLAYBOOK_REPOS: [&str; 4] = [
+    "AmplifiedEngineer/playbook",
     PLAYBOOK_REPO,
     "amplified-engineer/playbook",
     "pragmatic-engineer/playbook",
@@ -80,8 +82,9 @@ mod tests {
 
     #[test]
     fn the_repo_constants_follow_the_org_constants() {
-        for (i, org) in ORGS.iter().enumerate() {
-            assert_eq!(PLAYBOOK_REPOS[i], format!("{org}/playbook"));
+        assert!(PLAYBOOK_REPOS[0].eq_ignore_ascii_case(PLAYBOOK_REPO));
+        for (repo, org) in PLAYBOOK_REPOS[1..].iter().zip(ORGS) {
+            assert_eq!(*repo, format!("{org}/playbook"));
         }
         assert_eq!(PLAYBOOK_REPO, format!("{ORG}/playbook"));
         assert_eq!(MARKETPLACE_REPO, format!("{ORG}/marketplace"));

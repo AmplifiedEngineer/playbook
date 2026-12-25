@@ -20,9 +20,10 @@ set -euo pipefail
 
 RELEASE_REPO="amplifiedengineer/playbook"
 # The organization was renamed twice. A release built before a rename carries
-# the old name in its build attestation, so the check tries RELEASE_REPO first.
-LEGACY_RELEASE_REPOS="amplified-engineer/playbook pragmatic-engineer/playbook"
-readonly RELEASE_REPO LEGACY_RELEASE_REPOS
+# the old name in its build attestation. The check compares upper and lower case,
+# and the current name was signed in both forms. The newest form comes first.
+SIGNER_REPOS="AmplifiedEngineer/playbook $RELEASE_REPO amplified-engineer/playbook pragmatic-engineer/playbook"
+readonly RELEASE_REPO SIGNER_REPOS
 readonly API_BASE="https://api.github.com/repos/$RELEASE_REPO"
 readonly DOWNLOAD_BASE="https://github.com/$RELEASE_REPO/releases/download"
 readonly BIN_NAME=playbook
@@ -175,7 +176,7 @@ verify_attestation() {
     fi
     local repo gap="" real=""
     # shellcheck disable=SC2086 # the list is words on purpose
-    for repo in "$RELEASE_REPO" $LEGACY_RELEASE_REPOS; do
+    for repo in $SIGNER_REPOS; do
         if err="$(gh attestation verify "$file" --repo "$repo" \
             --signer-workflow "$repo/.github/workflows/release.yml" 2>&1)"; then
             log "Verified the build attestation for $name"
