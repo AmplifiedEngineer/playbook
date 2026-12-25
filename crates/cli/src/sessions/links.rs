@@ -12,8 +12,6 @@
 use super::{is_trunk, store, Place, Pr, PrKind};
 use crate::common::git;
 use crate::common::proc::run_with_timeout;
-use crate::usage::run::Paths;
-use crate::usage::UsageEvent;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -42,15 +40,31 @@ pub(crate) type PrLookup<'a> = &'a (dyn Fn(&Path, &str) -> Option<PrFound> + Syn
 pub(crate) type WriteBack<'a> =
     &'a (dyn Fn(&Path, &str, &store::CacheUpdate) -> Result<(), String> + Sync);
 
+/// What `gather` needs of one session.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Head {
+    pub session_id: String,
+    pub branch: String,
+    /// The working directory the start hook stored, used when no transcript
+    /// names one.
+    pub cwd: Option<String>,
+}
+
+/// The Claude Code transcript of `session_id` under any project folder in
+/// `projects`.
+pub fn transcript_file(projects: &Path, session_id: &str) -> Option<PathBuf> {
+    std::fs::read_dir(projects)
+        .ok()?
+        .flatten()
+        .map(|d| d.path().join(format!("{session_id}.jsonl")))
+        .find(|p| p.is_file())
+}
+
 /// The `cwd` of the first transcript line that has one, for the Claude Code
 /// transcript of `session_id` under `projects`. The prompt text on those lines
 /// is never kept.
 pub fn transcript_cwd(projects: &Path, session_id: &str) -> Option<String> {
-    let file = std::fs::read_dir(projects)
-        .ok()?
-        .flatten()
-        .map(|d| d.path().join(format!("{session_id}.jsonl")))
-        .find(|p| p.is_file())?;
+    let file = transcript_file(projects, session_id)?;
     let reader = BufReader::new(std::fs::File::open(file).ok()?);
     reader
         .lines()
@@ -229,27 +243,27 @@ fn place_update(place: &Place, live_cwd: Option<&str>) -> store::CacheUpdate {
     }
 }
 
-/// Looks up the place and the PR of every distinct session in `newest`, one
-/// scoped thread each so slow `gh` calls overlap. Keyed by session id.
+/// Looks up the place and the PR of every session in `heads`, one scoped
+/// thread each so slow `gh` calls overlap. Keyed by session id.
 pub(crate) fn gather(
-    newest: &[&UsageEvent],
-    paths: &Paths,
+    heads: &[Head],
+    projects: &Path,
     home: &Path,
     now: i64,
     force: bool,
     pr_of: PrLookup,
     write_back: WriteBack,
 ) -> HashMap<String, (Place, Option<Pr>)> {
-    let ids: Vec<String> = newest.iter().map(|e| e.session_id.clone()).collect();
+    let ids: Vec<String> = heads.iter().map(|e| e.session_id.clone()).collect();
     let db = store::db_path_from(home);
     let cache = store::read_pr_cache(&db, &ids);
     let (db, cache) = (&db, &cache);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = newest
+        let handles: Vec<_> = heads
             .iter()
             .map(|e| {
                 scope.spawn(move || {
-                    let cwd = transcript_cwd(&paths.claude_projects, &e.session_id);
+                    let cwd = transcript_cwd(projects, &e.session_id).or_else(|| e.cwd.clone());
                     let place = place_of(cwd, home, Dirty::Check);
                     let row = cache.get(&e.session_id);
                     // A session that changed branch must not show the old branch's PR.
@@ -441,13 +455,13 @@ mod tests {
             lookup: PrLookup,
             write: WriteBack,
         ) -> (Place, Option<Pr>) {
-            let event = UsageEvent {
+            let head = Head {
                 session_id: SESSION.into(),
                 branch: self.branch.into(),
-                ..UsageEvent::default()
+                cwd: None,
             };
-            let paths = Paths::from_home(&self.home);
-            let mut found = gather(&[&event], &paths, &self.home, now, force, lookup, write);
+            let projects = self.home.join(".claude/projects");
+            let mut found = gather(&[head], &projects, &self.home, now, force, lookup, write);
             found.remove(SESSION).expect("the session is gathered")
         }
     }

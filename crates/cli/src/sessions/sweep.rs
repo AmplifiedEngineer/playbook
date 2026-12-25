@@ -70,10 +70,8 @@ mod tests {
             }),
             state,
             last_activity: NOW - ago,
-            context_tokens: 0,
-            cost_usd: 0.0,
-            unpriced: 0,
-            messages: 1,
+            context_tokens: None,
+            cost_usd: None,
             needs_attention: false,
             hint: String::new(),
         }

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Reads the newest main-session assistant turn from the tail of a Claude
-//! Code transcript: when it was written, which model answered and which cache
-//! tier the session last wrote. The status line uses it to tell whether the
-//! prompt cache is still warm. Only the end of the file is read, in at most
+//! Code transcript: when it was written, which model answered, which cache
+//! tier the session last wrote, its branch and its prompt size. The status
+//! line uses it to tell whether the prompt cache is still warm, and
+//! `playbook sessions` for the branch and context columns. Only the end of the file is read, in at most
 //! two windows. Any I/O or parse problem is `None`, never an error.
 
 use crate::usage::claude_code::{one_hour_cache_tokens, token};
@@ -40,6 +41,10 @@ pub struct LastTurn {
     pub model: String,
     /// Tier of the newest record in the window that wrote cache.
     pub tier: Option<CacheTier>,
+    /// The record's `gitBranch`, when it has one.
+    pub branch: Option<String>,
+    /// Prompt size of the record: input plus cache read plus cache write.
+    pub context_tokens: u64,
 }
 
 /// The newest counted turn in the transcript at `path`, or `None` when the
@@ -100,12 +105,12 @@ fn scan(body: &str) -> (Option<LastTurn>, bool) {
         if is_compact_boundary(line) {
             return (turn, true);
         }
-        let Some((at, model, tier)) = counted(line) else {
+        let Some(found) = counted(line) else {
             continue;
         };
         match &mut turn {
-            None => turn = Some(LastTurn { at, model, tier }),
-            Some(found) if found.tier.is_none() => found.tier = tier,
+            None => turn = Some(found),
+            Some(newest) if newest.tier.is_none() => newest.tier = found.tier,
             Some(_) => {}
         }
         if matches!(&turn, Some(found) if found.tier.is_some()) {
@@ -117,7 +122,7 @@ fn scan(body: &str) -> (Option<LastTurn>, bool) {
 
 /// A record counts when it is a main-session assistant message with input
 /// tokens and a parseable timestamp (the filter of `context_hygiene`).
-fn counted(line: &str) -> Option<(i64, String, Option<CacheTier>)> {
+fn counted(line: &str) -> Option<LastTurn> {
     let record: Value = serde_json::from_str(line.trim()).ok()?;
     if record.get("type")?.as_str()? != "assistant"
         || record.get("isSidechain").and_then(Value::as_bool) == Some(true)
@@ -140,7 +145,18 @@ fn counted(line: &str) -> Option<(i64, String, Option<CacheTier>)> {
     } else {
         None
     };
-    Some((at, model, tier))
+    let branch = record
+        .get("gitBranch")
+        .and_then(Value::as_str)
+        .filter(|b| !b.is_empty())
+        .map(str::to_string);
+    Some(LastTurn {
+        at,
+        model,
+        tier,
+        branch,
+        context_tokens: input,
+    })
 }
 
 #[cfg(test)]
@@ -181,19 +197,65 @@ mod tests {
         vec![line; bytes.div_ceil(1024)]
     }
 
-    fn turn(at: i64, tier: Option<CacheTier>) -> Option<LastTurn> {
-        Some(LastTurn {
-            at,
-            model: "claude-opus-4-8".to_string(),
-            tier,
-        })
+    type Core = Option<(i64, String, Option<CacheTier>)>;
+
+    /// The time, model and tier of a turn, which most cases check.
+    fn core(t: Option<LastTurn>) -> Core {
+        t.map(|t| (t.at, t.model, t.tier))
+    }
+
+    fn turn(at: i64, tier: Option<CacheTier>) -> Core {
+        Some((at, "claude-opus-4-8".to_string(), tier))
+    }
+
+    fn on_branch(ts: &str, branch: &str) -> String {
+        rec(ts, 0, 0).replacen(
+            r#""type":"assistant","#,
+            &format!(r#""type":"assistant","gitBranch":"{branch}","#),
+            1,
+        )
+    }
+
+    #[test]
+    fn the_branch_and_the_context_size_come_from_the_newest_turn() {
+        // Arrange
+        let s = Scratch::new("branch-context");
+        let p = s.write(&[on_branch(T0, "feat/old"), on_branch(T1, "feat/new")]);
+
+        // Act
+        let found = last_main_turn(&p).expect("a turn");
+
+        // Assert
+        assert_eq!(found.branch.as_deref(), Some("feat/new"));
+        assert_eq!(found.context_tokens, 103);
+    }
+
+    #[test]
+    fn a_partial_last_line_gives_the_turn_before_it() {
+        // Arrange
+        let s = Scratch::new("partial-line");
+        let partial = on_branch(T1, "feat/next");
+        let p = s.write(&[
+            on_branch(T0, "feat/done"),
+            partial[..partial.len() / 2].to_string(),
+        ]);
+
+        // Act
+        let found = last_main_turn(&p).expect("a turn");
+
+        // Assert
+        assert_eq!(found.at, T0_EPOCH);
+        assert_eq!(found.branch.as_deref(), Some("feat/done"));
     }
 
     #[test]
     fn one_hour_write_gives_the_exact_time_model_and_tier() {
         let s = Scratch::new("one-hour");
         let p = s.write(&[rec(T0, 0, 500)]);
-        assert_eq!(last_main_turn(&p), turn(T0_EPOCH, Some(CacheTier::OneHour)));
+        assert_eq!(
+            core(last_main_turn(&p)),
+            turn(T0_EPOCH, Some(CacheTier::OneHour))
+        );
     }
 
     #[test]
@@ -201,7 +263,7 @@ mod tests {
         let s = Scratch::new("five-min");
         let p = s.write(&[rec(T0, 500, 0)]);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -213,14 +275,17 @@ mod tests {
         let p = s.write(&[older, rec(T1, 0, 0)]);
         // The time and the model come from the newest record, the tier from
         // the older one.
-        assert_eq!(last_main_turn(&p), turn(T1_EPOCH, Some(CacheTier::OneHour)));
+        assert_eq!(
+            core(last_main_turn(&p)),
+            turn(T1_EPOCH, Some(CacheTier::OneHour))
+        );
     }
 
     #[test]
     fn no_cache_write_anywhere_gives_no_tier() {
         let s = Scratch::new("no-tier");
         let p = s.write(&[rec(T0, 0, 0), rec(T1, 0, 0)]);
-        assert_eq!(last_main_turn(&p), turn(T1_EPOCH, None));
+        assert_eq!(core(last_main_turn(&p)), turn(T1_EPOCH, None));
     }
 
     #[test]
@@ -230,7 +295,10 @@ mod tests {
         lines.extend(user_lines(300 * 1024));
         lines.push(rec(T1, 0, 0));
         let p = s.write(&lines);
-        assert_eq!(last_main_turn(&p), turn(T1_EPOCH, Some(CacheTier::OneHour)));
+        assert_eq!(
+            core(last_main_turn(&p)),
+            turn(T1_EPOCH, Some(CacheTier::OneHour))
+        );
     }
 
     #[test]
@@ -239,7 +307,7 @@ mod tests {
         let side = assistant(T1, "claude-opus-4-8", 0, 500, 100, true);
         let p = s.write(&[rec(T0, 500, 0), side]);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -250,7 +318,7 @@ mod tests {
         let zero = r#"{"type":"assistant","timestamp":"2026-11-10T22:56:59.000Z","message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}"#;
         let p = s.write(&[rec(T0, 500, 0), zero.to_string()]);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -262,7 +330,7 @@ mod tests {
         lines.extend(user_lines(300 * 1024));
         let p = s.write(&lines);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -274,7 +342,7 @@ mod tests {
         lines.extend(user_lines(1536 * 1024));
         let p = s.write(&lines);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -317,7 +385,7 @@ mod tests {
         let s = Scratch::new("bad-json");
         let p = s.write(&[rec(T0, 500, 0), "{not json".to_string()]);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -327,7 +395,7 @@ mod tests {
         let s = Scratch::new("bad-ts");
         let p = s.write(&[rec(T0, 500, 0), rec("yesterday", 500, 0)]);
         assert_eq!(
-            last_main_turn(&p),
+            core(last_main_turn(&p)),
             turn(T0_EPOCH, Some(CacheTier::FiveMinutes))
         );
     }
@@ -351,7 +419,7 @@ mod tests {
             COMPACT_BOUNDARY.to_string(),
             assistant(T1, "claude-opus-4-8", 0, 0, 100, false),
         ]);
-        assert_eq!(last_main_turn(&p), turn(T1_EPOCH, None));
+        assert_eq!(core(last_main_turn(&p)), turn(T1_EPOCH, None));
     }
 
     /// Enough padding to push a record out of the first window.
@@ -368,7 +436,7 @@ mod tests {
         lines.extend(user_lines(PAST_FIRST_WINDOW_BYTES));
         let p = s.write(&lines);
         assert!(std::fs::metadata(&p).unwrap().len() > TAIL_FIRST_BYTES);
-        assert_eq!(last_main_turn(&p), turn(T1_EPOCH, None));
+        assert_eq!(core(last_main_turn(&p)), turn(T1_EPOCH, None));
     }
 
     #[test]
@@ -385,7 +453,8 @@ mod tests {
         let body = [rec(T0, 0, 500), COMPACT_BOUNDARY.to_string()].join("\n");
         assert_eq!(scan(&body), (None, true));
         let body = [COMPACT_BOUNDARY.to_string(), rec(T1, 0, 0)].join("\n");
-        assert_eq!(scan(&body), (turn(T1_EPOCH, None), true));
+        let (found, stopped) = scan(&body);
+        assert_eq!((core(found), stopped), (turn(T1_EPOCH, None), true));
         assert!(!scan(&rec(T0, 500, 0)).1);
     }
 

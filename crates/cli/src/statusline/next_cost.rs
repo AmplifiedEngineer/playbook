@@ -218,6 +218,8 @@ mod tests {
             at: NOW - age,
             model: model.to_string(),
             tier,
+            branch: None,
+            context_tokens: 0,
         }
     }
 

@@ -959,16 +959,16 @@ fn real_main() {
             }
         },
         Command::Sessions { sub, json } => {
-            let paths = usage::run::Paths::real();
             let home = common::session::home_dir();
+            let projects = playbook::sessions::claude_projects(&home);
             let result = match sub {
                 Some(SessionsCommand::Sweep { .. }) => {
-                    playbook::sessions::sweep_dry_run(&paths, &home)
+                    playbook::sessions::sweep_dry_run(&home, &projects)
                 }
                 Some(SessionsCommand::List { json: list_json }) => {
-                    playbook::sessions::run(json || list_json, &paths, &home)
+                    playbook::sessions::run(json || list_json, &home, &projects)
                 }
-                None => playbook::sessions::run(json, &paths, &home),
+                None => playbook::sessions::run(json, &home, &projects),
             };
             match result {
                 Ok(output) => print!("{output}"),
