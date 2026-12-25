@@ -181,7 +181,7 @@ mod tests {
         assert!(
             new.contains(&"amplifiedengineer/playbook/.github/workflows/release.yml".to_string())
         );
-        let old = args(crate::common::org::PLAYBOOK_REPOS[2]);
+        let old = args(crate::common::org::PLAYBOOK_REPOS[3]);
         assert!(
             old.contains(&"pragmatic-engineer/playbook/.github/workflows/release.yml".to_string())
         );
@@ -190,10 +190,14 @@ mod tests {
     #[test]
     fn the_new_repo_is_tried_before_the_old_ones() {
         let repos = crate::common::org::PLAYBOOK_REPOS;
-        assert_eq!(repos[0], REPO);
         assert_eq!(
-            &repos[1..],
-            ["amplified-engineer/playbook", "pragmatic-engineer/playbook"]
+            repos,
+            [
+                "AmplifiedEngineer/playbook",
+                REPO,
+                "amplified-engineer/playbook",
+                "pragmatic-engineer/playbook"
+            ]
         );
     }
 
