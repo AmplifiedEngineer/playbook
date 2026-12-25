@@ -1,24 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `sessions.db` store: one row per agent session, with an append only
+//! The session rows in `playbook.db`: one row per agent session, with an append only
 //! event log and an audit table for lifecycle actions. Every writer is one
 //! statement (an upsert) or a `BEGIN IMMEDIATE` transaction: a deferred
 //! transaction that upgrades from read to write fails at once with
 //! SQLITE_BUSY in WAL mode, and `busy_timeout` does not retry it.
 
 use super::{state, Pr, PrKind, ACTIVE_SECONDS};
-use crate::common::atomic::make_db_file_private;
-use crate::common::sqlite::{retry_busy, OPEN_BUDGET};
-use playbook_store::{params, schema, Connection, OpenFlags, OptionalExtension};
+use playbook_store::{params, Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The `agent` of every row a hook writes.
 pub(crate) const AGENT: &str = "claude-code";
-
-/// The `sessions.db` layout this build writes.
-pub(crate) const SCHEMA_VERSION: i64 = 1;
 
 /// How long a hook waits for the write lock before giving up.
 const HOOK_BUSY_TIMEOUT_MS: u64 = 2000;
@@ -27,55 +22,8 @@ const HOOK_BUSY_TIMEOUT_MS: u64 = 2000;
 /// the database. Short, because the list must stay quick.
 const READ_BUSY_TIMEOUT_MS: u64 = 1000;
 
-/// The name `sessions.db` carries in version errors.
-const DB_NAME: &str = "sessions.db";
-
-/// Times are Unix seconds. `meta` is created by `schema::check_and_stamp`.
-const SCHEMA_SQL: &str = "
-CREATE TABLE IF NOT EXISTS sessions (
-    session_id TEXT PRIMARY KEY,
-    agent TEXT,
-    cwd TEXT,
-    repo TEXT,
-    branch TEXT,
-    worktree TEXT,
-    convention TEXT,
-    pr_number INTEGER,
-    pr_kind TEXT,
-    pr_head_oid TEXT,
-    pr_base TEXT,
-    pr_checked_at INTEGER,
-    started_at INTEGER,
-    last_prompt_at INTEGER,
-    last_stop_at INTEGER,
-    waiting_since INTEGER,
-    waiting_after_prompt INTEGER NOT NULL DEFAULT 0,
-    ended_at INTEGER,
-    end_reason TEXT,
-    crashed_at INTEGER,
-    closed_at INTEGER,
-    closed_reason TEXT,
-    close_blocked_at INTEGER,
-    close_blocked_reason TEXT
-);
-CREATE TABLE IF NOT EXISTS session_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    detail TEXT
-);
-CREATE TABLE IF NOT EXISTS lifecycle_actions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    at INTEGER NOT NULL,
-    session_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    target TEXT,
-    result TEXT,
-    tip_sha TEXT,
-    undo_hint TEXT
-);
-";
+/// The name the database carries in errors.
+const DB_NAME: &str = playbook_data::playbook_db::FILE;
 
 /// What a lookup adds to a stored row: the pull request and, for a row a hook
 /// never filled, its place. A `None` field leaves its column as it is.
@@ -140,45 +88,22 @@ pub(crate) struct StartInfo {
     pub convention: Option<String>,
 }
 
-/// Open (creating if missing) the database at `path` with its schema in place.
-/// A database stamped by a newer build is refused before any table is touched.
+/// Open (creating if missing) the database at `path` with its schema in
+/// place, after moving an old `sessions.db` into it.
 pub(crate) fn open_at(path: &Path) -> Result<Connection, String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("failed to create directory {}: {e}", parent.display()))?;
-    }
-    // Owner only before SQLite creates it: the rows hold local paths.
-    make_db_file_private(path)?;
-    let conn = Connection::open(path).map_err(|e| format!("failed to open {DB_NAME}: {e}"))?;
-    // Before any statement that can contend for the write lock: the default
-    // busy timeout is 0.
-    conn.busy_timeout(Duration::from_millis(HOOK_BUSY_TIMEOUT_MS))
-        .map_err(|e| format!("failed to set busy_timeout on {DB_NAME}: {e}"))?;
-    // The WAL switch skips the busy handler, so a parallel opener gets BUSY
-    // at once; retry it for a bounded time.
-    retry_busy(
-        || conn.pragma_update(None, "journal_mode", "WAL"),
-        OPEN_BUDGET,
-    )
-    .map_err(|e| format!("failed to set journal_mode=WAL on {DB_NAME}: {e}"))?;
-    // In WAL mode NORMAL cannot corrupt the file, and it skips an fsync per
-    // commit, which keeps a hook write fast.
-    conn.pragma_update(None, "synchronous", "NORMAL")
-        .map_err(|e| format!("failed to set synchronous on {DB_NAME}: {e}"))?;
-    schema::check_and_stamp(&conn, DB_NAME, SCHEMA_VERSION).map_err(|e| e.to_string())?;
-    retry_busy(|| conn.execute_batch(SCHEMA_SQL), OPEN_BUDGET)
-        .map_err(|e| format!("failed to create the {DB_NAME} schema: {e}"))?;
-    Ok(conn)
+    playbook_data::playbook_db::open_at(path, Duration::from_millis(HOOK_BUSY_TIMEOUT_MS))
 }
 
 /// Open the shared database in the data folder.
 pub(crate) fn open() -> Result<Connection, String> {
-    open_at(&playbook_data::data_dir().join(DB_NAME))
+    open_at(&playbook_data::playbook_db::path_in(
+        &playbook_data::data_dir(),
+    ))
 }
 
 /// The database file of the user whose home folder is `home`.
 pub(crate) fn db_path_from(home: &Path) -> PathBuf {
-    playbook_data::data_dir_from(home).join(DB_NAME)
+    playbook_data::playbook_db::path_from(home)
 }
 
 fn db_error(action: &str, e: playbook_store::Error) -> String {
@@ -631,10 +556,10 @@ mod tests {
     }
 
     #[test]
-    fn open_at_creates_the_four_tables_in_an_empty_folder() {
+    fn open_at_creates_every_table_in_an_empty_folder() {
         // Arrange
         let dir = scratch_dir("sessions-open");
-        let path = dir.join("sessions.db");
+        let path = dir.join("playbook.db");
 
         // Act
         let conn = open_at(&path).expect("open");
@@ -642,7 +567,14 @@ mod tests {
         // Assert
         assert_eq!(
             tables(&conn),
-            ["lifecycle_actions", "meta", "session_events", "sessions"]
+            [
+                "day_cost",
+                "lifecycle_actions",
+                "meta",
+                "session_cost",
+                "session_events",
+                "sessions"
+            ]
         );
     }
 
@@ -650,12 +582,12 @@ mod tests {
     fn open_at_refuses_a_newer_database_and_changes_nothing() {
         // Arrange
         let dir = scratch_dir("sessions-newer");
-        let path = dir.join("sessions.db");
+        let path = dir.join("playbook.db");
         {
             let conn = open_at(&path).expect("open");
             conn.execute(
                 "UPDATE meta SET value = ?1 WHERE key = 'schema_version'",
-                params![(SCHEMA_VERSION + 1).to_string()],
+                params![(playbook_data::playbook_db::SCHEMA_VERSION + 1).to_string()],
             )
             .expect("stamp newer");
             start(&conn, &info("s1", "a", "/r"), 1000).expect("start");
@@ -665,7 +597,7 @@ mod tests {
         let err = open_at(&path).expect_err("refused");
 
         // Assert
-        assert!(err.contains("sessions.db"), "{err}");
+        assert!(err.contains("playbook.db"), "{err}");
         let raw = Connection::open(&path).expect("raw open");
         assert_eq!(count(&raw, "SELECT COUNT(*) FROM sessions"), 1);
         assert_eq!(count(&raw, "SELECT COUNT(*) FROM session_events"), 0);
@@ -674,7 +606,7 @@ mod tests {
             meta_rows(&raw),
             [(
                 "schema_version".to_string(),
-                (SCHEMA_VERSION + 1).to_string()
+                (playbook_data::playbook_db::SCHEMA_VERSION + 1).to_string()
             )]
         );
     }
@@ -683,7 +615,7 @@ mod tests {
     fn open_at_twice_leaves_meta_unchanged() {
         // Arrange
         let dir = scratch_dir("sessions-twice");
-        let path = dir.join("sessions.db");
+        let path = dir.join("playbook.db");
         let first = meta_rows(&open_at(&path).expect("first open"));
 
         // Act
@@ -693,7 +625,10 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(
             first,
-            [("schema_version".to_string(), SCHEMA_VERSION.to_string())]
+            [(
+                "schema_version".to_string(),
+                playbook_data::playbook_db::SCHEMA_VERSION.to_string()
+            )]
         );
     }
 
@@ -701,7 +636,7 @@ mod tests {
     fn start_again_keeps_one_row_and_its_started_at() {
         // Arrange
         let dir = scratch_dir("sessions-restart");
-        let conn = open_at(&dir.join("sessions.db")).expect("open");
+        let conn = open_at(&dir.join("playbook.db")).expect("open");
         start(&conn, &info("s1", "a", "/r"), 1000).expect("first start");
 
         // Act
@@ -733,7 +668,7 @@ mod tests {
     fn start_on_a_new_branch_takes_the_new_place_and_clears_the_pr() {
         // Arrange
         let dir = scratch_dir("sessions-branch");
-        let conn = open_at(&dir.join("sessions.db")).expect("open");
+        let conn = open_at(&dir.join("playbook.db")).expect("open");
         start(&conn, &info("s1", "a", "/r"), 1000).expect("first start");
         seed_pr(&conn);
 
@@ -754,7 +689,7 @@ mod tests {
     fn start_on_the_same_branch_keeps_the_pr() {
         // Arrange
         let dir = scratch_dir("sessions-same-branch");
-        let conn = open_at(&dir.join("sessions.db")).expect("open");
+        let conn = open_at(&dir.join("playbook.db")).expect("open");
         start(&conn, &info("s1", "a", "/r"), 1000).expect("first start");
         seed_pr(&conn);
 
@@ -769,7 +704,7 @@ mod tests {
     fn start_changes_exactly_one_row_per_call() {
         // Arrange
         let dir = scratch_dir("sessions-changes");
-        let conn = open_at(&dir.join("sessions.db")).expect("open");
+        let conn = open_at(&dir.join("playbook.db")).expect("open");
 
         // Act
         let first = start(&conn, &info("s1", "a", "/r"), 1000).expect("first start");
@@ -782,7 +717,7 @@ mod tests {
     const ACTIVE: i64 = crate::sessions::ACTIVE_SECONDS;
 
     fn open_db(tag: &str) -> Connection {
-        open_at(&scratch_dir(tag).join("sessions.db")).expect("open")
+        open_at(&scratch_dir(tag).join("playbook.db")).expect("open")
     }
 
     fn crashed_at(conn: &Connection, id: &str) -> Option<i64> {
@@ -1125,7 +1060,7 @@ mod tests {
     /// number of successful `start` calls and the writer commits seen before
     /// and after the loop.
     fn run_under_busy_writer(dir: &Path) -> (Vec<Duration>, usize, usize, usize) {
-        let path = dir.join("sessions.db");
+        let path = dir.join("playbook.db");
         open_at(&path).expect("create database");
         let stop = Arc::new(AtomicBool::new(false));
         let committed = Arc::new(AtomicUsize::new(0));
@@ -1192,7 +1127,7 @@ mod tests {
         let (_, started, first_seen, last_seen) = run_under_busy_writer(&dir);
 
         // Assert
-        let conn = open_at(&dir.join("sessions.db")).expect("open");
+        let conn = open_at(&dir.join("playbook.db")).expect("open");
         assert_eq!(
             count(
                 &conn,

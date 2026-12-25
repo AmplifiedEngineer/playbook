@@ -5,7 +5,7 @@
 //! `HOME`. The entry is unreleased (`since` is `next`), so `playbook migrate`
 //! does not run it yet: the tests run it through the registry in process and
 //! fire the hooks as the binary. Rows are compared by value, never by the bytes
-//! of `sessions.db`, because WAL checkpointing can change the file.
+//! of `playbook.db`, because WAL checkpointing can change the file.
 
 use playbook::init::migrate::{registry, run_with, Ctx};
 use std::fs;
@@ -104,7 +104,7 @@ fn runtime(home: &Path, id: &str) -> PathBuf {
 }
 
 fn db(home: &Path) -> PathBuf {
-    playbook_data::data_dir_from(home).join("sessions.db")
+    playbook_data::data_dir_from(home).join("playbook.db")
 }
 
 /// Every column of the row of `id`, as text, in column order.

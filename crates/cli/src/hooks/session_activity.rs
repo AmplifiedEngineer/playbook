@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! UserPromptSubmit, Stop and Notification hook (ADR-0024, stage 3). It records
-//! in `sessions.db` whether a turn is running or the session waits for a
+//! in `playbook.db` whether a turn is running or the session waits for a
 //! person. It reads no prompt text, prints nothing and never blocks.
 
 use crate::common::{session_id, Payload};

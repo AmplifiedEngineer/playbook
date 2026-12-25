@@ -3,7 +3,7 @@
 
 //! One shot import of the per session runtime files that older builds wrote
 //! (`start-ts`, `last-clean-ts`, `clean-exit`, `activity.json`) into
-//! `sessions.db`. The original files stay on disk.
+//! `playbook.db`. The original files stay on disk.
 
 use super::activity::{self, Turn};
 use super::store::{self, ImportRow};
@@ -148,7 +148,7 @@ mod tests {
         let dir = scratch_dir(tag);
         Home {
             runtime: dir.join("runtime"),
-            db: dir.join("data").join("sessions.db"),
+            db: dir.join("data").join("playbook.db"),
         }
     }
 

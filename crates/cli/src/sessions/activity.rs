@@ -4,7 +4,7 @@
 //! The per session file that older builds of the `session-activity` hook wrote
 //! (ADR-0024, stage 3): whether a turn was running and the last waiting notice.
 //! Nothing writes it now. It is read back, only when it is a plain file the same
-//! user owns and stays under [`MAX_BYTES`], to import it into `sessions.db`.
+//! user owns and stays under [`MAX_BYTES`], to import it into `playbook.db`.
 
 use serde::{Deserialize, Serialize};
 use std::fs;

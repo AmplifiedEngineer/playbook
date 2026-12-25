@@ -1296,7 +1296,7 @@ fn state_files_to_sqlite(ctx: &Ctx) -> Outcome {
     }
 }
 
-/// Moves the per session runtime files into `sessions.db`. A database error
+/// Moves the per session runtime files into `playbook.db`. A database error
 /// is `Repeat`, never `Failed`: a failed step stops the later Auto migrations,
 /// and the import is safe to try again on the next run.
 fn sessions_runtime_files_to_db(ctx: &Ctx) -> Outcome {
@@ -1311,7 +1311,7 @@ fn sessions_runtime_files_to_db(ctx: &Ctx) -> Outcome {
         Ok(summary) if summary.imported == 0 && summary.skipped.is_empty() => Outcome::Quiet,
         Ok(summary) => {
             let mut detail = format!(
-                "imported {} old session folder(s) into sessions.db",
+                "imported {} old session folder(s) into playbook.db",
                 summary.imported
             );
             if !summary.skipped.is_empty() {

@@ -129,7 +129,7 @@ fn runtime(home: &Path, sid: &str) -> PathBuf {
 /// One integer column of the row of `sid` in the database a hook wrote under
 /// `home`, `None` when there is no database, no row or the column is null.
 fn session_column(home: &Path, sid: &str, column: &str) -> Option<i64> {
-    let db = home.join(".ae/playbook/data/sessions.db");
+    let db = home.join(".ae/playbook/data/playbook.db");
     let conn = playbook_store::Connection::open(db).ok()?;
     conn.query_row(
         &format!("SELECT {column} FROM sessions WHERE session_id = ?1"),

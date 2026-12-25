@@ -8,7 +8,8 @@ Every database a playbook tool creates lives in `~/.ae/playbook/data`, shared by
 |---|---|---|
 | `config.db` | All settings: the global, org, repo and per-app tiers, plus the internal `state` table | No: it is your configuration |
 | `memory.db` | The memory graph: one row per fact and per link, built from the fact files | Yes: `playbook memory rebuild` makes it again |
-| `usage.db` | Token and cost events that `playbook sessions` reads | No: events outlive Claude Code's own history |
+| `playbook.db` | The session rows the hooks write (`sessions`, `session_events`, `lifecycle_actions`) and the cost totals the status line writes (`session_cost`, `day_cost`) | Yes, but `playbook sessions` and the local month total start again from empty |
+| `usage.db` | Token and cost events of the retired usage dashboard. Nothing reads it now, and `playbook gc` names it | Yes, once you do not need the history |
 | `gate/<owner>/<repo>/<worktree-id>.db` | Gate records of one worktree (`gate record`, `gate check`) | Only when the worktree is gone |
 | `watch.db` | Watch mode: polling cursors, events already seen, and the work queue | No: deleting it forgets what was seen and what is queued |
 | `watch/audit.jsonl` | Watch mode: one line per decision, rotated at 10 MiB, five files kept | Yes: it is a record, nothing reads it back |
@@ -23,7 +24,8 @@ Earlier versions kept these files elsewhere:
 
 | Now | Before |
 |---|---|
-| `data/config.db` | `~/.ae/playbook/playbook.db` |
+| `data/config.db` | `~/.ae/playbook/playbook.db`, one folder up (settings only, not the session file) |
+| `data/playbook.db` | `data/sessions.db` |
 | `data/memory.db` | `~/.ae/playbook/memory/memory.graph.json` |
 | `data/gate/<owner>/<repo>/<worktree-id>.db` | `~/.ae/playbook/repos/<owner>/<repo>/<worktree-id>/state.db` |
 | `data/code/<owner>/<repo>/store-v<N>.sqlite3` | `data/code/<owner>/<repo>/<worktree-id>.db`, and before that `~/.ae/playbook/repos/<owner>/<repo>/<worktree-id>/code/index.sqlite3` |
@@ -48,6 +50,8 @@ If both files exist, because an older playbook recreated the old path, the rows 
 The graph is the one exception to copying. `memory.graph.json` is derived from the fact files, so `memory.db` is rebuilt from them and the file is renamed to `memory.graph.json.migrated`. If an older playbook writes the file again, it is folded in the same way the next time a tool reads the graph. `playbook memory export --json` prints the graph in the old file's shape.
 
 A file that is not a database is left where it is, or renamed to `.migrated` for the settings database, and the notice names it.
+
+`sessions.db` follows its own rules. A hook or a command moves it on the first open of `playbook.db`. When both files exist, `playbook.db` keeps its rows and the old file is renamed to `.migrated` unread, because a merge by primary key would drop events. A corrupt `sessions.db` is renamed aside and a new `playbook.db` starts. While the move cannot run, the hook skips its write and creates nothing. The status line never moves the file: it skips its cost write until a hook has moved it, and the next render adds the whole difference. `playbook doctor check` says so in the `store schema` row while `sessions.db` waits. `costs.db`, made only by builds from `main`, is not moved: `playbook gc` names it.
 
 > [!WARNING]
 > Older playbook versions (0.25.0 and earlier) keep working but read and write the old paths. Upgrade every installed copy.
