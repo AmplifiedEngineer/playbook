@@ -174,7 +174,11 @@ fn bench_actions_are_pinned_by_sha() {
 /// (workflow file, command of its own pass or fail step, its own switch)
 const GATED: [(&str, &str, &str); 3] = [
     ("code-fuzz.yml", "fuzz run", "CODE_FUZZ_ENABLED"),
-    ("code-mutants.yml", "code-bench mutants", "CODE_MUTANTS_ENABLED"),
+    (
+        "code-mutants.yml",
+        "code-bench mutants",
+        "CODE_MUTANTS_ENABLED",
+    ),
     ("code-e2e.yml", "code-bench e2e", "CODE_E2E_ENABLED"),
 ];
 const NIGHTLY: &str = "nightly";
