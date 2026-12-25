@@ -65,18 +65,18 @@ Each migration has an id, a slug such as `statusline-rust-command`, and a `since
 | Idempotent | On every `setup`, `migrate` and heal | No | Repairs state and does nothing when there is nothing to repair. It takes no lock, and a failure in one does not block the others. |
 | Manual | On every `setup` and in `playbook doctor migrations` | No | Never changes anything. It prints a warning that tells you what to do. |
 
-`auto-budget-defaults` is the first Auto migration. The current entries include:
+The current and retired entries:
 
 | Id | Since | Kind | What it does |
 |---|---|---|---|
-| `memory-store-move` | 0.18.0 | Idempotent | Moves the old memory store to `~/.ae/playbook`. |
+| `memory-store-move` | 0.18.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `gate-repo-local-move` | 0.18.0 | Idempotent | Moves repo-local gate state to the per-repo store, only when setup runs inside a repo. |
 | `system-prompt-edited` | 0.18.0 | Manual | Warns when you edited the installed system prompt. |
 | `skills-edited` | 0.18.0 | Manual | Warns when you edited a cached plugin skill. |
 | `statusline-edited` | 0.18.0 | Manual | Warns when you edited the old status line script. |
 | `statusline-rust-command` | 0.18.0 | Idempotent | Points `statusLine.command` at `playbook statusline`. |
 | `shell-init-rc-line` | 0.18.0 | Idempotent | Retired by [ADR 0044](../adr/0044-drop-the-shell-launcher.md). It reports nothing and changes nothing. |
-| `remove-config-hash-script` | 0.20.0 | Idempotent | Removes the `hooks/lib/config-hash.sh` copy older installs placed under `~/.ae/playbook`. The hash is computed inside the binary now. |
+| `remove-config-hash-script` | 0.20.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `adopt-late-config-json` | 0.20.0 | Idempotent | Adopts a `config.json` written after the SQLite import when it agrees with the store, and warns with its path when it does not. |
 | `state-files-to-sqlite` | 0.20.0 | Idempotent | Moves `migrations.state` and the worktree sweep markers into the `state` table. See [State store](08-state-store.md). |
 | `dead-hook-scripts` | 0.34.0 | Idempotent, Consent | Removes hook entries in `settings.json` whose script under `~/.claude/hooks/` is gone, and the `playbook hook disk-guard` entry of the removed disk guard, after a backup. `playbook migrate` lists it with `playbook setup --hooks`. |
@@ -85,17 +85,17 @@ Each migration has an id, a slug such as `statusline-rust-command`, and a `since
 | `orphaned-plugin-caches` | 0.34.0 | Manual | Notes old plugin folders Claude Code marked for removal. Playbook ignores them and never deletes them. |
 | `attribution-off` | 0.36.0 | Retired | Shipped in 0.36.0 and 0.37.0 as a Consent reminder for the `attribution` keys. Retired on 2026-10-19. A record that names it (`attribution-off` or `0015-attribution-off`) still loads, and the id is ignored. A retired slug stays in `RETIRED_IDS` and is never given to a new migration. `playbook doctor check` shows the attribution row instead. See [ADR 0042](../adr/0042-attribution-off-in-setup.md). |
 | `collector-service` | 0.36.0 | Retired | Shipped from 0.36.0 as a Consent reminder to install the collector service. Retired with the service. A record that names it (`collector-service` or `0016-collector-service`) still loads, and the id is ignored. `collector-service-removed` deletes the service and the stored answers. See [ADR 0043](../adr/0043-collector-service-in-setup.md) and [ADR 0048](../adr/0048-collector-daemon-started-by-commands.md). |
-| `auto-budget-defaults` | 0.36.0 | Auto | Moves a stored `auto.budgetUsd` or `auto.agentBudgetUsd` of exactly 5, the old default, to the new default once, held at a set global `auto.sessionCeilingUsd`. See [ADR 0028](../adr/0028-per-agent-auto-budget.md). |
+| `auto-budget-defaults` | 0.36.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `retired-launcher-rc-line` | 0.37.0 | Idempotent, Consent | Removes the launcher lines older setups wrote to `~/.zshrc` and `~/.bashrc`, after a copy to `<rc>.bak-<time>`. `playbook migrate` lists it with `playbook setup`, which applies it. A hand-written `eval "$(playbook shell-init)"` at the start of a line goes too, since the command is removed. See [ADR 0044](../adr/0044-drop-the-shell-launcher.md). |
 | `system-prompt-default-on` | 0.37.0 | Idempotent, Consent | Open on an earlier install with playbook hooks or the status line, no system prompt file and no stored `systemPrompt.enabled`. `playbook migrate` lists it with `playbook setup --only system-prompt`. A yes or a no in setup stores the key and closes it. See [ADR 0044](../adr/0044-drop-the-shell-launcher.md). |
-| `plugin-update-mode` | 0.39.0 | Auto | Rewrites a stored `update.plugin` of `true` to `auto` and `false` to `off`, in every tier, once. A stored `ask` stays. See [ADR 0034](../adr/0034-self-healing-upgrades.md#amendment-2026-10-19-second-the-touch-points-update-the-plugin). |
+| `plugin-update-mode` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `collector-service-label` | 0.38.0 | Retired | Shipped in 0.38.0 to move the collector agent from the 0.37.0 label to the current one. Retired with the service. A record that names it still loads, and the id is ignored. `collector-service-removed` removes the agent under either label. See [ADR 0043](../adr/0043-collector-service-in-setup.md#amendment-2026-10-18-the-launchd-label). |
 | `disk-guard-hook` | 0.38.0 | Retired | Shipped in 0.38.0 as a Consent reminder to wire the disk guard hook. Retired when the disk guard was removed. The id stays in `RETIRED_IDS`. `dead-hook-scripts` now also removes a `playbook hook disk-guard` entry left in `settings.json`. The hook name still runs and does nothing until then. |
 | `collector-service-removed` | 0.39.0 | Idempotent | Stops and deletes every collector service file playbook wrote: the launchd agent under the current label and under the 0.37.0 label, and the systemd user unit. Then it deletes the stored answers of the retired setup part and starts the collector with no wait, so open sessions keep a receiver. A file at any of those three paths that playbook did not write (it lacks playbook's comment and label, or is not text) stays, and the warning names the commands that remove it. In a home that is not the home of your account it changes nothing and says so. |
-| `policy-guard-off-by-default` | 0.39.0 | Auto | Runs once on an install that has `playbook hook policy-guard` wired and never stored `hooks.policyGuard.enabled`, which had the guard on before. It changes nothing, never turns the guard on, and prints one line: the guard is now off by default, and `playbook config set --global hooks.policyGuard.enabled true` turns it on. A fresh install, and an install that stored the key either way, get nothing. See [The policy guard](../guides/08-policy-guard.md). |
+| `policy-guard-off-by-default` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `no-slop-guard-entry` | 0.39.0 | Idempotent, Consent | Removes the bare `playbook hook no-slop-guard` and `playbook hook no-dash-guard` entries from `settings.json` after a backup and prints one line. Only `playbook setup` (the hooks part) removes them, so `doctor --fix` and the session hook leave `settings.json` alone. Other entries and a user's own command stay. The hook is retired; its rules live in the system prompt, the `writing-style` skill and the output style, and the subcommand stays a hidden no-op for one release. |
-| `rm-guard-simplified` | 0.39.0 | Auto | Runs once on an install with `rm-workspace-guard` wired. Changes nothing and prints one line: the rm guard now denies only `rm` of `/` or the home folder, and `hooks.rmGuard.allowedRoots` is no longer used. A fresh install gets nothing. See [ADR 0045](../adr/0045-rm-guard-roots-and-parser.md). |
-| `code-index-per-worktree-files` | 0.40.0 | Auto | Deletes the old per worktree code index files, which the shared store replaces. It keeps a current fallback store, a file that is not SQLite and a file from a newer build. |
+| `rm-guard-simplified` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
+| `code-index-per-worktree-files` | 0.40.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `handoff-used-to-tombstone` | 0.40.0 | Idempotent | Moves handoffs from the old `used/` folder into the gc tombstone folder, where they get the same grace period and restore as any other tombstone. |
 
 ## How playbook knows you edited a file

@@ -218,18 +218,12 @@ impl Outcome {
     /// report. The items that need the user go through `crate::pending`.
     pub fn line(&self) -> Option<String> {
         let mut parts = Vec::new();
-        // The policy guard and rm guard notices change no file, so they are not
-        // counted.
-        let (notices, files): (Vec<_>, Vec<_>) = self.changed.iter().partition(|s| {
-            s.name == migrate::RM_GUARD_NOTICE_STEP || s.name == migrate::POLICY_GUARD_NOTICE_STEP
-        });
-        if !files.is_empty() {
+        if !self.changed.is_empty() {
             parts.push(format!(
                 "updated {} of its own files after the upgrade",
-                files.len()
+                self.changed.len()
             ));
         }
-        parts.extend(notices.iter().map(|s| s.detail.clone()));
         if !self.failed.is_empty() {
             parts.push(format!(
                 "{} migration(s) failed: run `playbook migrate`",
@@ -796,20 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rm_guard_notice_is_shown_but_not_counted_as_a_file() {
-        let out = Outcome {
-            changed: vec![crate::init::run::StepReport::wired(
-                migrate::RM_GUARD_NOTICE_STEP,
-                "the rm guard changed",
-            )],
-            ..Outcome::default()
-        };
-        let line = out.line().unwrap();
-        assert!(line.contains("the rm guard changed"), "{line}");
-        assert!(!line.contains("updated"), "{line}");
-    }
-
-    #[test]
     fn an_older_record_runs_the_owned_migrations_and_moves_the_record_up() {
         // Arrange: an old file the fixture migration removes.
         let home = scratch_dir("heal-upgrade");
@@ -1234,21 +1214,6 @@ mod tests {
             text.contains("    Fix: playbook setup --statusline\n"),
             "{text}"
         );
-    }
-
-    #[test]
-    fn the_heal_line_shows_the_policy_guard_notice_in_full_and_does_not_count_it() {
-        let out = Outcome {
-            changed: vec![StepReport::wired(
-                crate::init::migrate::POLICY_GUARD_NOTICE_STEP,
-                "the policy guard is now off by default; run: playbook config set --global hooks.policyGuard.enabled true",
-            )],
-            recorded: true,
-            ..Outcome::default()
-        };
-        let line = out.line().expect("a line");
-        assert!(line.contains("hooks.policyGuard.enabled true"), "{line}");
-        assert!(!line.contains("updated 1 of its own files"), "{line}");
     }
 
     #[test]
