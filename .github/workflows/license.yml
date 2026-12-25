@@ -29,20 +29,18 @@
 name: license
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  # rust-ci.yml calls it, behind its gates.
+  workflow_call:
 
 permissions: {}
-
-concurrency:
-  group: license-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   license:
     name: spdx
     runs-on: ubuntu-latest
+    concurrency:
+      group: license-${{ github.run_id }}
+      cancel-in-progress: false
     timeout-minutes: 5
     permissions:
       contents: read

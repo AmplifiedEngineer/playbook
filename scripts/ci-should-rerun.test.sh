@@ -96,6 +96,12 @@ f="$(fixture gate_infra '{"jobs":[{"name":"test (macos-latest)","conclusion":"ca
 run --json-file "$f" --run-conclusion failure
 expect "gate job after a missing runner" "$EXIT_RERUN" "ignore build-test"
 
+GATE_ACTION='{"name":"pr-gate","conclusion":"failure","steps":[
+  {"name":"Run AmplifiedEngineer/workflows/ci/gate@abc","conclusion":"failure"}]}'
+f="$(fixture gate_action '{"jobs":[{"name":"lint (ubuntu-latest)","conclusion":"cancelled","steps":[]},'"$GATE_ACTION"']}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate action after a missing runner" "$EXIT_RERUN" "ignore pr-gate"
+
 f="$(fixture gate_code '{"jobs":[{"name":"test","conclusion":"failure","steps":[
   {"name":"Run tests","conclusion":"failure"}]},'"$GATE"']}')"
 run --json-file "$f" --run-conclusion failure

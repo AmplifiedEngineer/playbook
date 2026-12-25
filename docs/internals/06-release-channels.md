@@ -37,9 +37,11 @@ gh workflow run release.yml -f bump=minor -f dry_run=true
 - `tag` (`main` carries the version, the tag is missing): the job creates the lightweight tag `vX.Y.Z` on the release commit with the igorjs app token, which the "Protect release tags" ruleset lets through.
 - `publish` (the tag exists): the run builds and publishes. If the release is already published, it only checks it.
 
-### The macOS gate
+### The release gate and the macOS gate
 
-Before the tag, `macos` calls `rust-ci.yml` to build and test the release commit on macOS. Pull requests and the merge queue test on Linux only, so this is the one macOS check every release must pass.
+GitHub refuses a `v*` tag until `release-gate` passed on that commit of `main`. `release-gate` covers every job of `rust-ci.yml` on Linux, macOS and Windows. Nobody can bypass it. The `tag` job waits up to an hour for it.
+
+Before the tag, `macos` also calls `rust-ci.yml` to build and test the release commit on macOS.
 
 - It tests the release commit, or the tag when the run starts at `publish`. A dry run that starts at `prepare` tests the dispatch commit. `tag` and `draft` stop the run unless it passed on that same commit.
 - The release pull request also builds and tests on macOS, so a macOS break stops the bump before `main`.
@@ -61,8 +63,8 @@ After `verify`, `downstream` moves the tap and the marketplace to the release ([
 
 - The tap's `.github/scripts/bump-formula.sh` runs for `playbook` in a `formulas` job with no secrets and reads the release's `SHA256SUMS`. The tap pull request also deletes `Formula/pbtop.rb`. The marketplace `ref` becomes `vX.Y.Z` and `metadata.version` becomes `X.Y.Z`.
 - Each change goes to a `release/vX.Y.Z` pull request titled `chore(release): playbook X.Y.Z`, made with `scripts/release-gh.sh pr` and the app token, with auto-merge on. When it merges, a workflow in that repository tags the merge commit `vX.Y.Z` and publishes a release.
-- The job opens both pull requests first, then waits up to 30 minutes for both merges, and the run summary links them.
-- When a repository has not published its release five minutes after its merge, the job tags and releases it through the API. It does this only when the merge commit changes nothing but the formulas or the marketplace file.
+- The job opens both pull requests first, then waits up to 50 minutes for both releases, and the run summary links them.
+- Each repository tags its merge commit when its own CI is green on it. When a repository has not published its release in that time, the job tags and releases it through the API. It does this only when the merge commit changes nothing but the formulas or the marketplace file.
 - When something here fails, the playbook release stays published, the job fails, and the summary prints the commands to finish it. Running the workflow again with `version=X.Y.Z` goes on from where it stopped.
 - When `BOT_APP_CLIENT_ID` or `BOT_APP_PRIVATE_KEY` is not set, the job skips this step with a notice. The summary says to move the tap and the marketplace by hand or run again once the secrets are set.
 

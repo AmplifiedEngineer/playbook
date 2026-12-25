@@ -272,7 +272,7 @@ jobs:
     needs: [plan, prepare, macos]
     if: ${{ !cancelled() && !failure() && (needs.plan.outputs.state == 'prepare' || needs.plan.outputs.state == 'tag') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -324,6 +324,12 @@ jobs:
             || { echo "::error::$SHA does not carry $VERSION." >&2; exit 1; }
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Release commit: $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      # GitHub refuses the tag until release-gate passed on the commit.
+      - uses: AmplifiedEngineer/workflows/ci/await-check@d9dac8093f9e8e6bc959db222c255e10840cc61c # v0.8.0
+        if: needs.plan.outputs.dry_run != 'true'
+        with:
+          sha: ${{ steps.commit.outputs.sha }}
 
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         if: needs.plan.outputs.dry_run != 'true'
@@ -956,12 +962,12 @@ jobs:
 
   # Moves the Homebrew tap and the marketplace to the release (ADR 0039
   # decision 9). Each gets a release/vX.Y.Z pull request from the app with
-  # auto-merge, and each tags and publishes its own vX.Y.Z when it merges. The
-  # job opens both pull requests, then waits up to 30 minutes for them. When a
-  # repository does not publish its release within five minutes of its merge,
-  # the job tags and releases it through the API. A failure here leaves the
-  # playbook release published: the job fails with the commands to finish by
-  # hand. A dry run prints the changes and opens nothing.
+  # auto-merge, and each tags and publishes its own vX.Y.Z when CI is green on
+  # the merge commit. The job opens both pull requests, then waits up to 50
+  # minutes for the releases. When a repository does not publish its release
+  # in that time, the job tags and releases it through the API. A failure here
+  # leaves the playbook release published: the job fails with the commands to
+  # finish by hand. A dry run prints the changes and opens nothing.
   downstream:
     name: downstream
     # Holds the GitHub App credentials. Protection rules for them live on this environment.
@@ -973,7 +979,7 @@ jobs:
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && needs.formulas.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     permissions:
       contents: read
     outputs:
@@ -1120,7 +1126,8 @@ jobs:
           RELEASE_GH_UPDATE_BRANCH: '1'
         run: |
           set -euo pipefail
-          end=$(( $(date +%s) + 1800 ))
+          # The app tokens last an hour, and the last calls need some of it.
+          end=$(( $(date +%s) + 3000 ))
           left() { local s=$(( end - $(date +%s) )); [ "$s" -gt 0 ] && echo "$s" || echo 0; }
           # Messages go to the log and the summary. Stdout carries results.
           report() { echo "$1" >&2; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -1168,10 +1175,10 @@ jobs:
             printf 'playbook %s -> %s.\n' "$before" "$TAG"
           }
 
-          # Waits for the pull request of <repo>, then up to five minutes for
-          # the release the repository publishes itself. When it does not,
-          # this tags the merge commit and publishes the release through the
-          # API, but only when the commit changes nothing outside <allowed>,
+          # Waits for the pull request of <repo>, then for the release the
+          # repository publishes itself once its own CI is green. When it does
+          # not, this tags the merge commit and publishes the release through
+          # the API, but only when the commit changes nothing outside <allowed>,
           # the rule of the repository's own workflow.
           finish() {
             local repo="$1" opened="$2" allowed="$3" sha st="" stop other
@@ -1184,7 +1191,7 @@ jobs:
                 sha="${opened#sha=}" ;;
             esac
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
-            stop=$(( $(date +%s) + 300 ))
+            stop=$end
             while :; do
               st="$(scripts/release-gh.sh state "$repo" "$TAG")" || return 1
               [ "$st" = release=none ] || break

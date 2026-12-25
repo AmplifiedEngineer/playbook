@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-# Config for zizmor (CI: .github/workflows/zizmor.yml, local: `just zizmor`).
+# Config for zizmor (CI: the zizmor job in rust-ci.yml, local: `just zizmor`).
 # No findings are ignored. Fix the cause of each finding instead of adding an ignore here.
 rules: {}
