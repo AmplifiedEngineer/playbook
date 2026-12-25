@@ -1,7 +1,5 @@
 # Install
 
-> **Renamed.** The GitHub organization was `pragmatic-engineer` (and for a while `amplified-engineer`). It is now `amplifiedengineer`. The marketplace was renamed too: the plugin id `playbook@pragmatic-engineer` is now `playbook@amplifiedengineer`. An install on the old id keeps working and keeps updating until you move. New installs use the new id. Update the binary first, because releases after v0.41.0 know both ids. Homebrew users: see [Moving from the old tap name](#moving-from-the-old-tap-name). The plugin steps are in [Moving to the new marketplace name](#moving-to-the-new-marketplace-name). The other routes are in the [README](../../README.md). Your data stays in `~/.ae/playbook`.
-
 To see every change `playbook setup` makes before you agree to it, read [What setup installs](05-what-setup-installs.md) and the [hook reference](../reference/hooks.md).
 
 <!-- names: legacy -->
