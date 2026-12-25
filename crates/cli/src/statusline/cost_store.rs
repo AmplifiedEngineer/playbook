@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Igor Santos
 // SPDX-License-Identifier: Apache-2.0
 
-//! The status line's own cost totals. Each render adds the change in a
-//! session's cost to today's row, so the month total is a sum over days.
+//! The status line's own cost totals in `playbook.db`. Each render adds the
+//! change in a session's cost to today's row, so the month total is a sum
+//! over days.
 
-use crate::common::atomic::{ensure_private_dir, make_db_file_private};
 use crate::usage::aggregate::civil_from_days;
-use crate::usage::data::data_dir;
 use crate::usage::tz::Zone;
 use playbook_store::{
     Connection, OpenFlags, OptionalExtension, Result, Transaction, TransactionBehavior,
@@ -14,8 +13,6 @@ use playbook_store::{
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The file name of the cost database inside the data folder.
-pub const COST_DB_FILE: &str = "costs.db";
 /// How long a render waits for the write lock before it skips the write.
 pub const WRITE_BUSY_MS: u64 = 50;
 /// How long a read waits for a writer.
@@ -37,34 +34,10 @@ const PRUNED_AT_KEY: &str = "pruned_at";
 /// [`RESTART_DROP_USD`] is not pushed over the line by float error.
 const CENTS_PER_USD: f64 = 100.0;
 
-const SCHEMA_SQL: &str = "
-CREATE TABLE IF NOT EXISTS sessions (
-    session_id TEXT PRIMARY KEY,
-    cost_usd REAL NOT NULL,
-    updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS day_cost (
-    session_id TEXT NOT NULL,
-    day_start INTEGER NOT NULL,
-    cost_usd REAL NOT NULL,
-    PRIMARY KEY (session_id, day_start)
-);
-CREATE TABLE IF NOT EXISTS meta (
-    key TEXT PRIMARY KEY,
-    value INTEGER NOT NULL
-);";
-
-/// Opens the cost database for writing, creating the folder, the owner only
-/// file and the schema. Any failure is `None`.
+/// Opens `playbook.db` for writing. Any failure is `None`, and so is an old
+/// `sessions.db` that a hook has not moved yet.
 pub fn open(path: &Path) -> Option<Connection> {
-    ensure_private_dir(path.parent()?).ok()?;
-    make_db_file_private(path).ok()?;
-    let conn = Connection::open(path).ok()?;
-    conn.busy_timeout(Duration::from_millis(WRITE_BUSY_MS))
-        .ok()?;
-    conn.pragma_update(None, "journal_mode", "WAL").ok()?;
-    conn.execute_batch(SCHEMA_SQL).ok()?;
-    Some(conn)
+    playbook_data::playbook_db::open_without_move(path, Duration::from_millis(WRITE_BUSY_MS)).ok()
 }
 
 /// Adds what `session_id` cost since the last call to today's row. A cost that
@@ -97,7 +70,7 @@ fn needs_write(conn: &Connection, session_id: &str, cost_usd: f64, now: i64) -> 
 fn stored_cost(conn: &Connection, session_id: &str) -> Result<f64> {
     let stored = conn
         .query_row(
-            "SELECT cost_usd FROM sessions WHERE session_id = ?1",
+            "SELECT cost_usd FROM session_cost WHERE session_id = ?1",
             [session_id],
             |r| r.get(0),
         )
@@ -107,7 +80,7 @@ fn stored_cost(conn: &Connection, session_id: &str) -> Result<f64> {
 
 fn last_prune(conn: &Connection) -> Result<Option<i64>> {
     conn.query_row(
-        "SELECT value FROM meta WHERE key = ?1",
+        "SELECT CAST(value AS INTEGER) FROM meta WHERE key = ?1",
         [PRUNED_AT_KEY],
         |r| r.get(0),
     )
@@ -135,7 +108,7 @@ fn write(
             (session_id, zone.day_start(zone.day_of(now)), delta),
         )?;
         tx.execute(
-            "INSERT INTO sessions (session_id, cost_usd, updated_at) VALUES (?1, ?2, ?3)
+            "INSERT INTO session_cost (session_id, cost_usd, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT (session_id) DO UPDATE SET cost_usd = ?2, updated_at = ?3",
             (session_id, cost_usd, now),
         )?;
@@ -167,18 +140,18 @@ fn prune(tx: &Transaction, zone: Zone, now: i64) -> Result<()> {
     }
     let cutoff = zone.day_start(zone.day_of(now) - KEEP_DAYS);
     tx.execute("DELETE FROM day_cost WHERE day_start < ?1", [cutoff])?;
-    tx.execute("DELETE FROM sessions WHERE updated_at < ?1", [cutoff])?;
+    tx.execute("DELETE FROM session_cost WHERE updated_at < ?1", [cutoff])?;
     tx.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2)
          ON CONFLICT (key) DO UPDATE SET value = ?2",
-        (PRUNED_AT_KEY, now),
+        (PRUNED_AT_KEY, now.to_string()),
     )?;
     Ok(())
 }
 
-/// The cost database for the user at `home`.
+/// The database the costs live in, for the user at `home`.
 pub fn cost_db(home: &Path) -> PathBuf {
-    data_dir(home).join(COST_DB_FILE)
+    playbook_data::playbook_db::path_from(home)
 }
 
 /// The first instant of the calendar month holding `now` in `zone`.
@@ -239,7 +212,8 @@ pub fn session_costs(path: &Path, ids: &[String]) -> std::collections::HashMap<S
     {
         return costs;
     }
-    let Ok(mut stmt) = conn.prepare("SELECT cost_usd FROM sessions WHERE session_id = ?1") else {
+    let Ok(mut stmt) = conn.prepare("SELECT cost_usd FROM session_cost WHERE session_id = ?1")
+    else {
         return costs;
     };
     for id in ids {
@@ -268,7 +242,9 @@ mod tests {
     const RACE_ROUNDS: usize = 5;
 
     fn db(tag: &str) -> PathBuf {
-        scratch_root(tag).join("data").join(COST_DB_FILE)
+        scratch_root(tag)
+            .join("data")
+            .join(playbook_data::playbook_db::FILE)
     }
 
     fn raw(path: &Path) -> Connection {
@@ -289,7 +265,7 @@ mod tests {
     fn stored(path: &Path, sid: &str) -> Option<f64> {
         raw(path)
             .query_row(
-                "SELECT cost_usd FROM sessions WHERE session_id = ?1",
+                "SELECT cost_usd FROM session_cost WHERE session_id = ?1",
                 [sid],
                 |r| r.get(0),
             )
@@ -328,7 +304,7 @@ mod tests {
         assert_eq!(day_rows(&path), vec![(5, 1.5)]);
         let tables: i64 = raw(&path)
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('sessions','day_cost','meta')",
+                "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('session_cost','day_cost','meta')",
                 [],
                 |r| r.get(0),
             )
@@ -418,6 +394,46 @@ mod tests {
         }
         let total = RACE_ROUNDS * RACE_WRITERS;
         assert_eq!(day_rows(&path), vec![(today(UTC, NOON), total as f64)]);
+    }
+
+    #[test]
+    fn hook_and_status_line_writers_share_the_file_without_losing_a_row_or_a_cent() {
+        // Arrange
+        let path = db("cs-mixed");
+        drop(crate::sessions::store::open_at(&path).unwrap());
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2 * RACE_WRITERS));
+        let hook_id = |n: usize| format!("hook-{n}");
+        let cost_of = |n: usize| (n + 1) as f64;
+
+        // Act
+        let mut handles = Vec::new();
+        for n in 0..RACE_WRITERS {
+            let (hook_path, hook_gate, id) = (path.clone(), barrier.clone(), hook_id(n));
+            handles.push(std::thread::spawn(move || {
+                hook_gate.wait();
+                let conn = crate::sessions::store::open_at(&hook_path).unwrap();
+                crate::sessions::store::prompt(&conn, &id, NOON).unwrap();
+            }));
+            let (line_path, line_gate, sid) = (path.clone(), barrier.clone(), race_session(0, n));
+            handles.push(std::thread::spawn(move || {
+                line_gate.wait();
+                record(&line_path, UTC, &sid, cost_of(n), NOON);
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        for n in 0..RACE_WRITERS {
+            record(&path, UTC, &race_session(0, n), cost_of(n), NOON);
+        }
+
+        // Assert
+        let rows: i64 = raw(&path)
+            .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, RACE_WRITERS as i64);
+        let total: f64 = (0..RACE_WRITERS).map(cost_of).sum();
+        assert_eq!(day_rows(&path), vec![(today(UTC, NOON), total)]);
     }
 
     #[test]
@@ -600,8 +616,9 @@ mod tests {
     }
 
     #[test]
-    fn the_cost_database_sits_in_the_data_folder() {
+    fn the_costs_live_in_playbook_db_in_the_data_folder() {
         let home = Path::new("/home/x");
-        assert_eq!(cost_db(home), data_dir(home).join(COST_DB_FILE));
+        let data = playbook_data::data_dir_from(home);
+        assert_eq!(cost_db(home), data.join("playbook.db"));
     }
 }

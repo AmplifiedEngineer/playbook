@@ -23,6 +23,20 @@ pub const SCAN_MAX_DEPTH: usize = 6;
 const SECS_PER_DAY: i64 = 86_400;
 /// The file the retired usage dashboard kept its history in.
 const USAGE_HISTORY_FILE: &str = "usage.db";
+/// The cost totals a build from `main` kept before they moved into the
+/// session database. No release wrote it.
+const UNRELEASED_COST_FILE: &str = "costs.db";
+/// The retired files gc names, each with the reason it shows.
+const RETIRED_FILES: [(&str, &str); 2] = [
+    (
+        USAGE_HISTORY_FILE,
+        "no longer used; delete it by hand if you do not need the history",
+    ),
+    (
+        UNRELEASED_COST_FILE,
+        "no longer used; a build from main made it, and you can delete it",
+    ),
+];
 /// Markers that a storage migration leaves behind.
 const LEFTOVER_NAMES: [&str; 2] = [".copied", "MOVED.txt"];
 
@@ -265,21 +279,22 @@ fn usage_history_store(home: &Path) -> Store {
 fn scan_usage_history(store: &Store, _now: i64) -> Vec<Item> {
     let mut items = Vec::new();
     for root in &store.roots {
-        let path = root.join(USAGE_HISTORY_FILE);
-        let Some(walked) = walk(&path) else {
-            continue;
-        };
-        items.push(Item {
-            path,
-            bytes: walked.bytes,
-            newest_mtime: walked.newest_mtime,
-            also: Vec::new(),
-            due: Some(Due {
-                reason: "no longer used; delete it by hand if you do not need the history"
-                    .to_string(),
-                retain_days: store.limits.retain_days,
-            }),
-        });
+        for (file, reason) in RETIRED_FILES {
+            let path = root.join(file);
+            let Some(walked) = walk(&path) else {
+                continue;
+            };
+            items.push(Item {
+                path,
+                bytes: walked.bytes,
+                newest_mtime: walked.newest_mtime,
+                also: Vec::new(),
+                due: Some(Due {
+                    reason: reason.to_string(),
+                    retain_days: store.limits.retain_days,
+                }),
+            });
+        }
     }
     items
 }
@@ -349,13 +364,15 @@ mod tests {
         let store = usage_history_store(&home);
         assert!(store.items(NOW).is_empty());
         let db = data_dir_from(&home).join(USAGE_HISTORY_FILE);
+        let costs = data_dir_from(&home).join(UNRELEASED_COST_FILE);
         fs::create_dir_all(db.parent().unwrap()).unwrap();
         fs::write(&db, "x").unwrap();
+        fs::write(&costs, "x").unwrap();
 
         let items = store.items(NOW);
 
         assert_eq!(store.action, Action::ReportOnly);
-        assert_eq!(due_paths(&items), vec![db.as_path()]);
+        assert_eq!(due_paths(&items), vec![db.as_path(), costs.as_path()]);
     }
 
     #[test]

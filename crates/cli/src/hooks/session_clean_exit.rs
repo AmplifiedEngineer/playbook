@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Stop / SessionEnd hook (ports the retired shell original): records in
-//! `sessions.db` that a turn stopped or that the session ended, so a later
+//! `playbook.db` that a turn stopped or that the session ended, so a later
 //! session start can tell an abandoned session from a finished one.
 //!
 //! Wired to both `Stop` (fires after every assistant turn) and `SessionEnd`

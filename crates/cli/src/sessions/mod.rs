@@ -7,7 +7,7 @@
 //! stores no prompt text and never acts on a session: the hint on a record is a
 //! suggestion for the person reading it.
 //!
-//! The list comes from the rows the hooks write to `sessions.db`. The branch
+//! The list comes from the rows the hooks write to `playbook.db`. The branch
 //! and the context size come from the last main turn of each transcript, and
 //! the cost from the status line's cost store.
 //!
@@ -280,7 +280,9 @@ pub fn claude_projects(home: &Path) -> PathBuf {
 pub fn load(home: &Path, projects: &Path) -> Result<(Vec<Record>, i64), String> {
     let now = crate::common::time::now_secs();
     let cfg = Settings::default();
-    let stored: Vec<store::StoredSession> = store::read_sessions(&store::db_path_from(home))?
+    let db = store::db_path_from(home);
+    playbook_data::playbook_db::prepare(&db)?;
+    let stored: Vec<store::StoredSession> = store::read_sessions(&db)?
         .into_iter()
         .filter(|s| is_recent(&s.row, now, cfg))
         .collect();
