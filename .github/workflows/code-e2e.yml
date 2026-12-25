@@ -6,8 +6,8 @@
 # the value the brief facts default should take. The run only reports: the
 # default flips by a committed change after the owner reads the report. Runs
 # on a schedule and on demand only, never on a pull request, and stays off
-# until the repository variable CODE_CI_PILOT_GATE_RAN is "true". The model
-# key is a secret that only the evaluation step can read.
+# until the repository variable CODE_E2E_ENABLED is "true". The model key is
+# a paid secret that only the evaluation step can read.
 
 name: code-e2e
 
@@ -31,7 +31,7 @@ env:
 jobs:
   e2e:
     name: e2e
-    if: vars.CODE_CI_PILOT_GATE_RAN == 'true'
+    if: vars.CODE_E2E_ENABLED == 'true'
     # Holds the model key. The owner adds the secret CODE_E2E_ANTHROPIC_API_KEY here.
     environment: code-e2e
     runs-on: ubuntu-latest

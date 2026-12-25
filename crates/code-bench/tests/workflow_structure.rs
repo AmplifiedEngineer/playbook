@@ -171,19 +171,21 @@ fn bench_actions_are_pinned_by_sha() {
     assert_pinned(&bench(), "code-bench.yml");
 }
 
-const GATE_VARIABLE: &str = "vars.CODE_CI_PILOT_GATE_RAN == 'true'";
-
-/// (workflow file, command of its own pass or fail step)
-const GATED: [(&str, &str); 3] = [
-    ("code-fuzz.yml", "fuzz run"),
-    ("code-mutants.yml", "code-bench mutants"),
-    ("code-e2e.yml", "code-bench e2e"),
+/// (workflow file, command of its own pass or fail step, its own switch)
+const GATED: [(&str, &str, &str); 3] = [
+    ("code-fuzz.yml", "fuzz run", "CODE_FUZZ_ENABLED"),
+    (
+        "code-mutants.yml",
+        "code-bench mutants",
+        "CODE_MUTANTS_ENABLED",
+    ),
+    ("code-e2e.yml", "code-bench e2e", "CODE_E2E_ENABLED"),
 ];
 const NIGHTLY: &str = "nightly";
 
 #[test]
 fn each_gated_workflow_uploads_after_its_own_pass_or_fail_step() {
-    for (file, command) in GATED {
+    for (file, command, _) in GATED {
         let lines = load(file);
         let steps = steps(&lines);
         let check = steps
@@ -206,25 +208,25 @@ fn each_gated_workflow_uploads_after_its_own_pass_or_fail_step() {
 }
 
 #[test]
-fn gated_workflows_run_on_schedule_and_dispatch_only_after_the_pilot_gate() {
-    for (file, _) in GATED {
+fn gated_workflows_run_on_schedule_and_dispatch_only_behind_their_own_switch() {
+    for (file, _, switch) in GATED {
         let lines = load(file);
         assert_eq!(events(&lines), ["schedule", "workflow_dispatch"], "{file}");
-        let gate = format!("    if: {GATE_VARIABLE}");
+        let gate = format!("    if: vars.{switch} == 'true'");
         assert!(lines.contains(&gate), "{file}");
     }
 }
 
 #[test]
 fn gated_jobs_have_a_timeout_and_least_privilege() {
-    for (file, _) in GATED {
+    for (file, _, _) in GATED {
         assert_timeout_and_least_privilege(&load(file), file);
     }
 }
 
 #[test]
 fn gated_actions_are_pinned_by_sha() {
-    for (file, _) in GATED {
+    for (file, _, _) in GATED {
         assert_pinned(&load(file), file);
     }
 }

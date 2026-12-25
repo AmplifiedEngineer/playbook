@@ -51,6 +51,6 @@ The fixture does not meet the rule: its lower bound of -700 is below -300. The d
 
 ## Status
 
-No real report exists yet. A real run needs a model key and real oracle answers, so `--facts-tokens` stays at its default of 0. The owner adds the `code-e2e` environment with the secret `CODE_E2E_ANTHROPIC_API_KEY`, sets the repository variable `CODE_CI_PILOT_GATE_RAN` and reads the first report. When the rule holds on a committed real report, a separate change sets the default to 1,500.
+No real report exists yet. A real run needs a model key and real oracle answers, so `--facts-tokens` stays at its default of 0. The owner adds the `code-e2e` environment with the secret `CODE_E2E_ANTHROPIC_API_KEY`, sets the repository variable `CODE_E2E_ENABLED` to `true` and reads the first report. `CODE_FUZZ_ENABLED` and `CODE_MUTANTS_ENABLED` turn on the fuzz and mutation runs, which need no key. When the rule holds on a committed real report, a separate change sets the default to 1,500.
 
 The `claude` CLI has no temperature option, so the request carries the fixed temperature for tests to assert, but a real call cannot set it.

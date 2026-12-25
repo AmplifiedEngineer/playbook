@@ -4,8 +4,7 @@
 # Nightly fuzz run of the code index targets (crates/code/fuzz). This is the
 # only workflow that uses nightly Rust, because cargo-fuzz needs sanitizer
 # flags. Runs on a schedule and on demand only, never on a pull request, and
-# stays off until the repository variable CODE_CI_PILOT_GATE_RAN is "true".
-# The owner sets it after the benchmark pilot gate has run once.
+# stays off until the repository variable CODE_FUZZ_ENABLED is "true".
 #
 # The duration values below mirror the constants in crates/code/fuzz/src/lib.rs
 # (NIGHTLY_SECONDS, INPUT_TIMEOUT_SECONDS and MAX_INPUT_BYTES).
@@ -34,7 +33,7 @@ env:
 jobs:
   fuzz:
     name: fuzz (${{ matrix.target }})
-    if: vars.CODE_CI_PILOT_GATE_RAN == 'true'
+    if: vars.CODE_FUZZ_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
