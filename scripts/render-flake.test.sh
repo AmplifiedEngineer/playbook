@@ -46,7 +46,7 @@ NIX
 }
 
 # sums_full <version> <file>: a SHA256SUMS as the real release makes it, with
-# the four playbook assets, the pbsync archives and release-notes.json.
+# the four playbook assets, the pbdoc archives and release-notes.json.
 sums_full() {
   local v="$1" f="$2"
   {
@@ -55,7 +55,7 @@ sums_full() {
     printf '%s  playbook-%s-x86_64-pc-windows-msvc.exe\n' "$(hex_of w)" "$v"
     printf '%s *playbook-%s-%s\n' "$(hex_of d)" "$v" "$T_LINUX_X"
     for t in "$T_DARWIN_A" "$T_LINUX_A" "$T_LINUX_X"; do
-      printf '%s  pbsync-%s-%s.tar.gz\n' "$(hex_of "p$t")" "$v" "$t"
+      printf '%s  pbdoc-%s-%s.tar.gz\n' "$(hex_of "p$t")" "$v" "$t"
     done
     printf '%s  release-notes.json\n' "$(hex_of n)"
   } > "$f"
@@ -122,7 +122,7 @@ expect_fail 'duplicate target' 1.2.3 "$CASE/SHA256SUMS" "$CASE/flake.nix"
 # 6. A selected line without a hash.
 new_case nohash
 sums_full 1.2.3 "$CASE/full"
-grep -v "$T_LINUX_X" "$CASE/full" | grep -v pbsync > "$CASE/SHA256SUMS"
+grep -v "$T_LINUX_X" "$CASE/full" | grep -v pbdoc > "$CASE/SHA256SUMS"
 printf 'playbook-1.2.3-%s\n' "$T_LINUX_X" >> "$CASE/SHA256SUMS"
 expect_fail 'no hash' 1.2.3 "$CASE/SHA256SUMS" "$CASE/flake.nix"
 

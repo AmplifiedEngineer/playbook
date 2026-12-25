@@ -53,6 +53,19 @@ pub const COLLECTOR_REMOVAL_MIGRATION: &str = "collector-service-removed";
 /// The `Owned` stop of a collector an earlier version left running, and the
 /// removal of its files.
 pub const COLLECTOR_RETIRED_MIGRATION: &str = "collector-retired";
+/// Deletes what the retired `playbook sync` left: its files in the data
+/// folder and the `pbsync` helper beside a script-installed `playbook`.
+pub const SYNC_RETIRED_MIGRATION: &str = "sync-retired";
+/// The files `playbook sync` kept in the data folder.
+const SYNC_FILES: [&str; 4] = [
+    "sync.json",
+    "sync-keys.json",
+    "config-values.json",
+    "config-proposal.json",
+];
+/// The helper binary `playbook sync` ran.
+const SYNC_HELPER: &str = "pbsync";
+const SYNC_STEP: &str = "retired sync";
 /// The `Consent` removal of the telemetry keys earlier setups wrote.
 pub const TELEMETRY_KEYS_MIGRATION: &str = "telemetry-keys-removed";
 /// The `Owned` move of stored auto budgets off the old $5 default (ADR 0028).
@@ -511,6 +524,13 @@ pub fn registry() -> Vec<Migration> {
             },
             run: telemetry_keys_removed,
         },
+        Migration {
+            id: SYNC_RETIRED_MIGRATION,
+            since: "next",
+            kind: Kind::Idempotent,
+            scope: Scope::Owned,
+            run: sync_retired,
+        },
     ]
 }
 
@@ -926,6 +946,45 @@ fn retire_collector(
         _ => "stopped the retired usage collector and deleted its files",
     };
     Outcome::Repeat(StepReport::wired(COLLECTOR_STEP, detail))
+}
+
+fn sync_retired(ctx: &Ctx) -> Outcome {
+    let exe = std::env::current_exe().ok();
+    retire_sync(ctx, exe.as_deref())
+}
+
+/// [`sync_retired`] with the running binary passed in. Only the `pbsync`
+/// beside `exe` goes, and only when Homebrew does not own that folder; a
+/// `pbsync` elsewhere on `PATH` is not ours to delete.
+fn retire_sync(ctx: &Ctx, exe: Option<&Path>) -> Outcome {
+    let data = crate::common::data::data_dir_from(&ctx.home);
+    let mut files: Vec<PathBuf> = SYNC_FILES.iter().map(|name| data.join(name)).collect();
+    if let Some(exe) = exe.filter(|exe| !crate::update::is_homebrew(exe)) {
+        let helper = format!("{SYNC_HELPER}{}", std::env::consts::EXE_SUFFIX);
+        files.push(exe.with_file_name(helper));
+    }
+    let found: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|f| fs::symlink_metadata(f).is_ok())
+        .collect();
+    if found.is_empty() {
+        return Outcome::Quiet;
+    }
+    let left: Vec<PathBuf> = found
+        .iter()
+        .filter(|f| fs::remove_file(f).is_err() && fs::symlink_metadata(f).is_ok())
+        .cloned()
+        .collect();
+    if !left.is_empty() {
+        return Outcome::Warn(format!(
+            "could not delete the files of the retired sync {}",
+            join_paths(&left)
+        ));
+    }
+    Outcome::Repeat(StepReport::wired(
+        SYNC_STEP,
+        format!("deleted {}", join_paths(&found)),
+    ))
 }
 
 fn telemetry_keys_pending(ctx: &Ctx) -> Option<String> {
@@ -2066,6 +2125,73 @@ fn run_auto(migrations: &[Migration], ctx: &Ctx, report: &mut Report, deadline: 
 
 #[cfg(test)]
 mod tests {
+    mod sync_retired {
+        use super::super::*;
+
+        fn ctx_in(tag: &str) -> Ctx {
+            let home = crate::common::test_support::scratch_dir(tag);
+            Ctx {
+                claude_home: home.join(".claude"),
+                home,
+                self_root: None,
+                repo: None,
+                epoch: 0,
+            }
+        }
+
+        #[test]
+        fn an_upgrade_from_a_sync_layout_deletes_its_files_and_the_helper_beside_playbook() {
+            // Arrange
+            let ctx = ctx_in("mig-sync-retired");
+            let data = crate::common::data::data_dir_from(&ctx.home);
+            fs::create_dir_all(&data).unwrap();
+            for name in SYNC_FILES {
+                fs::write(data.join(name), "{}").unwrap();
+            }
+            let bin = ctx.home.join(".local/bin");
+            fs::create_dir_all(&bin).unwrap();
+            fs::write(bin.join("playbook"), "").unwrap();
+            fs::write(bin.join(SYNC_HELPER), "").unwrap();
+
+            // Act
+            let out = retire_sync(&ctx, Some(&bin.join("playbook")));
+
+            // Assert
+            assert!(matches!(out, Outcome::Repeat(_)));
+            assert!(SYNC_FILES.iter().all(|name| !data.join(name).exists()));
+            assert!(!bin.join(SYNC_HELPER).exists());
+            assert!(bin.join("playbook").exists());
+            assert!(matches!(
+                retire_sync(&ctx, Some(&bin.join("playbook"))),
+                Outcome::Quiet
+            ));
+        }
+
+        #[test]
+        fn a_pbsync_in_another_folder_or_under_homebrew_stays() {
+            // Arrange
+            let ctx = ctx_in("mig-sync-keep");
+            let other = ctx.home.join("tools");
+            let cellar = ctx.home.join("Cellar/playbook/0.45.0/bin");
+            for dir in [&other, &cellar] {
+                fs::create_dir_all(dir).unwrap();
+                fs::write(dir.join(SYNC_HELPER), "").unwrap();
+            }
+            let bin = ctx.home.join(".local/bin");
+            fs::create_dir_all(&bin).unwrap();
+
+            // Act
+            let beside_script = retire_sync(&ctx, Some(&bin.join("playbook")));
+            let beside_brew = retire_sync(&ctx, Some(&cellar.join("playbook")));
+
+            // Assert
+            assert!(matches!(beside_script, Outcome::Quiet));
+            assert!(matches!(beside_brew, Outcome::Quiet));
+            assert!(other.join(SYNC_HELPER).exists());
+            assert!(cellar.join(SYNC_HELPER).exists());
+        }
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};

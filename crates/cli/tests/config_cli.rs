@@ -856,7 +856,7 @@ fn a_config_json_that_disagrees_with_the_store_is_left_and_named_in_a_warning() 
 }
 
 #[test]
-fn set_of_a_shared_global_key_refreshes_the_sync_files() {
+fn set_of_a_shared_global_key_writes_no_sync_files() {
     // Arrange
     let cwd = scratch_dir("sync-set-cwd");
     let home = scratch_dir("sync-set-home");
@@ -870,67 +870,11 @@ fn set_of_a_shared_global_key_refreshes_the_sync_files() {
 
     // Assert
     assert!(out.status.success(), "{}", stderr_of(&out));
-    let data = home.join(".ae").join("playbook").join("data");
-    let values: Value =
-        serde_json::from_str(&fs::read_to_string(data.join("config-values.json")).unwrap())
-            .unwrap();
-    assert_eq!(values["values"]["routing.escalate"], "deny");
-    assert!(data.join("sync-keys.json").is_file());
-}
-
-#[test]
-fn set_of_a_local_key_writes_no_sync_files() {
-    // Arrange
-    let cwd = scratch_dir("sync-local-cwd");
-    let home = scratch_dir("sync-local-home");
-
-    // Act
-    let out = run_playbook(&cwd, &home, &["config", "set", "--global", "mode", "auto"]);
-
-    // Assert
-    assert!(out.status.success(), "{}", stderr_of(&out));
-    let data = home.join(".ae").join("playbook").join("data");
-    assert!(!data.join("config-values.json").exists());
-}
-
-#[test]
-fn set_still_succeeds_with_a_warning_when_the_sync_files_cannot_be_written() {
-    // Arrange
-    let cwd = scratch_dir("sync-warn-cwd");
-    let home = scratch_dir("sync-warn-home");
-    let data = home.join(".ae").join("playbook").join("data");
-    fs::create_dir_all(data.join("sync-keys.json")).unwrap();
-
-    // Act
-    let out = run_playbook(
-        &cwd,
-        &home,
-        &["config", "set", "--global", "routing.escalate", "deny"],
-    );
-
-    // Assert
-    assert!(out.status.success(), "{}", stderr_of(&out));
-    assert!(stderr_of(&out).contains("sync files not refreshed"));
     assert_eq!(stored(&home)["global"]["routing.escalate"], "deny");
-}
-
-#[test]
-fn sync_files_command_writes_both_files_and_fails_clearly_when_blocked() {
-    // Arrange
-    let cwd = scratch_dir("sync-cmd-cwd");
-    let home = scratch_dir("sync-cmd-home");
     let data = home.join(".ae").join("playbook").join("data");
-
-    // Act
-    let ok = run_playbook(&cwd, &home, &["sync", "config", "refresh"]);
-    assert!(ok.status.success(), "{}", stderr_of(&ok));
-    fs::remove_file(data.join("sync-keys.json")).unwrap();
-    fs::create_dir_all(data.join("sync-keys.json")).unwrap();
-    let blocked = run_playbook(&cwd, &home, &["sync", "config", "refresh"]);
-
-    // Assert
-    assert!(!blocked.status.success());
-    assert!(stderr_of(&blocked).contains("sync config refresh: cannot write"));
+    for name in ["config-values.json", "sync-keys.json"] {
+        assert!(!data.join(name).exists(), "{name}");
+    }
 }
 
 const RETIRED_DEAD_KEYS: [(&str, &str); 2] = [

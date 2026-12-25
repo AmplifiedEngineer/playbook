@@ -483,7 +483,7 @@ fn no_doc_tells_a_user_to_run_an_old_sync_spelling() {
     // Assert
     assert!(
         hits.is_empty(),
-        "user instructions must say `playbook sync ...`:\n{}",
+        "the sync commands are gone, drop these instructions:\n{}",
         hits.join("\n")
     );
 }

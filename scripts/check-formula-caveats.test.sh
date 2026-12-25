@@ -39,12 +39,12 @@ expect() {
   if [ -n "${4:-}" ] && ! grep -qF "$4" <<<"$out"; then fail "$2: output lacks $4: $out"; fi
 }
 
-expect fail "caveats without the sync line" \
-  "$(formula without 'Usage sync is on by default.')" "playbook sync enable"
-expect pass "caveats that name playbook sync enable" \
-  "$(formula with 'Usage sync is off until you run playbook sync enable.')"
-expect fail "caveats that still name pbsync enable" \
-  "$(formula old 'Run pbsync enable to turn on sync.')" "playbook sync enable"
+expect pass "caveats without sync" \
+  "$(formula without 'This formula installs the playbook command.')"
+expect fail "caveats that name playbook sync enable" \
+  "$(formula with 'Usage sync is off until you run playbook sync enable.')" "playbook sync"
+expect fail "caveats that name pbsync" \
+  "$(formula old 'Run pbsync enable to turn on sync.')" "pbsync"
 
 rc=0
 out="$(bash "$SCRIPT" "$TMP/missing.rb" 2>&1)" || rc=$?

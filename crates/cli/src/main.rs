@@ -1590,7 +1590,6 @@ fn real_main() {
                 }
             }
         }
-        Command::Sync { sub } => std::process::exit(playbook::sync::run(sub)),
         Command::State { sub } => {
             let root = common::paths::playbook_root_from(&common::home_dir());
             match sub {
@@ -1683,10 +1682,6 @@ fn real_main() {
                     match config::write::set(tier, &key, &value_json, &home, repo_slug) {
                         Ok(()) => {
                             println!("config set: {key} updated to {shown}");
-                            if tier == config::write::Tier::Global && config::keys::is_shared(&key)
-                            {
-                                refresh_sync_files(&home);
-                            }
                         }
                         Err(err) => {
                             eprintln!("config set: {err}");
@@ -2781,14 +2776,6 @@ fn source_label(source: config::Source) -> &'static str {
         config::Source::Org => "org",
         config::Source::Global => "global",
         config::Source::Default => "default",
-    }
-}
-
-/// Refresh the files `pbsync` reads after a shared key changed. A failure only
-/// warns, because the value itself is already stored.
-fn refresh_sync_files(home: &std::path::Path) {
-    if let Err(err) = config::sync_files::write_sync_files(home) {
-        eprintln!("config set: warning: sync files not refreshed: {err}");
     }
 }
 
