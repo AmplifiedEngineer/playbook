@@ -325,7 +325,7 @@ jobs:
           echo "Release commit: $SHA" >> "$GITHUB_STEP_SUMMARY"
 
       # GitHub refuses the tag until release-gate passed on the commit.
-      - uses: AmplifiedEngineer/workflows/ci/await-check@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
+      - uses: AmplifiedEngineer/workflows/ci/await-check@13af6cea8f3f4488539f7e48292a6f3313cbaa1c # v0.9.0
         if: needs.plan.outputs.dry_run != 'true'
         with:
           sha: ${{ steps.commit.outputs.sha }}
