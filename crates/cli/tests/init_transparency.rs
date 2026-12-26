@@ -180,13 +180,13 @@ fn explain_without_a_part_describes_every_part() {
     let text = stdout(&sb.run(&["setup", "--explain"]));
 
     for part in [
-        "hooks",
-        "statusline",
-        "security",
-        "system-prompt",
-        "short-name",
-        "completions",
-        "trust",
+        "hooks (Hooks)",
+        "statusline (Status line)",
+        "security (Permission rules)",
+        "system-prompt (System prompt)",
+        "short-name (Short name)",
+        "completions (Tab completion)",
+        "trust (Trust)",
     ] {
         assert!(
             text.contains(&format!("{part}\n  What it does")),

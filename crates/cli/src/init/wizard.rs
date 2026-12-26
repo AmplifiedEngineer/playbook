@@ -90,24 +90,16 @@ pub fn decline_line(id: &str) -> &'static str {
     }
 }
 
-fn title_of(p: &Part) -> String {
-    let mut chars = p.id.replace('-', " ");
-    if let Some(first) = chars.get_mut(0..1) {
-        first.make_ascii_uppercase();
-    }
-    chars
-}
-
 /// The screen for one part.
 pub fn choice_for(p: &Part) -> Choice {
-    let mut accept = vec![p.does.to_string()];
+    let mut accept = vec![p.details.to_string()];
     accept.extend(extra_lines(p.id));
-    accept.push(format!("Edits: {}", p.changes));
+    accept.push(format!("Edits: {}", p.files));
     accept.push(format!("Undo: {}", p.undo));
     Choice {
         id: p.id.to_string(),
-        title: title_of(p),
-        explain: p.question.to_string(),
+        title: p.title.to_string(),
+        explain: p.summary.to_string(),
         accept,
         decline: vec![decline_line(p.id).to_string()],
         recommended: p.default_on,
