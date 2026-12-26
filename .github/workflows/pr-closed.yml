@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Igor Santos
+# SPDX-License-Identifier: Apache-2.0
+#
+# Cancels what is still queued or running for a pull request once it is merged or closed.
+
+name: pr-closed
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: pr-closed-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  cancel-runs:
+    name: cancel runs
+    # The token of a pull request from a fork cannot cancel runs.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # cancels the runs
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/cancel-closed@13af6cea8f3f4488539f7e48292a6f3313cbaa1c # v0.9.0

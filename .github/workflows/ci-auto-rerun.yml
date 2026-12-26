@@ -155,6 +155,6 @@ jobs:
           echo "id=$id" | tee -a "$GITHUB_OUTPUT"
 
       - if: steps.run.outputs.id != ''
-        uses: AmplifiedEngineer/workflows/ci/main-status@6631d8c62948fc84c05b8777f963c8fa304c56f3 # v0.8.4
+        uses: AmplifiedEngineer/workflows/ci/main-status@13af6cea8f3f4488539f7e48292a6f3313cbaa1c # v0.9.0
         with:
           run-id: ${{ steps.run.outputs.id }}
