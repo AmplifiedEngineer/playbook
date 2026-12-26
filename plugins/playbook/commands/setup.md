@@ -15,13 +15,11 @@ This command is the `playbook setup` binary command in a Claude Code session. It
 
 The plugin's skills and commands work without the binary. This command, like /playbook:doctor, needs the binary because it is the binary's wiring step.
 
-In the steps below, `playbook setup` means `playbook init` when Step 1 found an older binary (older versions: `playbook init`).
-
 ## Step 0: Read the run mode
 
 Do this first. If `command -v playbook` finds nothing, stop with one line: "playbook is not on PATH. If you just installed it, add the `PATH` line the installer printed to your shell startup file, open a new terminal and run /playbook:setup again; otherwise run `curl -fsSL https://raw.githubusercontent.com/amplifiedengineer/playbook/main/install.sh | bash` first."
 
-If `$ARGUMENTS` holds `--help` or `-h`, run `playbook setup --help`, or the old name with `--help` when that fails with "unrecognized subcommand" (older versions: `playbook init --help`). Print its output verbatim in a text block, with nothing before or after it, and stop. The help changes nothing.
+If `$ARGUMENTS` holds `--help` or `-h`, run `playbook setup --help`. Print its output verbatim in a text block, with nothing before or after it, and stop. The help changes nothing.
 
 Otherwise read the run mode for this run's arguments. Intent: run-mode. If the session's tool map (printed at session start) lists it, use that command, then read `skills/delegating-subagents/references/run-context.md` in this plugin and follow it for the warning, the both-flags exit, any other failure, and an outdated binary. Otherwise do this: if `$ARGUMENTS` holds both `--auto` and `--ask`, stop with one line saying they conflict; `--auto` or `--ask` alone sets the mode; with neither, use `PLAYBOOK_MODE` when it is `auto` or `ask`; else the mode is `ask`.
 
@@ -29,15 +27,7 @@ If the mode is `auto`, stop here. Print one line and nothing else: "/playbook:se
 
 In `ask` mode, behave exactly as this file describes.
 
-## Step 1: Find the command name
-
-```bash
-playbook setup --help >/dev/null 2>&1 && echo setup || echo init
-```
-
-`setup` means the binary has the command. `init` means the binary predates the rename: use the old name with the same flags for the rest of this run (older versions: `playbook init`). The two names run the same code.
-
-## Step 2: Read the arguments
+## Step 1: Read the arguments
 
 Take `$ARGUMENTS` word by word:
 
@@ -53,16 +43,16 @@ Take `$ARGUMENTS` word by word:
 
 The rest of this file calls the kept words the arguments. A part flag is any flag in the Flags table from `--plugin` to `--no-attribution`. When you build a command, put each argument in single quotes.
 
-## Step 3: Runs that ask nothing
+## Step 2: Runs that ask nothing
 
 These runs ask no question in a terminal either, so pass the arguments straight to the binary:
 
 - The arguments hold `--dry-run` or `--explain`: run `playbook setup` with the arguments, print the output verbatim, and stop. Neither changes any part. When the arguments hold `--dry-run` and none of `--yes`, `-y`, `--defaults` or `--only`, add one line after the output: "This session has no terminal, so this preview shows the plugin, the hooks, the status line, the system prompt and the pb short name off unless a flag turns them on, and leaves attribution as it is unless a flag sets it. Answering the questions with the defaults turns them on and sets attribution OFF."
-- The arguments hold `--yes`, `-y`, `--defaults` or `--only`: the user already chose. Go to Step 6 with the arguments as they are.
+- The arguments hold `--yes`, `-y`, `--defaults` or `--only`: the user already chose. Go to Step 5 with the arguments as they are.
 
-Otherwise go on to Step 4.
+Otherwise go on to Step 3.
 
-## Step 4: Ask the questions
+## Step 3: Ask the questions
 
 `playbook setup` in a terminal asks one question per part, in the order of the Questions table below. It skips a part when the arguments hold that part's `--x` or `--no-x` flag. Do the same:
 
@@ -74,17 +64,17 @@ Otherwise go on to Step 4.
    ```
 
 3. Read the plugin probe. A line `plugin (off)` means setup is blocked from touching the plugin here (`upgrade.plugin` is off, a CI environment, or `PLAYBOOK_SKIP_PLUGIN_UPDATE` is set). Print "plugin: left as it is, because setup is blocked here. To run it anyway: playbook setup --only plugin", drop the plugin question and add no plugin flag. Otherwise the plugin default is Yes.
-4. Read the explain output. For each part it prints a `What it does:` line.
+4. Read the explain output. For each asked part it prints `What it does:`, `Question:`, `If no:` and `Default:` lines.
 5. Ask the remaining questions with the AskUserQuestion tool, in table order, at most four questions per call. For each question:
-   - The header and the question are the Header and Question columns, verbatim.
-   - There are two options, Yes and No. The default option comes first, and its label ends with " (Recommended)". For `attribution`, the default is Yes when the attribution probe printed true, because the user chose ON before.
+   - The header is the Header column. The question is the part's `Question:` line, verbatim.
+   - There are two options, Yes and No. The default option, from the `Default:` line, comes first, and its label ends with " (Recommended)". For `attribution`, the default is Yes when the attribution probe printed true, because the user chose ON before.
    - The Yes description is the part's `What it does:` line from sub-step 4.
-   - The No description is the If no column.
+   - The No description is the part's `If no:` line.
    - An answer whose label starts with Yes means the part's `--x` flag. An answer whose label starts with No means its `--no-x` flag. `--plugin` forces the plugin past `upgrade.plugin` off and CI, so pass it only for an answer the user gave, never for a dropped question or a `--yes` run.
 
-## Step 5: Summary and confirm
+## Step 4: Summary and confirm
 
-Print "Summary of your choices", then one line per part in table order: the part, on or off, and "will be applied" or "left as it is", plus "(set by a flag)" when the arguments decided it. For `attribution`, print "ON: Claude Code adds its attribution" for a yes and "OFF (default): Claude Code adds no attribution" for a no, in place of on or off and the words after it. For a plugin question dropped in Step 4, print "plugin: off, left as it is (blocked here)". Add the line `security: on, will be applied` when the arguments hold `--security`, or when `security.defaults` printed true and the arguments do not hold `--no-security`.
+Print "Summary of your choices", then one line per part in table order: the part, on or off, and "will be applied" or "left as it is", plus "(set by a flag)" when the arguments decided it. For `attribution`, print "ON: Claude Code adds its attribution" for a yes and "OFF (default): Claude Code adds no attribution" for a no, in place of on or off and the words after it. For a plugin question dropped in Step 3, print "plugin: off, left as it is (blocked here)". Add the line `security: on, will be applied` when the arguments hold `--security`, or when `security.defaults` printed true and the arguments do not hold `--no-security`.
 
 Build the command: `playbook setup`, then the arguments, then for each answered part its `--x` or `--no-x` flag. Print the command in a bash block.
 
@@ -92,12 +82,12 @@ Ask "Apply these changes?" with the AskUserQuestion tool, header "Apply", option
 
 Every asked part now has a flag, so the binary writes what the user chose even though this session has no terminal.
 
-## Step 6: Run
+## Step 5: Run
 
 Run the command, then check the tools the plugin needs and install only the missing ones:
 
 ```bash
-playbook setup <the flags from Step 3 or Step 5, each in single quotes>
+playbook setup <the flags from Step 2 or Step 4, each in single quotes>
 playbook deps ensure --builtin
 ```
 
@@ -111,7 +101,7 @@ When the setup command fails, check these cases in order:
 
 If `playbook deps ensure --builtin` fails with "unrecognized subcommand" or "unexpected argument", skip it and say so.
 
-## Step 7: Report
+## Step 6: Report
 
 Report the output of both commands verbatim. Then say in one line what this run changed. `playbook setup` prints one line per step with its status (for example, `[=] statusline  already up to date` when nothing changed), then the totals and next steps.
 
@@ -152,24 +142,24 @@ The same flags as `playbook setup`, with the same text as `playbook setup --help
 | `--explain [<PART>]` | Describe a part, or every part when none is named, and change nothing |
 | `-h`, `--help` | Print help (see a summary with '-h') |
 
-This command also reads `--auto` and `--ask` (the run mode, Step 0), the old name `--use-system-prompt`, which it turns into the flags it stood for, and the retired launcher words (Step 2), which it drops. It passes none of these to the binary.
+This command also reads `--auto` and `--ask` (the run mode, Step 0), the old name `--use-system-prompt`, which it turns into the flags it stood for, and the retired launcher words (Step 1), which it drops. It passes none of these to the binary.
 
 ## Questions
 
-The questions `playbook setup` asks in a terminal, in order, with defaults. A test keeps this table in step with the binary.
+The parts `playbook setup` asks about in a terminal, in order. The question, default and "if no" text come from `playbook setup --explain`. A test keeps this table in step with the binary.
 
-| Order | Part | Header | Question | Default | If no |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `plugin` | Plugin | Install or update the playbook plugin in Claude Code? | Yes | The plugin is left as it is. Install or update it later with `playbook setup --only plugin`. |
-| 2 | `hooks` | Hooks | Add the playbook hooks to ~/.claude/settings.json? | Yes | No hooks are added. The safety guards and session helpers do not run. |
-| 3 | `statusline` | Status line | Use `playbook statusline` as the Claude Code status line? | Yes | Your status line stays as it is. |
-| 4 | `system-prompt` | Prompt | Copy the playbook system prompt for `pb cc` to use? | Yes | No file is copied, and `systemPrompt.enabled` is set to false, so `pb cc` starts with Claude Code's own prompt. |
-| 5 | `short-name` | Short name | Add `pb` as a short name for `playbook`? | Yes | No `pb` link is added, and an existing one stays. Use `playbook` in full where `pb` is missing. |
-| 6 | `completions` | Completions | Install tab completion for `playbook` and `pb` in your shell? | Yes | No completion files are written, and your shell files are not touched. Tab does not complete `playbook` or `pb` until you run `playbook setup --only completions`. |
-| 7 | `policy-guard` | Policy guard | Turn on the policy guard? | No | The policy guard setting is not changed. It is off by default, and its hook entry allows every call while off. A guard you turned on stays on until `hooks.policyGuard.enabled` is set to false. Turn it on later with `playbook config set --global hooks.policyGuard.enabled true`. |
-| 8 | `attribution` | Attribution | Let Claude Code add its attribution to commits and pull requests? | No | Attribution is OFF, the default: playbook adds the missing `attribution` keys to ~/.claude/settings.json and keeps your own values, so Claude Code adds no trailer, generated-by line or session link. |
-| 9 | `codex-hooks` | Codex hooks | Add the playbook Bash guards to Codex? | No | ~/.codex/hooks.json is not touched. Entries from an earlier run stay until `playbook uninstall`, and without them the playbook guards do not run in Codex. Register them later with `playbook setup --only codex-hooks`. |
+| Order | Part | Header |
+| --- | --- | --- |
+| 1 | `plugin` | Plugin |
+| 2 | `hooks` | Hooks |
+| 3 | `statusline` | Status line |
+| 4 | `system-prompt` | Prompt |
+| 5 | `short-name` | Short name |
+| 6 | `completions` | Completions |
+| 7 | `policy-guard` | Policy guard |
+| 8 | `attribution` | Attribution |
+| 9 | `codex-hooks` | Codex hooks |
 
-The plugin question is dropped, with its default shown as No in the summary, when the plugin probe prints `plugin (off)` (Step 4, sub-step 3).
+The plugin question is dropped, with its default shown as No in the summary, when the plugin probe prints `plugin (off)` (Step 3, sub-step 3).
 
 The security part is never asked about, in a terminal or here. It runs only with `--security` or when `security.defaults` is true.

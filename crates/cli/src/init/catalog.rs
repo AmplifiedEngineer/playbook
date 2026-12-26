@@ -251,6 +251,10 @@ pub fn explain_part(p: &Part) -> String {
         p.id, p.title, p.summary, p.details, p.files
     );
     let default = if p.default_on { "on" } else { "off" };
+    if p.asked {
+        let _ = writeln!(out, "  Question: {}", p.question);
+        let _ = writeln!(out, "  If no: {}", super::wizard::decline_line(p.id));
+    }
     let _ = writeln!(out, "  Default: {default}");
     if !p.flags.is_empty() {
         let _ = writeln!(out, "  Flags: {}", p.flags);
@@ -373,6 +377,19 @@ mod tests {
                 "{}",
                 p.id
             );
+        }
+    }
+
+    #[test]
+    fn explain_gives_the_question_and_the_no_line_of_each_asked_part() {
+        for p in PARTS.iter().filter(|p| p.asked) {
+            let text = explain_part(p);
+            assert!(
+                text.contains(&format!("  Question: {}\n", p.question)),
+                "{}",
+                p.id
+            );
+            assert!(text.contains("  If no: "), "{}", p.id);
         }
     }
 

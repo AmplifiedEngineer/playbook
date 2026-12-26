@@ -144,11 +144,28 @@ fn the_question_table_matches_the_wizard() {
             row[2].chars().count() <= 12,
             "{id}: header too long for AskUserQuestion"
         );
-        assert_eq!(row[3], part.question, "{id}: question");
-        let default = if part.default_on { "Yes" } else { "No" };
-        assert_eq!(row[4], default, "{id}: default");
-        assert_eq!(row[5], wizard::decline_line(id), "{id}: the line for a no");
+        assert_eq!(
+            row.len(),
+            3,
+            "{id}: the question text lives only in the catalog"
+        );
     }
+}
+
+#[test]
+fn the_command_copies_no_question_text() {
+    let md = setup_md();
+    for p in catalog::PARTS.iter().filter(|p| p.asked) {
+        assert!(
+            !md.contains(p.question),
+            "{}: question copied into setup.md",
+            p.id
+        );
+    }
+    assert!(
+        !md.contains("playbook init"),
+        "setup.md still falls back to `playbook init`"
+    );
 }
 
 #[test]
