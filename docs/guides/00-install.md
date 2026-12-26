@@ -3,7 +3,7 @@
 To see every change `playbook setup` makes before you agree to it, read [What setup installs](05-what-setup-installs.md) and the [hook reference](../reference/hooks.md).
 
 <!-- names: legacy -->
-`playbook init` is the old name of `playbook setup`. It takes the same flags and still works ([ADR-0040](../adr/0040-rename-init-to-setup.md)).
+`playbook setup` (older versions: `playbook init`) answers to both names with the same flags ([ADR-0040](../adr/0040-rename-init-to-setup.md)).
 
 The first route to try is Homebrew. Use the install script when you have no Homebrew. This page covers every route (Homebrew, Nix, the install script and the raw release assets), requirements, how the binary reaches `PATH`, upgrades, the settings merge and uninstall.
 
