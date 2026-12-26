@@ -29,10 +29,12 @@ pub(super) enum Kind {
 // Markdown under these folders is a skill, agent, command or prompt that a
 // plugin ships, so editing it changes behaviour and can be a `fix` or `feat`.
 const PROMPT_DIRS: [&str; 4] = ["skills", "agents", "commands", "prompts"];
+// A skill's entry file, wherever its folder sits.
+const SKILL_FILE: &str = "skill.md";
 
 fn is_prompt(lower: &str) -> bool {
-    let mut dirs = lower.split('/').rev().skip(1);
-    dirs.any(|c| PROMPT_DIRS.contains(&c))
+    let mut parts = lower.split('/').rev();
+    parts.next() == Some(SKILL_FILE) || parts.any(|c| PROMPT_DIRS.contains(&c))
 }
 
 fn is_docs(path: &str) -> bool {
@@ -161,6 +163,8 @@ mod tests {
             "plugins/ae/agents/reviewer.md",
             "commands/plan.md",
             ".claude/prompts/review.md",
+            "fix/SKILL.md",
+            ".agents/review/SKILL.md",
         ] {
             assert!(
                 check("fix(x): count per problem", &[path]).is_ok(),
