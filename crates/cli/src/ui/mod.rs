@@ -65,7 +65,13 @@ impl Caps {
         let width = columns.or(env_cols).unwrap_or(80);
         Self {
             color,
-            depth: ColorDepth::detect(env("COLORTERM").as_deref(), env("TERM").as_deref()),
+            // The theme's fixed colors suit dark grounds only, while the named
+            // ones follow the terminal's own theme.
+            depth: if light_background(env("COLORFGBG").as_deref()) {
+                ColorDepth::Ansi16
+            } else {
+                ColorDepth::detect(env("COLORTERM").as_deref(), env("TERM").as_deref())
+            },
             unicode,
             width: width.clamp(MIN_WIDTH, MAX_WIDTH),
         }
@@ -77,6 +83,13 @@ impl Caps {
         let env = |k: &str| std::env::var(k).ok();
         Self::from_parts(&env, tty, if tty { terminal_columns() } else { None })
     }
+}
+
+/// Whether `COLORFGBG` (`foreground;background`) names a white background.
+fn light_background(colorfgbg: Option<&str>) -> bool {
+    colorfgbg
+        .and_then(|v| v.rsplit(';').next())
+        .is_some_and(|bg| matches!(bg, "7" | "15"))
 }
 
 #[cfg(unix)]
@@ -100,6 +113,22 @@ mod tests {
                 .iter()
                 .find(|(n, _)| *n == k)
                 .map(|(_, v)| (*v).to_string())
+        }
+    }
+
+    #[test]
+    fn a_light_background_uses_the_named_colors() {
+        const LIGHT: &[(&str, &str)] = &[("COLORTERM", "truecolor"), ("COLORFGBG", "0;15")];
+        const DARK: &[(&str, &str)] = &[("COLORTERM", "truecolor"), ("COLORFGBG", "15;0")];
+        for (vars, expected) in [(LIGHT, ColorDepth::Ansi16), (DARK, ColorDepth::True)] {
+            // Arrange
+            let env = env_of(vars);
+
+            // Act
+            let caps = Caps::from_parts(&env, true, Some(90));
+
+            // Assert
+            assert_eq!(caps.depth, expected, "{vars:?}");
         }
     }
 
