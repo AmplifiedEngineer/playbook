@@ -145,6 +145,9 @@ fn yes_rotates_an_old_collector_log() {
     let home = scratch_home("rotate-log");
     let data = home.join(".ae/playbook/data");
     fs::create_dir_all(&data).unwrap();
+    // The first run on a home applies the upgrade migrations, which delete the
+    // retired collector's files, so it happens before the log exists.
+    gc_at_fixed_now(&home, &[]);
     let log = data.join("collector.log");
     fs::write(&log, "old lines").unwrap();
     backdate(&log, 31);
