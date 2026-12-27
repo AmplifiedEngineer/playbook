@@ -2,6 +2,61 @@
 
 Release notes for playbook: the binary and the plugin in `plugins/playbook`. From 0.34.0 they ship together as one `vX.Y.Z` release with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). Each release has a section named `## playbook <version>`, newest first, which the release pull request adds from the notes that `scripts/release-notes.sh` builds. The sections from 0.33.0 down are plugin releases from before the two lines joined. The binary skips 0.27 to 0.33: it goes from 0.26 to 0.34.0.
 
+## playbook 0.46.0
+
+### Breaking changes
+
+- **cli**: move config root to \~/.config/ae and install via binary ([#1885](https://github.com/AmplifiedEngineer/playbook/pull/1885))
+- drop Intel Mac support ([#1906](https://github.com/AmplifiedEngineer/playbook/pull/1906))
+- stop starting the telemetry collector ([#1907](https://github.com/AmplifiedEngineer/playbook/pull/1907))
+- **setup**: retire the collector and the telemetry keys ([#1908](https://github.com/AmplifiedEngineer/playbook/pull/1908))
+- remove playbook usage and the pbtop binary ([#1910](https://github.com/AmplifiedEngineer/playbook/pull/1910))
+- list sessions from their rows, not usage events ([#1911](https://github.com/AmplifiedEngineer/playbook/pull/1911))
+- **effort**: remove effort suggest and effort apply ([#1913](https://github.com/AmplifiedEngineer/playbook/pull/1913))
+- **sync**: remove playbook sync and the pbsync helper ([#1919](https://github.com/AmplifiedEngineer/playbook/pull/1919))
+- **setup**: drop the 0.36 and 0.37 attribution names ([#1922](https://github.com/AmplifiedEngineer/playbook/pull/1922))
+- **setup**: an install older than 0.45.0 no longer moves `~/.claude/memory` or removes `hooks/lib/config-hash.sh`. Upgrade through 0.45.0 first. ([#1923](https://github.com/AmplifiedEngineer/playbook/pull/1923))
+- **setup**: an install older than 0.45.0 no longer gets these one-time moves and notices. Upgrade through 0.45.0 first. ([#1924](https://github.com/AmplifiedEngineer/playbook/pull/1924))
+- **setup**: an install older than 0.45.0 no longer gets these moves from setup or the heal. Upgrade through 0.45.0 first. ([#1925](https://github.com/AmplifiedEngineer/playbook/pull/1925))
+
+### Features
+
+- **commit**: draft the commit message with haiku ([#1881](https://github.com/AmplifiedEngineer/playbook/pull/1881))
+- **paths**: move playbook's root to \~/.ae/playbook ([#1891](https://github.com/AmplifiedEngineer/playbook/pull/1891))
+- **uninstall**: remove every legacy root symlink and an empty \~/.ae ([#1892](https://github.com/AmplifiedEngineer/playbook/pull/1892))
+- **statusline**: keep cost totals in a database of its own ([#1898](https://github.com/AmplifiedEngineer/playbook/pull/1898))
+- **statusline**: refresh a stale Enterprise spend cache with a probe ([#1896](https://github.com/AmplifiedEngineer/playbook/pull/1896))
+- **data**: keep session rows and cost totals in one database ([#1914](https://github.com/AmplifiedEngineer/playbook/pull/1914))
+
+### Fixes
+
+- **commit**: let a shipped prompt change be a fix or feat ([#1884](https://github.com/AmplifiedEngineer/playbook/pull/1884))
+- **code-bench**: accept committed CRLF and refresh the fixture baseline ([#1887](https://github.com/AmplifiedEngineer/playbook/pull/1887))
+- **commit**: stop rebasing a branch that is already on origin ([#1888](https://github.com/AmplifiedEngineer/playbook/pull/1888))
+- **pr**: retry merge with the allowed method when gh cannot prompt ([#1890](https://github.com/AmplifiedEngineer/playbook/pull/1890))
+- **statusline**: wait before retrying a failed gh refresh ([#1894](https://github.com/AmplifiedEngineer/playbook/pull/1894))
+- **statusline**: count a failed cache move as a failed refresh ([#1895](https://github.com/AmplifiedEngineer/playbook/pull/1895))
+- **code-bench**: run the benchmark on the cloned repos ([#1901](https://github.com/AmplifiedEngineer/playbook/pull/1901))
+- **hooks**: exit 0 for a removed hook ([#1903](https://github.com/AmplifiedEngineer/playbook/pull/1903))
+- **install**: accept releases signed as AmplifiedEngineer ([#1918](https://github.com/AmplifiedEngineer/playbook/pull/1918))
+- **pr**: finish a new PR without asking, treat SKILL.md as a skill ([#1930](https://github.com/AmplifiedEngineer/playbook/pull/1930))
+- **hooks**: allow gh pr create as a marked fallback ([#1933](https://github.com/AmplifiedEngineer/playbook/pull/1933))
+- **release**: undo the 0.46.0 bump and fix the log rotation test ([#1936](https://github.com/AmplifiedEngineer/playbook/pull/1936))
+
+### Other changes
+
+- docs(prompt): remove stale and conflicting system prompt lines ([#1883](https://github.com/AmplifiedEngineer/playbook/pull/1883))
+- build(deps): replace chrono with jiff in cli and telemetry ([#1886](https://github.com/AmplifiedEngineer/playbook/pull/1886))
+- build(deps): bump serde\_json to 1.0.157 for three advisories ([#1889](https://github.com/AmplifiedEngineer/playbook/pull/1889))
+- refactor(hooks): remove the usage-warm hook ([#1897](https://github.com/AmplifiedEngineer/playbook/pull/1897))
+- test(init): pin usage-warm entry removal, drop dead account writer ([#1900](https://github.com/AmplifiedEngineer/playbook/pull/1900))
+- test(statusline): stop the cost store race test from failing under load ([#1905](https://github.com/AmplifiedEngineer/playbook/pull/1905))
+- ci: refresh the model price snapshot every week ([#1912](https://github.com/AmplifiedEngineer/playbook/pull/1912))
+- ci(code): give fuzz, mutants and e2e their own switches ([#1921](https://github.com/AmplifiedEngineer/playbook/pull/1921))
+- refactor(setup): split each catalog part into title, summary and details ([#1927](https://github.com/AmplifiedEngineer/playbook/pull/1927))
+- refactor(setup): read question text from --explain in /playbook:setup ([#1928](https://github.com/AmplifiedEngineer/playbook/pull/1928))
+- refactor(ui): take setup colors from the shared ae-tui theme ([#1934](https://github.com/AmplifiedEngineer/playbook/pull/1934))
+
 ## playbook 0.45.0
 
 ### Features
