@@ -197,7 +197,7 @@ fn denials_tell_an_unattended_run_what_to_do_when_the_sanctioned_path_fails() {
     assert!(reason.contains("Use `playbook pr create`"), "{reason}");
     assert!(!reason.contains("playbook deliver"), "{reason}");
     assert!(
-        reason.contains("report the error text to the user, and stop"),
+        reason.contains("report the error text to the user, and only then run"),
         "{reason}"
     );
 

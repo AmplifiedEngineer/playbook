@@ -10,7 +10,9 @@
 //!   `--no-gpg-sign`, `-c commit.gpgsign=false`),
 //! - a hand-run `gh pr create`, which skips the pre-flight checks the
 //!   `/playbook:pr-create` skill runs (that skill calls
-//!   `playbook pr create`, which this hook never sees),
+//!   `playbook pr create`, which this hook never sees). Prefixing the call
+//!   with `PLAYBOOK_GH_FALLBACK=1` allows it, for when `playbook pr create`
+//!   fails,
 //! - writing memory outside playbook's store: Claude Code's own auto memory
 //!   (`~/.claude/projects/*/memory/`) or the retired `~/.claude/memory/`.
 //!
@@ -91,6 +93,10 @@ const GIT_VALUE_OPTIONS: [&str; 6] = [
 /// `gh` options that take a separate value, skipped while finding `pr create`.
 const GH_VALUE_OPTIONS: [&str; 2] = ["-R", "--repo"];
 
+/// The inline assignment that lets one `gh pr create` through. The hook cannot
+/// tell whether `playbook pr create` failed first, so the denial text asks for it.
+const GH_FALLBACK_MARKER: &str = "PLAYBOOK_GH_FALLBACK=1";
+
 /// `git commit` short options that take the rest of the cluster or the next
 /// word as a value, so a later `n` in the same cluster is part of that value.
 const COMMIT_VALUE_SHORTS: &str = "mFCcts";
@@ -108,7 +114,7 @@ const NO_VERIFY_REASON: &str = "Skipping git hooks (--no-verify, commit -n) is n
 
 const NO_SIGN_REASON: &str = "Turning off commit or tag signing (--no-gpg-sign, commit.gpgsign=false) is not allowed. Sign every commit and tag. If signing fails, report the error text and stop.";
 
-const PR_CREATE_REASON: &str = "Do not hand-run `gh pr create`. Use `playbook pr create` (it commits, pushes and opens or updates the PR from any worktree, `--dir <worktree>`), or the /playbook:pr-create skill, which writes the title and body and opens the PR. If the command itself fails, run `playbook pr create --help`, report the error text to the user, and stop; do not fall back to `gh pr create`.";
+const PR_CREATE_REASON: &str = "Do not hand-run `gh pr create`. Use `playbook pr create` (it commits, pushes and opens or updates the PR from any worktree, `--dir <worktree>`), or the /playbook:pr-create skill, which writes the title and body and opens the PR. If the command itself fails, run `playbook pr create --help`, report the error text to the user, and only then run `PLAYBOOK_GH_FALLBACK=1 gh pr create`.";
 
 /// Shown when a fact file is written in playbook's store: the format the
 /// system prompt no longer carries.
@@ -550,7 +556,7 @@ fn check_command(command: &str, home: &str) -> Option<&'static str> {
         }
         let found = match program_name(&words[at]).as_str() {
             "git" => check_git(args),
-            "gh" => check_gh(args),
+            "gh" if !words[..at].iter().any(|w| w == GH_FALLBACK_MARKER) => check_gh(args),
             _ => None,
         };
         if found.is_some() {
@@ -1148,6 +1154,22 @@ mod tests {
             deny("playbook pr create --title t --body-file f"),
             None,
             "the skill's own command stays allowed"
+        );
+    }
+
+    #[test]
+    fn a_marked_gh_pr_create_is_the_fallback() {
+        // Arrange / Act / Assert
+        assert_eq!(deny("PLAYBOOK_GH_FALLBACK=1 gh pr create --fill"), None);
+        assert_eq!(deny("env PLAYBOOK_GH_FALLBACK=1 gh -R a/b pr create"), None);
+        assert_eq!(
+            deny("PLAYBOOK_GH_FALLBACK=0 gh pr create"),
+            Some(PR_CREATE_REASON)
+        );
+        assert_eq!(
+            deny("PLAYBOOK_GH_FALLBACK=1 true; gh pr create"),
+            Some(PR_CREATE_REASON),
+            "the marker covers only the command it prefixes"
         );
     }
 
