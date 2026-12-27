@@ -12,6 +12,7 @@
 pub mod render;
 pub mod wizard;
 
+use ae_tui::theme::ColorDepth;
 use std::io::IsTerminal;
 
 /// What the output can show.
@@ -19,6 +20,8 @@ use std::io::IsTerminal;
 pub struct Caps {
     /// Use ANSI colors.
     pub color: bool,
+    /// How many colors to use when `color` is set.
+    pub depth: ColorDepth,
     /// Use Unicode symbols. Off gives ASCII.
     pub unicode: bool,
     /// Columns to wrap to, never below `MIN_WIDTH`.
@@ -35,6 +38,7 @@ impl Caps {
     pub fn plain(width: usize) -> Self {
         Self {
             color: false,
+            depth: ColorDepth::Ansi16,
             unicode: false,
             width: width.clamp(MIN_WIDTH, MAX_WIDTH),
         }
@@ -61,6 +65,7 @@ impl Caps {
         let width = columns.or(env_cols).unwrap_or(80);
         Self {
             color,
+            depth: ColorDepth::detect(env("COLORTERM").as_deref(), env("TERM").as_deref()),
             unicode,
             width: width.clamp(MIN_WIDTH, MAX_WIDTH),
         }
@@ -105,6 +110,7 @@ mod tests {
             c,
             Caps {
                 color: true,
+                depth: ColorDepth::Ansi16,
                 unicode: true,
                 width: 90
             }
