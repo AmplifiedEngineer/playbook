@@ -433,14 +433,14 @@ pub fn registry() -> Vec<Migration> {
         },
         Migration {
             id: COLLECTOR_RETIRED_MIGRATION,
-            since: "0.46.0",
+            since: "next",
             kind: Kind::Idempotent,
             scope: Scope::Owned,
             run: collector_retired,
         },
         Migration {
             id: TELEMETRY_KEYS_MIGRATION,
-            since: "0.46.0",
+            since: "next",
             kind: Kind::Idempotent,
             scope: Scope::Consent {
                 check: telemetry_keys_pending,
@@ -450,7 +450,7 @@ pub fn registry() -> Vec<Migration> {
         },
         Migration {
             id: SYNC_RETIRED_MIGRATION,
-            since: "0.46.0",
+            since: "next",
             kind: Kind::Idempotent,
             scope: Scope::Owned,
             run: sync_retired,
