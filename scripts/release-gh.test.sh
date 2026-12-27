@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Igor Santos
 # SPDX-License-Identifier: Apache-2.0
 #
-# release-gh.test.sh: offline tests for the wait step of release-gh.sh. A fake
-# gh on PATH answers `pr view` from a script of lines and records every call.
+# release-gh.test.sh: offline tests for the wait and pr steps of release-gh.sh.
+# A fake gh on PATH answers from files and records every call.
 #
 # Usage: release-gh.test.sh
 set -euo pipefail
@@ -90,3 +90,44 @@ SECS=0 run RELEASE_GH_UPDATE_BRANCH=1
 case "$OUT" in *"did not merge within 0 seconds"*) ;; *) fail "timeout: $OUT" ;; esac
 
 echo "release-gh wait: 7 cases passed"
+
+# pr: a release pull request that merged and was reverted must not be reused.
+cat > "$TMP/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$FAKE_DIR/calls"
+case "$*" in
+  "api repos/o/r --jq .default_branch") echo main ;;
+  "pr list"*"--state merged"*) echo 5 ;;
+  "pr view 5"*) cat "$FAKE_DIR/merge" ;;
+  "api repos/o/r/git/ref/heads/main"*) git -C "$FAKE_DIR/repo" rev-parse HEAD ;;
+  "api repos/o/r/git/ref/heads/release/"*) exit 1 ;;
+  "api graphql"*) echo "$(cat "$FAKE_DIR/merge")" ;;
+  "api -X POST repos/o/r/pulls"*) echo 9 ;;
+esac
+FAKE
+git_t() {
+  git -C "$TMP/repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"
+}
+git init -q -b main "$TMP/repo"
+echo 1.0 > "$TMP/repo/v"; git_t add v; git_t commit -qm start
+echo 1.1 > "$TMP/repo/v"; git_t commit -qam release
+git_t rev-parse HEAD > "$TMP/merge"
+: > "$TMP/body"
+
+open_pr() {
+  rm -f "$TMP/calls"
+  OUT="$(PATH="$TMP/bin:$PATH" FAKE_DIR="$TMP" bash "$SCRIPT" pr o/r release/v1.1.0 title \
+    "$TMP/body" "$TMP/repo" v 2>&1)" || fail "pr: $OUT"
+}
+
+# 8. The checkout holds the merge and nothing differs: the merged one is reused.
+open_pr
+case "$OUT" in *"pr=5"*"state=merged"*) ;; *) fail "resume: $OUT" ;; esac
+
+# 9. The merge was reverted: a new pull request opens.
+git_t revert --no-edit HEAD >/dev/null
+echo 1.1 > "$TMP/repo/v"
+open_pr
+case "$OUT" in *"pr=9"*"state=open"*) ;; *) fail "reverted: $OUT" ;; esac
+
+echo "release-gh pr: 2 cases passed"
