@@ -4,6 +4,8 @@
 //! Pure text renderers. Each takes `Caps` and returns a `String`.
 
 use super::Caps;
+use ae_tui::theme::Theme;
+use ratatui::style::Color;
 use std::fmt::Write as _;
 
 /// Where a wizard screen sits.
@@ -80,15 +82,42 @@ fn paint(caps: &Caps, tone: Tone, text: &str) -> String {
     if !caps.color {
         return text;
     }
-    let code = match tone {
-        Tone::Bold => "1",
-        Tone::Dim => "2",
-        Tone::Green => "32",
-        Tone::Yellow => "33",
-        Tone::Red => "31",
-        Tone::Cyan => "36",
+    let palette = Theme::Standard.palette(caps.depth);
+    let ink = match tone {
+        Tone::Bold => return format!("\x1b[1m{text}{RESET}"),
+        Tone::Dim => palette.inactive,
+        Tone::Green => palette.live,
+        Tone::Yellow => palette.warn,
+        Tone::Red => palette.error,
+        Tone::Cyan => palette.hi,
     };
-    format!("\x1b[{code}m{text}{RESET}")
+    format!("\x1b[{}m{text}{RESET}", foreground(palette.color(ink)))
+}
+
+/// The SGR parameters that set `color` as the text color.
+fn foreground(color: Color) -> String {
+    let basic: u8 = match color {
+        Color::Rgb(r, g, b) => return format!("38;2;{r};{g};{b}"),
+        Color::Indexed(index) => return format!("38;5;{index}"),
+        Color::Black => 30,
+        Color::Red => 31,
+        Color::Green => 32,
+        Color::Yellow => 33,
+        Color::Blue => 34,
+        Color::Magenta => 35,
+        Color::Cyan => 36,
+        Color::Gray => 37,
+        Color::DarkGray => 90,
+        Color::LightRed => 91,
+        Color::LightGreen => 92,
+        Color::LightYellow => 93,
+        Color::LightBlue => 94,
+        Color::LightMagenta => 95,
+        Color::LightCyan => 96,
+        Color::White => 97,
+        Color::Reset => 39,
+    };
+    basic.to_string()
 }
 
 /// The symbol for a status, falling back to ASCII words.
@@ -364,6 +393,7 @@ pub fn next_steps(caps: &Caps, counts: Counts, steps: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ae_tui::theme::ColorDepth;
 
     fn choice() -> Choice {
         Choice {
@@ -400,6 +430,26 @@ If you decline:\n  \
         assert!(!heading(&c, "Hi").contains('\x1b'));
         c.color = true;
         assert!(heading(&c, "Hi").starts_with("\x1b[1mHi\x1b[0m"));
+    }
+
+    #[test]
+    fn a_status_color_follows_the_shared_theme_at_each_depth() {
+        // Arrange
+        let mut caps = Caps::plain(80);
+        caps.color = true;
+        let cases = [
+            (ColorDepth::True, "\x1b[38;2;92;200;255mx\x1b[0m"),
+            (ColorDepth::Ansi16, "\x1b[36mx\x1b[0m"),
+        ];
+
+        for (depth, expected) in cases {
+            // Act
+            caps.depth = depth;
+            let painted = paint(&caps, Tone::Cyan, "x");
+
+            // Assert
+            assert_eq!(painted, expected, "{depth:?}");
+        }
     }
 
     #[test]
