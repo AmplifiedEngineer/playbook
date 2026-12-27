@@ -81,6 +81,16 @@ find_pr() {
     --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
 }
 
+# Whether the merged pull request <number> was reverted: the checkout <dir>
+# holds its merge commit and still differs in <file>...
+reverted() {
+  local repo="$1" number="$2" dir="$3" sha
+  shift 3
+  [ -n "$(git -C "$dir" status --porcelain -- "$@")" ] || return 1
+  sha="$(gh pr view "$number" --repo "$repo" --json mergeCommit --jq .mergeCommit.oid)"
+  git -C "$dir" merge-base --is-ancestor "$sha" HEAD 2>/dev/null
+}
+
 # Turns on auto-merge. A repository with a merge queue takes no merge
 # method, and one without takes squash, its only method.
 auto_merge() {
@@ -149,7 +159,7 @@ pr() {
     return 0
   fi
   number="$(find_pr "$repo" "$branch" "$base" merged)"
-  if [ -n "$number" ]; then
+  if [ -n "$number" ] && ! reverted "$repo" "$number" "$dir" "$@"; then
     printf 'pr=%s\nstate=merged\n' "$number"
     return 0
   fi

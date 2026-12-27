@@ -11,7 +11,7 @@
 #   state     prepare  the files are below the version: open the release pull request
 #             tag      the files carry the version and the tag is missing: tag the commit
 #             publish  the tag exists: build, publish and check the release
-#   commit    in the tag state, the first commit whose plugin.json carries the
+#   commit    in the tag state, the commit that last set plugin.json to the
 #             version, which the tag goes on
 #
 # The files carry one version (ADR 0038). When they carry a version above the
@@ -89,9 +89,13 @@ fi
 
 printf 'version=%s\ntag=v%s\nprevious=%s\nstate=%s\n' "$version" "$version" "$previous" "$state"
 if [ "$state" = tag ]; then
-  # The release commit, so a resumed run tags the same commit as the first.
-  commit="$(git log --reverse --format=%H -G"\"version\": *\"${version//./\\.}\"" \
-    -- plugins/playbook/.claude-plugin/plugin.json | head -1)"
+  # The oldest commit of the latest run of commits that carry the version, so a
+  # resumed run tags the same commit as the first, and never a reverted one.
+  commit=""
+  while read -r sha; do
+    [ "$(git show "$sha:plugins/playbook/.claude-plugin/plugin.json" | jq -r '.version')" = "$version" ] || break
+    commit="$sha"
+  done < <(git log --first-parent --format=%H -- plugins/playbook/.claude-plugin/plugin.json)
   [ -n "$commit" ] || fail "no commit carries $version in plugin.json"
   printf 'commit=%s\n' "$commit"
 fi

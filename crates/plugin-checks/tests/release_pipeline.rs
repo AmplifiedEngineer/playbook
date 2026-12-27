@@ -191,6 +191,33 @@ fn the_latest_release_can_be_resumed_and_an_older_one_cannot() {
 }
 
 #[test]
+fn a_release_made_again_after_a_revert_tags_the_new_commit() {
+    // Arrange
+    let r = Repo::new("1.0.0", &["v1.0.0"]);
+    for (version, message) in [
+        ("1.1.0", "release"),
+        ("1.0.0", "revert"),
+        ("1.1.0", "again"),
+    ] {
+        r.set_version(version);
+        r.commit(message);
+    }
+
+    // Act
+    let (ok, out) = r.plan("1.1.0");
+
+    // Assert
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&r.dir)
+        .output()
+        .expect("git");
+    let head = String::from_utf8_lossy(&head.stdout);
+    assert!(ok, "{out}");
+    assert!(out.contains(&format!("commit={}", head.trim())), "{out}");
+}
+
+#[test]
 fn files_above_the_last_tag_are_the_release_to_finish() {
     // Arrange
     let r = Repo::new("1.4.0", &["v1.2.3"]);
