@@ -1171,6 +1171,12 @@ mod tests {
             Some(PR_CREATE_REASON),
             "the marker covers only the command it prefixes"
         );
+        assert!(PR_CREATE_REASON.contains(&format!("{GH_FALLBACK_MARKER} gh pr create")));
+        assert_eq!(
+            deny("PLAYBOOK_GH_FALLBACK=1 gh pr create > ~/.claude/settings.json"),
+            Some(SETTINGS_WRITE_REASON),
+            "the marker lifts only the PR rule"
+        );
     }
 
     #[test]
