@@ -85,7 +85,7 @@ const SYNC_FILES: [&str; 4] = [
 /// The helper binary `playbook sync` ran.
 const SYNC_HELPER: &str = "pbsync";
 const SYNC_STEP: &str = "retired sync";
-/// The `Consent` removal of the telemetry keys earlier setups wrote.
+/// The `Owned` removal of the telemetry keys earlier setups wrote.
 pub const TELEMETRY_KEYS_MIGRATION: &str = "telemetry-keys-removed";
 /// The `Consent` removal of the retired launcher rc lines (ADR 0044). Releases
 /// up to 0.36.0 wrote them, so an upgrade from one still needs this. Remove it
@@ -97,7 +97,7 @@ pub const PROMPT_DEFAULT_MIGRATION: &str = "system-prompt-default-on";
 /// when the disk guard was removed. A record that names it still
 /// loads, and the id is ignored.
 pub const RETIRED_DISK_GUARD_MIGRATION: &str = "disk-guard-hook";
-/// The `Consent` removal of the retired `no-slop-guard` and `no-dash-guard`
+/// The `Owned` removal of the retired `no-slop-guard` and `no-dash-guard`
 /// hook entries setup used to write.
 pub const NO_SLOP_GUARD_MIGRATION: &str = "no-slop-guard-entry";
 /// The `Manual` report of stored values for keys that became built-in constants.
@@ -106,7 +106,7 @@ pub const FIXED_CONFIG_KEYS_MIGRATION: &str = "fixed-config-keys";
 /// The `Consent` question 0.45.0 asked about real plugin skill names. The part
 /// that answered it is gone, so the entry does nothing and keeps its id.
 pub const TOOL_DETAILS_MIGRATION: &str = "telemetry-tool-details";
-/// The `Consent` removal of the `# playbook binary` PATH blocks older setups
+/// The `Owned` removal of the `# playbook binary` PATH blocks older setups
 /// wrote to shell start-up files. Setup no longer writes them, and the blocks
 /// still point at the binary folder, so they are shell state to remove.
 pub const PATH_BLOCK_MIGRATION: &str = "old-path-blocks";
@@ -470,7 +470,7 @@ fn old_path_blocks(ctx: &Ctx) -> Outcome {
         .collect();
     let done = (!backups.is_empty()).then(|| {
         format!(
-            "removed the old PATH block, backup at {}",
+            "removed the old PATH block, backup at {} (if your shell no longer finds playbook, copy the export line back)",
             join_paths(&backups)
         )
     });
@@ -523,8 +523,7 @@ fn fixed_config_keys(ctx: &Ctx) -> Outcome {
 
 /// Removes the retired `no-slop-guard`, `no-dash-guard` and `usage-warm`
 /// entries older setups wrote. The hooks are gone; `no-slop-guard` stays a
-/// no-op subcommand for one release. It writes settings.json, so only `init`
-/// does it.
+/// no-op subcommand for one release. An upgrade runs it unattended.
 fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
     let settings = ctx.claude_home.join("settings.json");
     match crate::init::retired_hooks::remove(&settings, ctx.epoch) {
@@ -707,7 +706,8 @@ fn telemetry_keys_removed(ctx: &Ctx) -> Outcome {
                     .map_or_else(String::new, |b| format!(", backup at {}", b.display()))
             ),
         )),
-        Err(err) => Outcome::Failed(StepReport::failed(STEP, err)),
+        // A warning, so one broken settings file does not hold back the version record.
+        Err(err) => Outcome::Warn(format!("could not remove the old telemetry keys: {err}")),
     }
 }
 
@@ -1502,15 +1502,14 @@ pub fn run_pending(ctx: &Ctx) -> Report {
 
 /// Runs the shipped registry. With `statusline` false the migration that
 /// rewrites `statusLine.command` stays pending, so init leaves that key alone.
-/// With `hooks` false the dead and retired hook migrations stay pending, so init leaves
-/// the hook entries alone.
+/// With `hooks` false the dead hook migration stays pending, so init leaves
+/// those entries alone.
 pub fn run_pending_for(ctx: &Ctx, statusline: bool, hooks: bool) -> Report {
     let root = playbook_root_from(&ctx.home);
     let pending = crate::state::pending_legacy(&root);
     let mut migrations = active();
     migrations.retain(|m| {
-        (statusline || m.id != STATUSLINE_MIGRATION)
-            && (hooks || (m.id != DEAD_HOOKS_MIGRATION && m.id != NO_SLOP_GUARD_MIGRATION))
+        (statusline || m.id != STATUSLINE_MIGRATION) && (hooks || m.id != DEAD_HOOKS_MIGRATION)
     });
     let mut report = run_with(&migrations, ctx);
     if pending > 0 && crate::state::pending_legacy(&root) == 0 {
@@ -2603,6 +2602,24 @@ mod tests {
         );
         assert!(after.contains("my-tool"), "{after}");
         assert_eq!(fs::read_to_string(&rc).unwrap(), "export A=1\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_settings_file_stays_a_symlink_after_the_upgrade() {
+        let h = home("upgrade-symlink");
+        let claude = h.join(".claude");
+        fs::create_dir_all(&claude).unwrap();
+        let target = h.join("dotfiles-settings.json");
+        let text = r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"playbook hook usage-warm"}]}]}}"#;
+        fs::write(&target, text).unwrap();
+        std::os::unix::fs::symlink(&target, claude.join("settings.json")).unwrap();
+
+        run_owned(&ctx(&h), 0, None);
+
+        let link = fs::symlink_metadata(claude.join("settings.json")).unwrap();
+        assert!(link.file_type().is_symlink());
+        assert!(!fs::read_to_string(&target).unwrap().contains("usage-warm"));
     }
 
     fn telemetry_key_items(h: &Path) -> Vec<OpenItem> {

@@ -281,7 +281,7 @@ The installer does not put the binary on `PATH`. `install.sh` and `playbook inst
 | fish | `~/.config/fish/conf.d/playbook.fish` |
 | other | `~/.profile` |
 
-Older setups wrote a `# playbook binary` block with that line to these files. `playbook setup` removes the block after a backup (the `old-path-blocks` migration asks first), and `playbook uninstall --remove-binary` removes it too.
+Older setups wrote a `# playbook binary` block with that line to these files. An upgrade removes the block after a backup (the `old-path-blocks` migration). If your shell then no longer finds `playbook`, copy the `export` line back from the backup. `playbook setup` removes it too, and `playbook uninstall --remove-binary` removes it too.
 
 Hook commands name the binary by its full folder, so hooks do not depend on `PATH`. `PATH` matters when you type `playbook` or `pb` in a shell.
 

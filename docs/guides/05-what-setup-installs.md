@@ -116,7 +116,7 @@ Off unless you pass `--security` or set `security.defaults` to true. When on, se
 
 ### PATH
 
-Setup does not put the `playbook` folder on `PATH` and writes no `PATH` line. Hook commands name the binary by its full folder, so hooks do not need `PATH`. When the bin folder is not on `PATH`, `install.sh` and `playbook install` print the `export PATH=...` line to add. Add it to your shell startup file yourself, then open a new terminal. Older setups wrote a `# playbook binary` block to your shell startup files. `playbook setup` removes that block after a backup (the `old-path-blocks` migration asks first), and `playbook uninstall --remove-binary` removes it too.
+Setup does not put the `playbook` folder on `PATH` and writes no `PATH` line. Hook commands name the binary by its full folder, so hooks do not need `PATH`. When the bin folder is not on `PATH`, `install.sh` and `playbook install` print the `export PATH=...` line to add. Add it to your shell startup file yourself, then open a new terminal. Older setups wrote a `# playbook binary` block to your shell startup files. An upgrade removes that block after a backup (the `old-path-blocks` migration). If your shell then no longer finds `playbook`, copy the `export` line back from the backup. `playbook setup` removes it too, and `playbook uninstall --remove-binary` removes it too.
 
 ### No shell line
 

@@ -48,7 +48,9 @@ pub(crate) fn write_with_backup(
     let text = format!("{:#}\n", Value::Object(root));
     // A new settings file starts owner-only; an existing one keeps its mode.
     let written = if path.is_file() {
-        crate::common::atomic::write_atomic(path, text)
+        // Writing the target keeps a symlinked settings file a symlink.
+        let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        crate::common::atomic::write_atomic(&target, text)
     } else {
         crate::common::atomic::write_atomic_private(path, text)
     };
