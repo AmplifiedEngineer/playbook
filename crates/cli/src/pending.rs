@@ -76,19 +76,10 @@ fn reason(slug: &str) -> Option<&'static str> {
         migrate::DEAD_HOOKS_MIGRATION => {
             "Claude Code runs these hooks on every event and they no longer do anything useful"
         }
-        migrate::NO_SLOP_GUARD_MIGRATION => {
-            "Claude Code runs a hook entry for a hook playbook no longer has, on every tool call"
-        }
         migrate::PROMPT_DEFAULT_MIGRATION => {
             "pb cc sessions start without the playbook system prompt until it is installed or turned off"
         }
         migrate::TOOL_DETAILS_MIGRATION => "the question this asked is retired",
-        migrate::TELEMETRY_KEYS_MIGRATION => {
-            "Claude Code sends telemetry to a collector that playbook no longer runs"
-        }
-        migrate::PATH_BLOCK_MIGRATION => {
-            "a shell start-up file still sets PATH to the playbook folder from an older setup"
-        }
         "other-playbook-plugins" => "hooks and skills run twice in every session",
         PLUGIN_RANGE => "skills and commands may call binary features that work differently in this version",
         PLUGIN_NEEDS_BINARY => "skills from this plugin call binary features this version does not have",

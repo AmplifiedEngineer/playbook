@@ -541,7 +541,7 @@ pub enum Command {
     /// this binary as the one that ran them. The ones that run once start only
     /// after an upgrade, and the checks that repair a file run every time.
     /// A migration waits for the release named in its `since`.
-    /// Nothing runs after a downgrade. It never writes Claude Code settings.
+    /// Nothing runs after a downgrade. From Claude Code settings and shell files it only removes what playbook wrote, after a backup.
     /// It ends with the list of what still needs you, one bullet per item
     /// with why it matters and the command that fixes it: `playbook setup`
     /// for a change to Claude Code settings or a shell file, and its own fix

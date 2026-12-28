@@ -168,7 +168,8 @@ pub enum Outcome {
 /// What a migration writes, next to `Kind`, which says how often it runs.
 #[derive(Clone, Copy)]
 pub enum Scope {
-    /// Writes only playbook's own files, or nothing. Safe to run unattended.
+    /// Writes only playbook's own files, or removes entries playbook itself
+    /// wrote, after a backup. Safe to run unattended.
     Owned,
     /// Writes a file the user owns, so only `init` runs it. `check` says,
     /// without writing, what the run would change, or `None`. `command` is
@@ -384,10 +385,7 @@ pub fn registry() -> Vec<Migration> {
             id: NO_SLOP_GUARD_MIGRATION,
             since: "0.39.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: retired_hooks_pending,
-                command: "playbook setup --hooks",
-            },
+            scope: Scope::Owned,
             run: no_slop_guard_entry,
         },
         Migration {
@@ -425,10 +423,7 @@ pub fn registry() -> Vec<Migration> {
             id: PATH_BLOCK_MIGRATION,
             since: "0.45.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: old_path_blocks_pending,
-                command: "playbook setup",
-            },
+            scope: Scope::Owned,
             run: old_path_blocks,
         },
         Migration {
@@ -442,10 +437,7 @@ pub fn registry() -> Vec<Migration> {
             id: TELEMETRY_KEYS_MIGRATION,
             since: "0.46.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: telemetry_keys_pending,
-                command: "playbook setup",
-            },
+            scope: Scope::Owned,
             run: telemetry_keys_removed,
         },
         Migration {
@@ -458,36 +450,19 @@ pub fn registry() -> Vec<Migration> {
     ]
 }
 
-/// The shell start-up files that still hold an old `# playbook binary` block
-/// and that setup can rewrite. A dry run reads only.
-fn old_path_block_files(
-    home: &Path,
-    stamp: u64,
-    dry_run: bool,
-) -> Vec<crate::init::rcfile::RcStrip> {
-    crate::init::path::strip(home, stamp, dry_run)
+/// Strips the `# playbook binary` blocks and returns the shell start-up files
+/// it could rewrite.
+fn old_path_block_files(home: &Path, stamp: u64) -> Vec<crate::init::rcfile::RcStrip> {
+    crate::init::path::strip(home, stamp, false)
         .into_iter()
         .filter(|c| !c.unwritable)
         .collect()
 }
 
-fn old_path_blocks_pending(ctx: &Ctx) -> Option<String> {
-    let files: Vec<PathBuf> = old_path_block_files(&ctx.home, ctx.epoch, true)
-        .into_iter()
-        .map(|c| c.rc_file)
-        .collect();
-    (!files.is_empty()).then(|| {
-        format!(
-            "{} still has a `# playbook binary` PATH block from an older setup; setup removes it after a backup",
-            join_paths(&files)
-        )
-    })
-}
-
 /// Removes the `# playbook binary` blocks after a backup of each changed file.
 /// A file with no block is not touched, so a second run changes nothing.
 fn old_path_blocks(ctx: &Ctx) -> Outcome {
-    let changed = old_path_block_files(&ctx.home, ctx.epoch, false);
+    let changed = old_path_block_files(&ctx.home, ctx.epoch);
     let backups: Vec<PathBuf> = changed.iter().filter_map(|c| c.backup.clone()).collect();
     let failed: Vec<String> = changed
         .iter()
@@ -560,10 +535,6 @@ fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
         )),
         Err(err) => Outcome::Failed(StepReport::failed("retired-hooks", err.to_string())),
     }
-}
-
-fn retired_hooks_pending(ctx: &Ctx) -> Option<String> {
-    crate::init::retired_hooks::pending(&ctx.claude_home.join("settings.json"))
 }
 
 /// Stops and deletes every collector service file playbook wrote: the
@@ -717,17 +688,6 @@ fn retire_sync(ctx: &Ctx, exe: Option<&Path>) -> Outcome {
         SYNC_STEP,
         format!("deleted {}", join_paths(&found)),
     ))
-}
-
-fn telemetry_keys_pending(ctx: &Ctx) -> Option<String> {
-    let settings = ctx.claude_home.join("settings.json");
-    let found = crate::init::telemetry::remove(&ctx.home, &settings, ctx.epoch, true).ok()?;
-    (found.keys + found.restored > 0).then(|| {
-        format!(
-            "{} still has the telemetry keys an earlier playbook wrote; setup removes them after a backup",
-            settings.display()
-        )
-    })
 }
 
 /// Removes the telemetry keys that still hold the value playbook wrote, and
@@ -2614,6 +2574,37 @@ mod tests {
         assert!(at(COLLECTOR_REMOVAL_MIGRATION) < at(COLLECTOR_RETIRED_MIGRATION));
     }
 
+    #[test]
+    fn an_upgrade_removes_what_an_older_setup_wrote_and_keeps_the_users_own() {
+        let h = home("upgrade-removals");
+        telemetry_set_up(&h, "http://127.0.0.1:47318");
+        let settings = h.join(".claude/settings.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+        json["hooks"] = serde_json::json!({ "SessionStart": [{ "hooks": [
+            { "type": "command", "command": "playbook hook usage-warm" },
+            { "type": "command", "command": "my-tool" },
+        ]}]});
+        fs::write(&settings, json.to_string()).unwrap();
+        let rc = h.join(".zshenv");
+        fs::write(
+            &rc,
+            "export A=1\n\n# playbook binary\nexport PATH=\"/opt/pb/bin:$PATH\"\n",
+        )
+        .unwrap();
+
+        let report = run_owned(&ctx(&h), 0, None);
+
+        assert!(!report.failed, "{:?}", report.warnings);
+        let after = fs::read_to_string(&settings).unwrap();
+        assert!(
+            !after.contains("usage-warm") && !after.contains("OTEL_"),
+            "{after}"
+        );
+        assert!(after.contains("my-tool"), "{after}");
+        assert_eq!(fs::read_to_string(&rc).unwrap(), "export A=1\n");
+    }
+
     fn telemetry_key_items(h: &Path) -> Vec<OpenItem> {
         open_items_in(
             &registry(),
@@ -2628,17 +2619,14 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_playbook_wrote_are_open_until_setup_removes_them() {
+    fn an_upgrade_removes_the_keys_playbook_wrote() {
         let h = home("telemetry-keys");
         telemetry_set_up(&h, "http://127.0.0.1:47318");
 
-        let open = telemetry_key_items(&h);
         let first = telemetry_keys_removed(&ctx(&h));
         let after_first = snapshot(&h);
         let second = telemetry_keys_removed(&ctx(&h));
 
-        assert_eq!(open.len(), 1, "{open:?}");
-        assert_eq!(open[0].command, Some("playbook setup"));
         assert!(matches!(first, Outcome::Repeat(_)));
         assert!(settings_env(&h).is_null());
         assert!(telemetry_key_items(&h).is_empty());
