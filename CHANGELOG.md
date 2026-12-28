@@ -6,7 +6,8 @@ Release notes for playbook: the binary and the plugin in `plugins/playbook`. Fro
 
 ### Breaking changes
 
-- **cli**: move config root to \~/.config/ae and install via binary ([#1885](https://github.com/AmplifiedEngineer/playbook/pull/1885))
+- **paths**: the root moves from `~/.config/playbook` to `~/.ae/playbook`. Playbook moves your data on the first run and leaves a symlink at the old path. ([#1891](https://github.com/AmplifiedEngineer/playbook/pull/1891))
+- **cli**: install via the binary ([#1885](https://github.com/AmplifiedEngineer/playbook/pull/1885))
 - drop Intel Mac support ([#1906](https://github.com/AmplifiedEngineer/playbook/pull/1906))
 - stop starting the telemetry collector ([#1907](https://github.com/AmplifiedEngineer/playbook/pull/1907))
 - **setup**: retire the collector and the telemetry keys ([#1908](https://github.com/AmplifiedEngineer/playbook/pull/1908))
@@ -22,7 +23,6 @@ Release notes for playbook: the binary and the plugin in `plugins/playbook`. Fro
 ### Features
 
 - **commit**: draft the commit message with haiku ([#1881](https://github.com/AmplifiedEngineer/playbook/pull/1881))
-- **paths**: move playbook's root to \~/.ae/playbook ([#1891](https://github.com/AmplifiedEngineer/playbook/pull/1891))
 - **uninstall**: remove every legacy root symlink and an empty \~/.ae ([#1892](https://github.com/AmplifiedEngineer/playbook/pull/1892))
 - **statusline**: keep cost totals in a database of its own ([#1898](https://github.com/AmplifiedEngineer/playbook/pull/1898))
 - **statusline**: refresh a stale Enterprise spend cache with a probe ([#1896](https://github.com/AmplifiedEngineer/playbook/pull/1896))
@@ -41,7 +41,6 @@ Release notes for playbook: the binary and the plugin in `plugins/playbook`. Fro
 - **install**: accept releases signed as AmplifiedEngineer ([#1918](https://github.com/AmplifiedEngineer/playbook/pull/1918))
 - **pr**: finish a new PR without asking, treat SKILL.md as a skill ([#1930](https://github.com/AmplifiedEngineer/playbook/pull/1930))
 - **hooks**: allow gh pr create as a marked fallback ([#1933](https://github.com/AmplifiedEngineer/playbook/pull/1933))
-- **release**: undo the 0.46.0 bump and fix the log rotation test ([#1936](https://github.com/AmplifiedEngineer/playbook/pull/1936))
 
 ### Other changes
 
