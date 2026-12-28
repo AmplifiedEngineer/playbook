@@ -85,7 +85,7 @@ const SYNC_FILES: [&str; 4] = [
 /// The helper binary `playbook sync` ran.
 const SYNC_HELPER: &str = "pbsync";
 const SYNC_STEP: &str = "retired sync";
-/// The `Consent` removal of the telemetry keys earlier setups wrote.
+/// The `Owned` removal of the telemetry keys earlier setups wrote.
 pub const TELEMETRY_KEYS_MIGRATION: &str = "telemetry-keys-removed";
 /// The `Consent` removal of the retired launcher rc lines (ADR 0044). Releases
 /// up to 0.36.0 wrote them, so an upgrade from one still needs this. Remove it
@@ -97,7 +97,7 @@ pub const PROMPT_DEFAULT_MIGRATION: &str = "system-prompt-default-on";
 /// when the disk guard was removed. A record that names it still
 /// loads, and the id is ignored.
 pub const RETIRED_DISK_GUARD_MIGRATION: &str = "disk-guard-hook";
-/// The `Consent` removal of the retired `no-slop-guard` and `no-dash-guard`
+/// The `Owned` removal of the retired `no-slop-guard` and `no-dash-guard`
 /// hook entries setup used to write.
 pub const NO_SLOP_GUARD_MIGRATION: &str = "no-slop-guard-entry";
 /// The `Manual` report of stored values for keys that became built-in constants.
@@ -106,7 +106,7 @@ pub const FIXED_CONFIG_KEYS_MIGRATION: &str = "fixed-config-keys";
 /// The `Consent` question 0.45.0 asked about real plugin skill names. The part
 /// that answered it is gone, so the entry does nothing and keeps its id.
 pub const TOOL_DETAILS_MIGRATION: &str = "telemetry-tool-details";
-/// The `Consent` removal of the `# playbook binary` PATH blocks older setups
+/// The `Owned` removal of the `# playbook binary` PATH blocks older setups
 /// wrote to shell start-up files. Setup no longer writes them, and the blocks
 /// still point at the binary folder, so they are shell state to remove.
 pub const PATH_BLOCK_MIGRATION: &str = "old-path-blocks";
@@ -168,7 +168,8 @@ pub enum Outcome {
 /// What a migration writes, next to `Kind`, which says how often it runs.
 #[derive(Clone, Copy)]
 pub enum Scope {
-    /// Writes only playbook's own files, or nothing. Safe to run unattended.
+    /// Writes only playbook's own files, or removes entries playbook itself
+    /// wrote, after a backup. Safe to run unattended.
     Owned,
     /// Writes a file the user owns, so only `init` runs it. `check` says,
     /// without writing, what the run would change, or `None`. `command` is
@@ -384,10 +385,7 @@ pub fn registry() -> Vec<Migration> {
             id: NO_SLOP_GUARD_MIGRATION,
             since: "0.39.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: retired_hooks_pending,
-                command: "playbook setup --hooks",
-            },
+            scope: Scope::Owned,
             run: no_slop_guard_entry,
         },
         Migration {
@@ -425,10 +423,7 @@ pub fn registry() -> Vec<Migration> {
             id: PATH_BLOCK_MIGRATION,
             since: "0.45.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: old_path_blocks_pending,
-                command: "playbook setup",
-            },
+            scope: Scope::Owned,
             run: old_path_blocks,
         },
         Migration {
@@ -442,10 +437,7 @@ pub fn registry() -> Vec<Migration> {
             id: TELEMETRY_KEYS_MIGRATION,
             since: "0.46.0",
             kind: Kind::Idempotent,
-            scope: Scope::Consent {
-                check: telemetry_keys_pending,
-                command: "playbook setup",
-            },
+            scope: Scope::Owned,
             run: telemetry_keys_removed,
         },
         Migration {
@@ -458,36 +450,19 @@ pub fn registry() -> Vec<Migration> {
     ]
 }
 
-/// The shell start-up files that still hold an old `# playbook binary` block
-/// and that setup can rewrite. A dry run reads only.
-fn old_path_block_files(
-    home: &Path,
-    stamp: u64,
-    dry_run: bool,
-) -> Vec<crate::init::rcfile::RcStrip> {
-    crate::init::path::strip(home, stamp, dry_run)
+/// Strips the `# playbook binary` blocks and returns the shell start-up files
+/// it could rewrite.
+fn old_path_block_files(home: &Path, stamp: u64) -> Vec<crate::init::rcfile::RcStrip> {
+    crate::init::path::strip(home, stamp, false)
         .into_iter()
         .filter(|c| !c.unwritable)
         .collect()
 }
 
-fn old_path_blocks_pending(ctx: &Ctx) -> Option<String> {
-    let files: Vec<PathBuf> = old_path_block_files(&ctx.home, ctx.epoch, true)
-        .into_iter()
-        .map(|c| c.rc_file)
-        .collect();
-    (!files.is_empty()).then(|| {
-        format!(
-            "{} still has a `# playbook binary` PATH block from an older setup; setup removes it after a backup",
-            join_paths(&files)
-        )
-    })
-}
-
 /// Removes the `# playbook binary` blocks after a backup of each changed file.
 /// A file with no block is not touched, so a second run changes nothing.
 fn old_path_blocks(ctx: &Ctx) -> Outcome {
-    let changed = old_path_block_files(&ctx.home, ctx.epoch, false);
+    let changed = old_path_block_files(&ctx.home, ctx.epoch);
     let backups: Vec<PathBuf> = changed.iter().filter_map(|c| c.backup.clone()).collect();
     let failed: Vec<String> = changed
         .iter()
@@ -495,7 +470,7 @@ fn old_path_blocks(ctx: &Ctx) -> Outcome {
         .collect();
     let done = (!backups.is_empty()).then(|| {
         format!(
-            "removed the old PATH block, backup at {}",
+            "removed the old PATH block, backup at {} (if your shell no longer finds playbook, copy the export line back)",
             join_paths(&backups)
         )
     });
@@ -548,8 +523,7 @@ fn fixed_config_keys(ctx: &Ctx) -> Outcome {
 
 /// Removes the retired `no-slop-guard`, `no-dash-guard` and `usage-warm`
 /// entries older setups wrote. The hooks are gone; `no-slop-guard` stays a
-/// no-op subcommand for one release. It writes settings.json, so only `init`
-/// does it.
+/// no-op subcommand for one release. An upgrade runs it unattended.
 fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
     let settings = ctx.claude_home.join("settings.json");
     match crate::init::retired_hooks::remove(&settings, ctx.epoch) {
@@ -560,10 +534,6 @@ fn no_slop_guard_entry(ctx: &Ctx) -> Outcome {
         )),
         Err(err) => Outcome::Failed(StepReport::failed("retired-hooks", err.to_string())),
     }
-}
-
-fn retired_hooks_pending(ctx: &Ctx) -> Option<String> {
-    crate::init::retired_hooks::pending(&ctx.claude_home.join("settings.json"))
 }
 
 /// Stops and deletes every collector service file playbook wrote: the
@@ -719,17 +689,6 @@ fn retire_sync(ctx: &Ctx, exe: Option<&Path>) -> Outcome {
     ))
 }
 
-fn telemetry_keys_pending(ctx: &Ctx) -> Option<String> {
-    let settings = ctx.claude_home.join("settings.json");
-    let found = crate::init::telemetry::remove(&ctx.home, &settings, ctx.epoch, true).ok()?;
-    (found.keys + found.restored > 0).then(|| {
-        format!(
-            "{} still has the telemetry keys an earlier playbook wrote; setup removes them after a backup",
-            settings.display()
-        )
-    })
-}
-
 /// Removes the telemetry keys that still hold the value playbook wrote, and
 /// puts back what setup replaced.
 fn telemetry_keys_removed(ctx: &Ctx) -> Outcome {
@@ -747,7 +706,8 @@ fn telemetry_keys_removed(ctx: &Ctx) -> Outcome {
                     .map_or_else(String::new, |b| format!(", backup at {}", b.display()))
             ),
         )),
-        Err(err) => Outcome::Failed(StepReport::failed(STEP, err)),
+        // A warning, so one broken settings file does not hold back the version record.
+        Err(err) => Outcome::Warn(format!("could not remove the old telemetry keys: {err}")),
     }
 }
 
@@ -1542,15 +1502,14 @@ pub fn run_pending(ctx: &Ctx) -> Report {
 
 /// Runs the shipped registry. With `statusline` false the migration that
 /// rewrites `statusLine.command` stays pending, so init leaves that key alone.
-/// With `hooks` false the dead and retired hook migrations stay pending, so init leaves
-/// the hook entries alone.
+/// With `hooks` false the dead hook migration stays pending, so init leaves
+/// those entries alone.
 pub fn run_pending_for(ctx: &Ctx, statusline: bool, hooks: bool) -> Report {
     let root = playbook_root_from(&ctx.home);
     let pending = crate::state::pending_legacy(&root);
     let mut migrations = active();
     migrations.retain(|m| {
-        (statusline || m.id != STATUSLINE_MIGRATION)
-            && (hooks || (m.id != DEAD_HOOKS_MIGRATION && m.id != NO_SLOP_GUARD_MIGRATION))
+        (statusline || m.id != STATUSLINE_MIGRATION) && (hooks || m.id != DEAD_HOOKS_MIGRATION)
     });
     let mut report = run_with(&migrations, ctx);
     if pending > 0 && crate::state::pending_legacy(&root) == 0 {
@@ -2614,6 +2573,55 @@ mod tests {
         assert!(at(COLLECTOR_REMOVAL_MIGRATION) < at(COLLECTOR_RETIRED_MIGRATION));
     }
 
+    #[test]
+    fn an_upgrade_removes_what_an_older_setup_wrote_and_keeps_the_users_own() {
+        let h = home("upgrade-removals");
+        telemetry_set_up(&h, "http://127.0.0.1:47318");
+        let settings = h.join(".claude/settings.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+        json["hooks"] = serde_json::json!({ "SessionStart": [{ "hooks": [
+            { "type": "command", "command": "playbook hook usage-warm" },
+            { "type": "command", "command": "my-tool" },
+        ]}]});
+        fs::write(&settings, json.to_string()).unwrap();
+        let rc = h.join(".zshenv");
+        fs::write(
+            &rc,
+            "export A=1\n\n# playbook binary\nexport PATH=\"/opt/pb/bin:$PATH\"\n",
+        )
+        .unwrap();
+
+        let report = run_owned(&ctx(&h), 0, None);
+
+        assert!(!report.failed, "{:?}", report.warnings);
+        let after = fs::read_to_string(&settings).unwrap();
+        assert!(
+            !after.contains("usage-warm") && !after.contains("OTEL_"),
+            "{after}"
+        );
+        assert!(after.contains("my-tool"), "{after}");
+        assert_eq!(fs::read_to_string(&rc).unwrap(), "export A=1\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_settings_file_stays_a_symlink_after_the_upgrade() {
+        let h = home("upgrade-symlink");
+        let claude = h.join(".claude");
+        fs::create_dir_all(&claude).unwrap();
+        let target = h.join("dotfiles-settings.json");
+        let text = r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"playbook hook usage-warm"}]}]}}"#;
+        fs::write(&target, text).unwrap();
+        std::os::unix::fs::symlink(&target, claude.join("settings.json")).unwrap();
+
+        run_owned(&ctx(&h), 0, None);
+
+        let link = fs::symlink_metadata(claude.join("settings.json")).unwrap();
+        assert!(link.file_type().is_symlink());
+        assert!(!fs::read_to_string(&target).unwrap().contains("usage-warm"));
+    }
+
     fn telemetry_key_items(h: &Path) -> Vec<OpenItem> {
         open_items_in(
             &registry(),
@@ -2628,17 +2636,14 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_playbook_wrote_are_open_until_setup_removes_them() {
+    fn an_upgrade_removes_the_keys_playbook_wrote() {
         let h = home("telemetry-keys");
         telemetry_set_up(&h, "http://127.0.0.1:47318");
 
-        let open = telemetry_key_items(&h);
         let first = telemetry_keys_removed(&ctx(&h));
         let after_first = snapshot(&h);
         let second = telemetry_keys_removed(&ctx(&h));
 
-        assert_eq!(open.len(), 1, "{open:?}");
-        assert_eq!(open[0].command, Some("playbook setup"));
         assert!(matches!(first, Outcome::Repeat(_)));
         assert!(settings_env(&h).is_null());
         assert!(telemetry_key_items(&h).is_empty());

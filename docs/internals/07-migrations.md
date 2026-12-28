@@ -8,7 +8,7 @@ Each migration has a scope:
 
 | Scope | Writes |
 |---|---|
-| `Owned` | Only playbook's own files. |
+| `Owned` | Playbook's own files. It may also remove entries playbook itself wrote into a file you own, after a backup. |
 | `Consent` | A file you own. |
 | `Report` | Nothing. It reports on files Claude Code owns. |
 
@@ -19,7 +19,7 @@ Only `Owned` migrations run on their own:
 - The `session-init` hook runs them once per session when the binary is newer than the record, and adds the list of what needs you to the session message.
 - `playbook upgrade` runs the new binary's `migrate` after the swap. The install script runs it after an install when it has a terminal or `--yes`, and not with `--no-init`.
 
-`playbook setup` runs every migration, `Consent` ones included, because it asks first. Nothing else writes Claude Code settings or your shell files, with one exception: `playbook doctor --fix` adds the missing `attribution` keys (attribution OFF, the default) after a yes at a terminal ([ADR 0042](../adr/0042-attribution-off-in-setup.md)).
+`playbook setup` runs every migration, `Consent` ones included, because it asks first. Outside setup, Claude Code settings and your shell files change in two cases. An upgrade removes what an older playbook wrote there: retired hook entries, telemetry keys and `# playbook binary` PATH blocks ([ADR 0034, removals amendment](../adr/0034-self-healing-upgrades.md#amendment-2026-12-29-an-upgrade-removes-what-playbook-wrote)). And `playbook doctor --fix` adds the missing `attribution` keys (attribution OFF, the default) after a yes at a terminal ([ADR 0042](../adr/0042-attribution-off-in-setup.md)).
 
 The version record in the `state` table says which playbook version last ran the `Owned` migrations cleanly. The first-run step and the session hook run once per version by comparing it with the running build by version alone. A newer record means a downgrade, and nothing runs. `migrate` and `doctor --fix` run every time.
 
@@ -93,7 +93,7 @@ The current and retired entries:
 | `disk-guard-hook` | 0.38.0 | Retired | Shipped in 0.38.0 as a Consent reminder to wire the disk guard hook. Retired when the disk guard was removed. The id stays in `RETIRED_IDS`. `dead-hook-scripts` now also removes a `playbook hook disk-guard` entry left in `settings.json`. The hook name still runs and does nothing until then. |
 | `collector-service-removed` | 0.39.0 | Idempotent | Stops and deletes every collector service file playbook wrote: the launchd agent under the current label and under the 0.37.0 label, and the systemd user unit. Then it deletes the stored answers of the retired setup part and starts the collector with no wait, so open sessions keep a receiver. A file at any of those three paths that playbook did not write (it lacks playbook's comment and label, or is not text) stays, and the warning names the commands that remove it. In a home that is not the home of your account it changes nothing and says so. |
 | `policy-guard-off-by-default` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
-| `no-slop-guard-entry` | 0.39.0 | Idempotent, Consent | Removes the bare `playbook hook no-slop-guard` and `playbook hook no-dash-guard` entries from `settings.json` after a backup and prints one line. Only `playbook setup` (the hooks part) removes them, so `doctor --fix` and the session hook leave `settings.json` alone. Other entries and a user's own command stay. The hook is retired; its rules live in the system prompt, the `writing-style` skill and the output style, and the subcommand stays a hidden no-op for one release. |
+| `no-slop-guard-entry` | 0.39.0 | Idempotent | Removes the bare entries of the retired `no-slop-guard`, `no-dash-guard` and `usage-warm` hooks from `settings.json` after a backup. Runs on upgrade since 0.46.1. Other entries and a user's own command stay. |
 | `rm-guard-simplified` | 0.39.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `code-index-per-worktree-files` | 0.40.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |
 | `handoff-used-to-tombstone` | 0.40.0 | Retired | Retired after 0.45.0. Every supported upgrade starts at 0.45.0 or later, where it already ran. |

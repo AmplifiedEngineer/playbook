@@ -194,7 +194,13 @@ fn apply(rc_file: PathBuf, content: &[u8], stamp: u64, dry_run: bool) -> RcStrip
         let rc_file = &entry.rc_file;
         let name = rc_file.file_name().unwrap_or_default().to_string_lossy();
         let backup = rc_file.with_file_name(format!("{name}.bak-{stamp}"));
-        match fs::copy(rc_file, &backup).and_then(|_| atomic_write_rc_file(rc_file, content)) {
+        // Two removals in one run share the stamp, and the first copy holds the original.
+        let saved = if backup.is_file() {
+            Ok(())
+        } else {
+            fs::copy(rc_file, &backup).map(|_| ())
+        };
+        match saved.and_then(|()| atomic_write_rc_file(rc_file, content)) {
             Ok(()) => entry.backup = Some(backup),
             Err(err) => entry.error = Some(err.to_string()),
         }
@@ -237,6 +243,15 @@ fn strip_launcher(content: &[u8], shell_kind: ShellKind) -> Option<Vec<u8>> {
     )
 }
 
+/// Whether `line` is the installer's `export PATH="<one dir>:$PATH"`. A line
+/// the user added a folder to is theirs and stays.
+fn is_installer_export(line: &[u8]) -> bool {
+    line.trim_ascii()
+        .strip_prefix(b"export PATH=\"")
+        .and_then(|rest| rest.strip_suffix(b":$PATH\""))
+        .is_some_and(|dir| !dir.is_empty() && !dir.contains(&b':'))
+}
+
 /// `content` without the `# playbook binary` marker and the `export PATH=`
 /// line the installer writes right after it. Anchored on the marker, so a
 /// user's own `PATH` edits are never touched.
@@ -245,9 +260,7 @@ fn strip_binary_path(content: &[u8]) -> Option<Vec<u8>> {
         content,
         |lines, i| {
             let marker = lines[i].trim_ascii() == b"# playbook binary";
-            let export = lines
-                .get(i + 1)
-                .is_some_and(|l| l.trim_ascii().starts_with(b"export PATH="));
+            let export = lines.get(i + 1).is_some_and(|l| is_installer_export(l));
             if marker && export {
                 2
             } else {

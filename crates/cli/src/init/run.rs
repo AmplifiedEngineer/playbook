@@ -967,7 +967,9 @@ pub(crate) fn backup_then_write(
     }
 
     fs::create_dir_all(dir)?;
-    crate::common::atomic::write_atomic(path, content)
+    // A symlinked settings file (stow, chezmoi) stays a symlink: only its target is replaced.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    crate::common::atomic::write_atomic(&target, content)
 }
 
 /// The retain-5 pruning policy for both of `backup_then_write`'s file

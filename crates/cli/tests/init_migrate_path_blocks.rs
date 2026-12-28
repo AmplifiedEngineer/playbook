@@ -177,3 +177,18 @@ fn a_file_without_the_old_block_is_not_touched() {
     assert_eq!(snapshot(&home), before, "the tree is byte-identical");
     assert!(backups_of(&home, ".profile").is_empty());
 }
+
+#[test]
+fn an_export_line_the_user_added_a_folder_to_stays() {
+    // Arrange
+    let home = temp_home("edited");
+    let body = "# playbook binary\nexport PATH=\"/opt/pb/bin:/opt/mine:$PATH\"\n";
+    fs::write(home.join(".zshenv"), body).unwrap();
+
+    // Act
+    let outcome = run_migration(&home);
+
+    // Assert
+    assert!(matches!(outcome, Outcome::Quiet));
+    assert_eq!(fs::read_to_string(home.join(".zshenv")).unwrap(), body);
+}

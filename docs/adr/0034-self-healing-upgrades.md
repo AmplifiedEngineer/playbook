@@ -169,3 +169,9 @@ This changes decision 6 of the first amendment for the key only: the default mov
 1. **The marketplace is refreshed before the update.** `claude plugin update` reads Claude Code's local copy of the marketplace, so a stale copy kept the plugin on an old release. The update now runs `claude plugin marketplace update` first. A failed refresh does not stop the update; the result line says it failed.
 2. **`playbook setup` may install the plugin, with consent.** A new `plugin` part runs the same step in a terminal after a yes, or with `--yes`, `--plugin` or `--only plugin`. It adds the marketplace and installs the plugin when none is installed. The automatic path of this ADR still never installs a plugin. Neither path removes one, and `playbook uninstall` still lists the manual steps.
 3. **The `autoUpdate` key.** After a consented install or update, setup sets `extraKnownMarketplaces.amplifiedengineer.autoUpdate` to `true` in `~/.claude/settings.json` when the key is missing. An explicit `false` is kept, and a plugin on an old marketplace name is left alone. This changes decision 5 of the second amendment: the automatic path still writes no settings file, but setup now writes this one key after a yes. Whether Claude Code shows a trust prompt for a user level marketplace entry is unverified.
+
+## Amendment 2026-12-29: an upgrade removes what playbook wrote
+
+This amends decisions 6 and 8. An upgrade to 0.46.0 left retired hook entries, telemetry keys and an old PATH block in place until the user ran `playbook setup`, so a retired hook kept running on each tool call. The `no-slop-guard-entry`, `old-path-blocks` and `telemetry-keys-removed` migrations are now `Owned`.
+
+An `Owned` migration may remove an entry from a user's file only when playbook wrote that entry, and it backs the file up first. A user's own hooks, keys and lines stay. A change that adds something or asks a question is still `Consent`.

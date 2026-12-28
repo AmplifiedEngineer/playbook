@@ -219,10 +219,8 @@ impl Outcome {
     pub fn line(&self) -> Option<String> {
         let mut parts = Vec::new();
         if !self.changed.is_empty() {
-            parts.push(format!(
-                "updated {} of its own files after the upgrade",
-                self.changed.len()
-            ));
+            let done: Vec<&str> = self.changed.iter().map(|s| s.detail.as_str()).collect();
+            parts.push(format!("after the upgrade: {}", done.join("; ")))
         }
         if !self.failed.is_empty() {
             parts.push(format!(
@@ -528,7 +526,7 @@ pub fn runs_on_start(command: &crate::Command) -> bool {
 
 /// The first-run step (ADR 0034 decision 13): before `command` runs, when
 /// the record names an older binary, runs the `Owned` migrations once and
-/// prints one notice on stderr. It asks nothing, writes no Claude Code
+/// prints one notice on stderr. It asks nothing, adds nothing to Claude Code
 /// settings, skips a busy lock, starts no migration after `START_BUDGET`,
 /// and does nothing on a fresh home, after a downgrade, or while it waits a
 /// day after a failed run.
@@ -708,7 +706,7 @@ mod tests {
         assert!(late.timed_out && late.warnings.iter().any(|w| w == TIME_LIMIT_NOTE));
         assert_eq!(after_late, before);
         assert!(kept);
-        assert!(text.is_some_and(|t| t.contains("updated 1 of its own files")));
+        assert!(text.is_some_and(|t| t.contains("after the upgrade:")));
         assert!(!script.exists());
         assert_eq!(again, None);
     }
@@ -802,7 +800,7 @@ mod tests {
         // Assert
         assert!(!script.exists());
         assert_eq!(out.changed.len(), 1, "{:?}", out.line());
-        assert!(out.line().unwrap().contains("updated 1 of its own files"));
+        assert!(out.line().unwrap().contains("after the upgrade:"));
         assert_eq!(
             Record::read(&root(&home)).unwrap().binary.as_deref(),
             Some(env!("CARGO_PKG_VERSION"))
