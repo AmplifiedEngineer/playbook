@@ -182,7 +182,7 @@ impl Change {
     pub fn of(current: f64, previous: f64) -> Change {
         Change {
             amount: current - previous,
-            percent: (previous != 0.0).then(|| (current - previous) / previous * 100.0),
+            percent: (previous != 0.0).then_some((current - previous) / previous * 100.0),
         }
     }
 }

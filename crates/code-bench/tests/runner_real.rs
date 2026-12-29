@@ -5,10 +5,11 @@
 //! temp store of its own.
 
 use code_bench::ctags::SymbolKind;
+use code_bench::fixtures::playbook_program;
 use code_bench::oracle::rg::Candidate;
 use code_bench::runner::{run, PlaybookBinary, RepoJob, RepoStatus};
 use code_bench::tasks::{Task, TaskSet, TASKS_VERSION};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 const FIXTURE: &str = "../code/tests/fixtures/go/repo";
@@ -20,19 +21,6 @@ const TRUE_REFS: [(&str, u32); 5] = [
     ("main.go", 5),
     ("main.go", 15),
 ];
-
-fn binary() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let found = exe.parent().unwrap().parent().unwrap().join("playbook");
-    if !found.exists() {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let built = Command::new(cargo)
-            .args(["build", "-p", "playbook"])
-            .status();
-        assert!(built.unwrap().success());
-    }
-    found
-}
 
 fn git(repo: &Path, args: &[&str]) {
     let status = Command::new("git").arg("-C").arg(repo).args(args).status();
@@ -75,7 +63,7 @@ fn the_real_binary_reports_measured_values_on_the_go_fixture() {
         tasks: vec![task],
     };
     let runner = PlaybookBinary {
-        program: binary(),
+        program: playbook_program().unwrap(),
         home: scratch.join("home"),
     };
     let report = run(&runner, &set, TASKS_VERSION, &[job]).unwrap();

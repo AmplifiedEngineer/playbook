@@ -180,14 +180,15 @@ pub fn judge(baseline: &Baseline, report: &Report) -> Vec<Failure> {
     })
 }
 
-/// The `playbook` binary next to the running executable, built first when it
-/// is missing.
+/// The `playbook` binary in the nearest directory above the running
+/// executable that holds one, built first when it is missing. Test
+/// executables sit at different depths under `target/` across Cargo versions.
 pub fn playbook_program() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = exe.parent().ok_or("executable has no directory")?;
     let find = || {
-        [dir.join(PROGRAM), dir.join("..").join(PROGRAM)]
-            .into_iter()
+        exe.ancestors()
+            .skip(1)
+            .map(|dir| dir.join(PROGRAM))
             .find(|p| p.is_file())
     };
     if let Some(found) = find() {
@@ -202,7 +203,7 @@ pub fn playbook_program() -> Result<PathBuf, String> {
         .success()
         .then(find)
         .flatten()
-        .ok_or("no playbook binary".to_string())
+        .ok_or_else(|| format!("no playbook binary above {}", exe.display()))
 }
 
 /// The real binary with a store under `scratch`.

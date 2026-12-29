@@ -224,7 +224,7 @@ impl BilledComparison {
         let delta_usd = local_usd - billed_usd;
         let floor = DISAGREE_MIN_USD.max(billed_usd * DISAGREE_PCT / PERCENT);
         Ok(BilledComparison {
-            delta_pct: (billed_usd > 0.0).then(|| delta_usd / billed_usd * PERCENT),
+            delta_pct: (billed_usd > 0.0).then_some(delta_usd / billed_usd * PERCENT),
             disagrees: delta_usd.abs() >= floor,
             billed,
             billed_usd,

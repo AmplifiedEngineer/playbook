@@ -121,7 +121,7 @@ fn paces(l: &Limit, recent_cost: f64, now: i64) -> Vec<Pace> {
     } else {
         (recent_cost, RECENT_SECONDS)
     };
-    let recent = (span >= MIN_PROJECTION_SECONDS).then(|| spent / (span as f64 / DAY));
+    let recent = (span >= MIN_PROJECTION_SECONDS).then_some(spent / (span as f64 / DAY));
     let recent = Pace {
         label: "last 24h",
         short: RECENT_SHORT,

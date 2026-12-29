@@ -204,11 +204,11 @@ pub fn headroom(start: i64, end: i64, now: i64, used: f64, limit: f64) -> Option
     let left = (end - now).clamp(0, end - start);
     let remaining = (limit - used).max(0.0);
 
-    let rate = (elapsed > 0).then(|| used / elapsed as f64);
+    let rate = (elapsed > 0).then_some(used / elapsed as f64);
     let avg_per_hour = rate.map(|r| r * HOUR);
     let avg_per_day = rate.map(|r| r * DAY);
-    let allowed_per_hour = (left > 0).then(|| remaining / (left as f64 / HOUR));
-    let allowed_per_day = (left > 0).then(|| remaining / (left as f64 / DAY));
+    let allowed_per_hour = (left > 0).then_some(remaining / (left as f64 / HOUR));
+    let allowed_per_day = (left > 0).then_some(remaining / (left as f64 / DAY));
     let projected = match rate {
         Some(r) if elapsed >= MIN_PROJECTION_SECONDS => Some(used + r * left as f64),
         _ => None,
@@ -454,7 +454,7 @@ impl Burn {
     /// daily average divides by elapsed days as a fraction, not whole days.
     pub fn new(cost_usd: f64, seconds: i64) -> Burn {
         let seconds = seconds.max(0);
-        let per = |unit: f64| (seconds > 0).then(|| cost_usd / (seconds as f64 / unit));
+        let per = |unit: f64| (seconds > 0).then_some(cost_usd / (seconds as f64 / unit));
         Burn {
             cost_usd,
             seconds,
