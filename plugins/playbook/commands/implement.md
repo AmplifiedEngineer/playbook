@@ -457,7 +457,7 @@ Runs once per Segment, immediately after Step 9 opened that Segment's PR, and MU
 | Refinement/adversarial fix, savepoint boundary | Commit on the owning Segment branch, locally rebase later branches before any push (Step 8) |
 | Refinement/adversarial fix implicating an already-open PR (pause) | Record as a follow-up; don't rebase an open PR (Step 8) |
 | Refinement (Step 8) implies new feature scope | Record as a follow-up; don't build it (YAGNI) |
-| Adversarial review (Step 9) finds a blocking issue | Fix it, re-validate, then finish; report non-blocking findings as follow-ups |
+| Adversarial review (Step 9) finds a blocking issue | Fix it, re-validate, then finish; non-blocking findings are fixed when `pr.review.fix` is `true`, else reported as follow-ups |
 | Refinement or adversarial fix would change behaviour | Don't fold it into the refactor; treat it as a separate fix and re-validate |
 | `--auto` with no `--boundary` | Self-select `savepoint`; NEVER self-select `land`, which is opt-in only (Step 4.5) |
 | `land` boundary chosen | Run Steps 7-9 scoped per Segment, then Step 10: promote, gate on CI, merge, confirm `MERGED`, only then start Segment N+1 |
