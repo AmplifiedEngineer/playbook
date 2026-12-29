@@ -2,6 +2,12 @@
 
 Release notes for playbook: the binary and the plugin in `plugins/playbook`. From 0.34.0 they ship together as one `vX.Y.Z` release with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). Each release has a section named `## playbook <version>`, newest first, which the release pull request adds from the notes that `scripts/release-notes.sh` builds. The sections from 0.33.0 down are plugin releases from before the two lines joined. The binary skips 0.27 to 0.33: it goes from 0.26 to 0.34.0.
 
+## playbook 0.46.1
+
+### Fixes
+
+- **setup**: remove retired playbook entries on upgrade ([#1941](https://github.com/AmplifiedEngineer/playbook/pull/1941))
+
 ## playbook 0.46.0
 
 ### Breaking changes
