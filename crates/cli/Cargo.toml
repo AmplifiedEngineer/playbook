@@ -20,7 +20,7 @@ pkg-fmt = "bin"
 disabled-strategies = ["quick-install"]
 
 [dependencies]
-ae-tui = { git = "https://github.com/amplifiedengineer/ae-tui", tag = "v0.1.0" }
+aekit = { git = "https://github.com/AmplifiedEngineer/aekit", tag = "v0.2.0" }
 ratatui = { version = "=0.30.2", default-features = false }
 clap = { version = "=4.6.7", features = ["derive"] }
 clap_complete = { version = "=4.6.11", default-features = false }

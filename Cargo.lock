@@ -9,9 +9,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "ae-tui"
-version = "0.1.0"
-source = "git+https://github.com/amplifiedengineer/ae-tui?tag=v0.1.0#c2fd4d696a46469d0fda251be5fa0b0ab6f1fd0f"
+name = "aekit"
+version = "0.2.0"
+source = "git+https://github.com/AmplifiedEngineer/aekit?tag=v0.2.0#af8eb8e7e4d9a778137e4eb0f2b59a03dcd48afc"
 dependencies = [
  "ratatui",
 ]
@@ -1330,7 +1330,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "playbook"
 version = "0.46.1"
 dependencies = [
- "ae-tui",
+ "aekit",
  "clap",
  "clap_complete",
  "jiff",

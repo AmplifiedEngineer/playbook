@@ -60,7 +60,7 @@ Release notes for playbook: the binary and the plugin in `plugins/playbook`. Fro
 - ci(code): give fuzz, mutants and e2e their own switches ([#1921](https://github.com/AmplifiedEngineer/playbook/pull/1921))
 - refactor(setup): split each catalog part into title, summary and details ([#1927](https://github.com/AmplifiedEngineer/playbook/pull/1927))
 - refactor(setup): read question text from --explain in /playbook:setup ([#1928](https://github.com/AmplifiedEngineer/playbook/pull/1928))
-- refactor(ui): take setup colors from the shared ae-tui theme ([#1934](https://github.com/AmplifiedEngineer/playbook/pull/1934))
+- refactor(ui): take setup colors from the shared aekit theme ([#1934](https://github.com/AmplifiedEngineer/playbook/pull/1934))
 
 ## playbook 0.45.0
 
