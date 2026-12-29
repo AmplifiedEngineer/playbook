@@ -2867,6 +2867,205 @@ pub enum CcCommand {
     },
 }
 
+/// How a plan's Segments are delivered.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum SegmentTopology {
+    Stacked,
+    Independent,
+    Single,
+}
+
+/// Naming arguments of `segment branch`.
+#[derive(Debug, clap::Args)]
+pub struct SegmentNaming {
+    /// Conventional commit type for the branch name, such as feat
+    #[arg(long = "type")]
+    pub kind: String,
+    /// Plan slug
+    #[arg(long)]
+    pub plan_slug: String,
+    /// Segment number
+    #[arg(long)]
+    pub n: u32,
+    /// Segment title, kebab-cased and truncated into the branch name
+    #[arg(long)]
+    pub title: String,
+    /// Default branch of the repo
+    #[arg(long, default_value = "main")]
+    pub default_branch: String,
+    /// Repo directory to run in. Defaults to the current directory
+    #[arg(long)]
+    pub dir: Option<PathBuf>,
+}
+
+/// `playbook segment` subcommands.
+#[derive(Debug, clap::Subcommand)]
+pub enum SegmentCommand {
+    /// Put HEAD on the branch a Segment is built on
+    ///
+    /// Names the branch `<type>/<plan-slug>-s<N>-<title>` and creates it from
+    /// the right base: the default branch for independent Segments, the
+    /// previous Segment's branch for stacked ones (fetched when it is not
+    /// local), and always the fetched `origin/<default>` under `--land`. The
+    /// single topology creates nothing and reports the current branch and tip.
+    /// Prints `branch=<name> base=<sha> base_ref=<ref>`. Exits 1 when the
+    /// branch already exists.
+    ///
+    /// Example: `playbook segment branch --type feat --plan-slug my-plan --n 2 --title "Parser core" --topology stacked --prev-branch feat/my-plan-s1-schema`
+    Branch {
+        #[command(flatten)]
+        naming: SegmentNaming,
+        /// How the plan's Segments are delivered
+        #[arg(long, value_enum)]
+        topology: SegmentTopology,
+        /// Previous Segment's branch, for a stacked Segment past the first
+        #[arg(long)]
+        prev_branch: Option<String>,
+        /// Branch off the fetched origin default branch, at the land boundary
+        #[arg(long)]
+        land: bool,
+    },
+    /// Measure a Segment against its base
+    ///
+    /// Prints `lines=N files=M` for `BASE...HEAD`.
+    ///
+    /// Example: `playbook segment size --base main`
+    Size {
+        /// Base ref of the Segment
+        #[arg(long)]
+        base: String,
+        /// Repo directory to run in. Defaults to the current directory
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Say whether a branch's files match the fetched default branch
+    ///
+    /// Fetches `origin/<default branch>` and compares the listed files with
+    /// the branch. Prints `match=true`, or `match=false differing=a,b` and
+    /// exits 1. After a squash merge the trees match even though the commits
+    /// do not. With `--json` it prints the shared envelope with `matches` and
+    /// a `differing` array.
+    ///
+    /// Example: `playbook segment verify --branch feat/my-plan-s1-schema --files a.txt b.txt`
+    Verify {
+        /// Branch that should have landed
+        #[arg(long)]
+        branch: String,
+        /// Files to compare; nothing else is read
+        #[arg(long, num_args = 1.., required = true)]
+        files: Vec<String>,
+        /// Default branch of the repo
+        #[arg(long, default_value = "main")]
+        default_branch: String,
+        /// Repo directory to run in. Defaults to the current directory
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Print the verdict as the shared JSON envelope
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run one Work Unit of a parallel wave in its own worktree
+    Unit {
+        #[command(subcommand)]
+        sub: SegmentUnitCommand,
+    },
+}
+
+/// `playbook segment unit` subcommands.
+#[derive(Debug, clap::Subcommand)]
+pub enum SegmentUnitCommand {
+    /// Add a Work Unit's worktree at its base commit
+    ///
+    /// Runs `git worktree add --detach` at `--base` and prints
+    /// `worktree=<path> base=<sha>`. A worktree already at the path is
+    /// reported, not recreated.
+    ///
+    /// Example: `playbook segment unit start WU-3 --base abc1234 --path ../wt/plan/wu-3`
+    Start {
+        /// Id of the Work Unit
+        wu: String,
+        /// Commit the unit starts from: the Segment branch tip
+        #[arg(long)]
+        base: String,
+        /// Where to create the worktree
+        #[arg(long)]
+        path: PathBuf,
+        /// Repo directory to run in. Defaults to the current directory
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Print the report as the shared JSON envelope
+        #[arg(long)]
+        json: bool,
+    },
+    /// Squash a unit's checkpoints onto the Segment branch
+    ///
+    /// Soft resets the worktree to `--base`, commits only `--files` with the
+    /// signing and sign-off the `commit run` path uses, cherry-picks that
+    /// commit onto `--branch` (the checkout in `--dir` must be on it) and
+    /// removes the worktree. Prints `integrated=<sha> branch=<branch>`. On a
+    /// cherry-pick conflict it restores the checkout, keeps the worktree,
+    /// writes a `.playbook-conflict-stop` marker there and exits 1.
+    ///
+    /// Example: `playbook segment unit integrate WU-3 --base abc1234 --path ../wt/plan/wu-3 --branch feat/plan-s1-core -m "feat(core): add the parser" --files docs/a.md docs/b.md`
+    Integrate {
+        /// Id of the Work Unit
+        wu: String,
+        /// Commit the unit started from
+        #[arg(long)]
+        base: String,
+        /// Worktree of the unit
+        #[arg(long)]
+        path: PathBuf,
+        /// Segment branch to cherry-pick onto
+        #[arg(long)]
+        branch: String,
+        /// Commit message of the squashed commit
+        #[arg(short, long)]
+        message: String,
+        /// Files of the unit; nothing else is committed
+        #[arg(long, num_args = 1.., required = true)]
+        files: Vec<String>,
+        /// Checkout of the Segment branch. Defaults to the current directory
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Print the report as the shared JSON envelope
+        #[arg(long)]
+        json: bool,
+    },
+    /// Say which TDD step comes next for a unit
+    ///
+    /// Reads the `wip(<wu>): red|green|refactor - <scenario>` commits between
+    /// `--base` and HEAD of `--dir`. Prints `last=<step> scenario=<id>
+    /// next=<step>`, or `last=none next=red` with no checkpoint. After a
+    /// refactor, `next=red` starts the following scenario.
+    ///
+    /// Example: `playbook segment unit resume WU-3 --base abc1234 --dir ../wt/plan/wu-3`
+    Resume {
+        /// Id of the Work Unit
+        wu: String,
+        /// Commit the unit started from
+        #[arg(long)]
+        base: String,
+        /// Worktree of the unit. Defaults to the current directory
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Print the report as the shared JSON envelope
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+impl SegmentUnitCommand {
+    /// Whether the call asked for the JSON envelope.
+    pub fn json(&self) -> bool {
+        match self {
+            Self::Start { json, .. } | Self::Integrate { json, .. } | Self::Resume { json, .. } => {
+                *json
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3171,204 +3370,5 @@ mod tests {
         // Assert
         assert!(setup.is_some_and(|c| !c.is_hide_set()));
         assert!(init.is_some_and(clap::Command::is_hide_set));
-    }
-}
-
-/// How a plan's Segments are delivered.
-#[derive(Debug, Clone, Copy, clap::ValueEnum)]
-pub enum SegmentTopology {
-    Stacked,
-    Independent,
-    Single,
-}
-
-/// Naming arguments of `segment branch`.
-#[derive(Debug, clap::Args)]
-pub struct SegmentNaming {
-    /// Conventional commit type for the branch name, such as feat
-    #[arg(long = "type")]
-    pub kind: String,
-    /// Plan slug
-    #[arg(long)]
-    pub plan_slug: String,
-    /// Segment number
-    #[arg(long)]
-    pub n: u32,
-    /// Segment title, kebab-cased and truncated into the branch name
-    #[arg(long)]
-    pub title: String,
-    /// Default branch of the repo
-    #[arg(long, default_value = "main")]
-    pub default_branch: String,
-    /// Repo directory to run in. Defaults to the current directory
-    #[arg(long)]
-    pub dir: Option<PathBuf>,
-}
-
-/// `playbook segment` subcommands.
-#[derive(Debug, clap::Subcommand)]
-pub enum SegmentCommand {
-    /// Put HEAD on the branch a Segment is built on
-    ///
-    /// Names the branch `<type>/<plan-slug>-s<N>-<title>` and creates it from
-    /// the right base: the default branch for independent Segments, the
-    /// previous Segment's branch for stacked ones (fetched when it is not
-    /// local), and always the fetched `origin/<default>` under `--land`. The
-    /// single topology creates nothing and reports the current branch and tip.
-    /// Prints `branch=<name> base=<sha> base_ref=<ref>`. Exits 1 when the
-    /// branch already exists.
-    ///
-    /// Example: `playbook segment branch --type feat --plan-slug my-plan --n 2 --title "Parser core" --topology stacked --prev-branch feat/my-plan-s1-schema`
-    Branch {
-        #[command(flatten)]
-        naming: SegmentNaming,
-        /// How the plan's Segments are delivered
-        #[arg(long, value_enum)]
-        topology: SegmentTopology,
-        /// Previous Segment's branch, for a stacked Segment past the first
-        #[arg(long)]
-        prev_branch: Option<String>,
-        /// Branch off the fetched origin default branch, at the land boundary
-        #[arg(long)]
-        land: bool,
-    },
-    /// Measure a Segment against its base
-    ///
-    /// Prints `lines=N files=M` for `BASE...HEAD`.
-    ///
-    /// Example: `playbook segment size --base main`
-    Size {
-        /// Base ref of the Segment
-        #[arg(long)]
-        base: String,
-        /// Repo directory to run in. Defaults to the current directory
-        #[arg(long)]
-        dir: Option<PathBuf>,
-    },
-    /// Say whether a branch's files match the fetched default branch
-    ///
-    /// Fetches `origin/<default branch>` and compares the listed files with
-    /// the branch. Prints `match=true`, or `match=false differing=a,b` and
-    /// exits 1. After a squash merge the trees match even though the commits
-    /// do not. With `--json` it prints the shared envelope with `matches` and
-    /// a `differing` array.
-    ///
-    /// Example: `playbook segment verify --branch feat/my-plan-s1-schema --files a.txt b.txt`
-    Verify {
-        /// Branch that should have landed
-        #[arg(long)]
-        branch: String,
-        /// Files to compare; nothing else is read
-        #[arg(long, num_args = 1.., required = true)]
-        files: Vec<String>,
-        /// Default branch of the repo
-        #[arg(long, default_value = "main")]
-        default_branch: String,
-        /// Repo directory to run in. Defaults to the current directory
-        #[arg(long)]
-        dir: Option<PathBuf>,
-        /// Print the verdict as the shared JSON envelope
-        #[arg(long)]
-        json: bool,
-    },
-    /// Run one Work Unit of a parallel wave in its own worktree
-    Unit {
-        #[command(subcommand)]
-        sub: SegmentUnitCommand,
-    },
-}
-
-/// `playbook segment unit` subcommands.
-#[derive(Debug, clap::Subcommand)]
-pub enum SegmentUnitCommand {
-    /// Add a Work Unit's worktree at its base commit
-    ///
-    /// Runs `git worktree add --detach` at `--base` and prints
-    /// `worktree=<path> base=<sha>`. A worktree already at the path is
-    /// reported, not recreated.
-    ///
-    /// Example: `playbook segment unit start WU-3 --base abc1234 --path ../wt/plan/wu-3`
-    Start {
-        /// Id of the Work Unit
-        wu: String,
-        /// Commit the unit starts from: the Segment branch tip
-        #[arg(long)]
-        base: String,
-        /// Where to create the worktree
-        #[arg(long)]
-        path: PathBuf,
-        /// Repo directory to run in. Defaults to the current directory
-        #[arg(long)]
-        dir: Option<PathBuf>,
-        /// Print the report as the shared JSON envelope
-        #[arg(long)]
-        json: bool,
-    },
-    /// Squash a unit's checkpoints onto the Segment branch
-    ///
-    /// Soft resets the worktree to `--base`, commits only `--files` with the
-    /// signing and sign-off the `commit run` path uses, cherry-picks that
-    /// commit onto `--branch` (the checkout in `--dir` must be on it) and
-    /// removes the worktree. Prints `integrated=<sha> branch=<branch>`. On a
-    /// cherry-pick conflict it restores the checkout, keeps the worktree,
-    /// writes a `.playbook-conflict-stop` marker there and exits 1.
-    ///
-    /// Example: `playbook segment unit integrate WU-3 --base abc1234 --path ../wt/plan/wu-3 --branch feat/plan-s1-core -m "feat(core): add the parser" --files docs/a.md docs/b.md`
-    Integrate {
-        /// Id of the Work Unit
-        wu: String,
-        /// Commit the unit started from
-        #[arg(long)]
-        base: String,
-        /// Worktree of the unit
-        #[arg(long)]
-        path: PathBuf,
-        /// Segment branch to cherry-pick onto
-        #[arg(long)]
-        branch: String,
-        /// Commit message of the squashed commit
-        #[arg(short, long)]
-        message: String,
-        /// Files of the unit; nothing else is committed
-        #[arg(long, num_args = 1.., required = true)]
-        files: Vec<String>,
-        /// Checkout of the Segment branch. Defaults to the current directory
-        #[arg(long)]
-        dir: Option<PathBuf>,
-        /// Print the report as the shared JSON envelope
-        #[arg(long)]
-        json: bool,
-    },
-    /// Say which TDD step comes next for a unit
-    ///
-    /// Reads the `wip(<wu>): red|green|refactor - <scenario>` commits between
-    /// `--base` and HEAD of `--dir`. Prints `last=<step> scenario=<id>
-    /// next=<step>`, or `last=none next=red` with no checkpoint. After a
-    /// refactor, `next=red` starts the following scenario.
-    ///
-    /// Example: `playbook segment unit resume WU-3 --base abc1234 --dir ../wt/plan/wu-3`
-    Resume {
-        /// Id of the Work Unit
-        wu: String,
-        /// Commit the unit started from
-        #[arg(long)]
-        base: String,
-        /// Worktree of the unit. Defaults to the current directory
-        #[arg(long)]
-        dir: Option<PathBuf>,
-        /// Print the report as the shared JSON envelope
-        #[arg(long)]
-        json: bool,
-    },
-}
-
-impl SegmentUnitCommand {
-    /// Whether the call asked for the JSON envelope.
-    pub fn json(&self) -> bool {
-        match self {
-            Self::Start { json, .. } | Self::Integrate { json, .. } | Self::Resume { json, .. } => {
-                *json
-            }
-        }
     }
 }

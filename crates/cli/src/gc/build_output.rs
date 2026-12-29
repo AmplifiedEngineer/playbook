@@ -248,8 +248,9 @@ pub fn scan(_store: &Store, _now: i64) -> Vec<Item> {
 }
 
 /// How many levels below a build folder count when judging whether it is in
-/// use. Cargo writes `target/debug/deps/*` at depth 3.
-pub const ACTIVITY_WALK_DEPTH: usize = 4;
+/// use. Cargo writes `target/debug/build/<pkg>/<hash>/out/*` at depth 6 (the
+/// older `target/debug/deps/*` is at depth 3).
+pub const ACTIVITY_WALK_DEPTH: usize = 6;
 /// A tree with more files than this outside the build folders counts as active.
 const IDLE_WALK_MAX_ENTRIES: usize = 20_000;
 const SECS_PER_DAY: i64 = 86_400;
@@ -884,15 +885,15 @@ mod tests {
     }
 
     #[test]
-    fn activity_depth_4_counted_5_not() {
+    fn activity_depth_6_counted_7_not() {
         let near = rust_worktree("bo-act-near", 30 * DAY);
-        put(&near, "target/a/b/c/fresh");
+        put(&near, "target/debug/build/pkg/hash/out/fresh");
         age_tree(&near, 30 * DAY);
-        set_age(&near.join("target/a/b/c/fresh"), 0);
+        set_age(&near.join("target/debug/build/pkg/hash/out/fresh"), 0);
         let far = rust_worktree("bo-act-far", 30 * DAY);
-        put(&far, "target/a/b/c/d/fresh");
+        put(&far, "target/debug/build/pkg/hash/out/d/fresh");
         age_tree(&far, 30 * DAY);
-        set_age(&far.join("target/a/b/c/d/fresh"), 0);
+        set_age(&far.join("target/debug/build/pkg/hash/out/d/fresh"), 0);
 
         assert!(plan_for(&[&near], &roomy()).is_empty());
         assert_eq!(plan_for(&[&far], &roomy()).len(), 1);

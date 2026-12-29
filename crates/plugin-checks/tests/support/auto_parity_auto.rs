@@ -37,8 +37,7 @@ impl CommandFile {
     pub(super) fn paragraphs(&self, s: &Section) -> Vec<(usize, String)> {
         let mut out: Vec<(usize, String)> = Vec::new();
         let mut open = false;
-        for i in s.start..s.end {
-            let line = &self.lines[i];
+        for (i, line) in self.lines.iter().enumerate().take(s.end).skip(s.start) {
             if line.trim().is_empty() {
                 open = false;
             } else if open {

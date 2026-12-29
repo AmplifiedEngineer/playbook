@@ -275,9 +275,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-build-test-v3-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: cargo-build-test-v4-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            cargo-build-test-v3-${{ runner.os }}-
+            cargo-build-test-v4-${{ runner.os }}-
 
       # Prints the version rust-toolchain.toml actually resolved to, so a
       # reviewer can confirm the pin took effect from the job log instead of
@@ -343,9 +343,10 @@ jobs:
       # The key changes only with Cargo.lock and the toolchain, and almost
       # every change rebuilds the workspace crates, so the cache keeps only
       # what dependencies need: their compiled output and the downloaded
-      # crate files. Every output of a workspace unit (named by the hash in
-      # its .fingerprint folder), the incremental data and the unpacked
-      # sources (cargo unpacks them again from the downloads) go. Outputs of
+      # crate files. Cargo keeps each unit under target/debug/build/<package>/
+      # <hash>, so the folder of every workspace package, the incremental data
+      # and the unpacked sources (cargo unpacks them again from the downloads)
+      # go. Outputs of
       # dependency versions Cargo.lock no longer uses stay until the key
       # version is bumped. A leg off the lane built nothing, so there is
       # nothing to trim or save, and the save below skips with this step.
@@ -364,12 +365,12 @@ jobs:
           if [ -d target/debug ]; then
             find target/debug -maxdepth 1 -type f -delete
           fi
-          for f in target/debug/.fingerprint/playbook*-*; do
-            [ -e "$f" ] || continue
-            find target/debug/deps -maxdepth 1 -name "*-${f##*-}*" -delete
-            rm -rf "$f"
+          # An assignment keeps the pipeline's exit status, so a failing
+          # cargo metadata or jq stops the step instead of skipping the trim.
+          pkgs="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].name')"
+          for pkg in $pkgs; do
+            rm -rf "target/debug/build/${pkg}"
           done
-          rm -rf target/debug/build/playbook*-*
           sizes
 
       - name: Save cargo registry and build output (build-test)
@@ -438,9 +439,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-build-test-v3-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: cargo-build-test-v4-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            cargo-build-test-v3-${{ runner.os }}-
+            cargo-build-test-v4-${{ runner.os }}-
 
       # Prints the version rust-toolchain.toml actually resolved to, so a
       # reviewer can confirm the pin took effect from the job log instead of
@@ -640,9 +641,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-build-test-v3-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: cargo-build-test-v4-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
-            cargo-build-test-v3-${{ runner.os }}-
+            cargo-build-test-v4-${{ runner.os }}-
 
       - name: rustc --version
         if: env.LANE == 'true'
