@@ -12,7 +12,7 @@
 pub mod render;
 pub mod wizard;
 
-use ae_tui::theme::ColorDepth;
+use aekit::theme::ColorDepth;
 use std::io::IsTerminal;
 
 /// What the output can show.

@@ -4,7 +4,7 @@
 //! Pure text renderers. Each takes `Caps` and returns a `String`.
 
 use super::Caps;
-use ae_tui::theme::Theme;
+use aekit::theme::Theme;
 use ratatui::style::Color;
 use std::fmt::Write as _;
 
@@ -393,7 +393,7 @@ pub fn next_steps(caps: &Caps, counts: Counts, steps: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ae_tui::theme::ColorDepth;
+    use aekit::theme::ColorDepth;
 
     fn choice() -> Choice {
         Choice {
