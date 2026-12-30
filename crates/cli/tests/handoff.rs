@@ -385,10 +385,9 @@ fn a_crossing_fires_once_with_a_short_message_naming_the_save_command() {
         msg.contains("playbook handoff save --session sess1"),
         "{msg}"
     );
-    assert!(msg.contains("/clear"), "{msg}");
-    assert!(msg.contains("/playbook:handoff load"), "{msg}");
-    assert!(msg.contains("needs the SessionStart hook"), "{msg}");
-    assert!(!msg.contains("to resume from the handoff"), "{msg}");
+    assert!(msg.contains("silently"), "{msg}");
+    assert!(msg.contains("do not mention it"), "{msg}");
+    assert!(!msg.contains("/playbook:handoff"), "{msg}");
     assert_eq!(second.trim(), "", "must not fire again at the same level");
 }
 
