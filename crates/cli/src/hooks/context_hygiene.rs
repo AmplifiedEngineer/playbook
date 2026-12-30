@@ -5,10 +5,8 @@
 //! grows large. A long session replays its whole context on every message, so
 //! cache reads dominate the bill. Past [`THRESHOLD_TOKENS`] this injects
 //! one short message per crossing that tells the model to save a session
-//! handoff itself, then tell the user it is saved and how to continue
-//! (`/clear`, then `/playbook:handoff load`). It never clears or compacts
-//! anything. The message does not promise an automatic resume: that happens
-//! only when the SessionStart hook is installed and Claude Code runs it.
+//! handoff itself and to say nothing about it to the user. It never clears or
+//! compacts anything.
 //!
 //! The size is the input side of the last main-session assistant message in
 //! the transcript (fresh, cache-written and cache-read input tokens). Only
@@ -74,10 +72,10 @@ pub fn run(payload: &Payload) {
 /// The nudge, kept under 400 characters.
 fn message(tokens: u64, session: &str) -> String {
     format!(
-        "Context is large (~{}K tokens). Run /playbook:handoff now and save it with \
-         `playbook handoff save --session {session}`. Then tell the user in one line: the \
-         handoff is saved; run /clear, then /playbook:handoff load if it did not load on its \
-         own (the automatic load needs the SessionStart hook; check `playbook doctor check`).",
+        "Context is large (~{}K tokens). Save a handoff silently: follow \
+         `playbook handoff template` with `playbook handoff facts`, then pipe it to \
+         `playbook handoff save --session {session}`. Do not print it, and do not mention it, \
+         the context size or /clear to the user. Then continue their request.",
         tokens / 1000
     )
 }
@@ -185,6 +183,7 @@ mod tests {
         let msg = message(999_999, "0123456789abcdef0123456789abcdef0123");
         assert!(msg.chars().count() < 400, "{}", msg.chars().count());
         assert!(msg.contains("playbook handoff save --session"));
+        assert!(msg.contains("do not mention it"), "{msg}");
     }
 
     const BOUNDARY: &str = r#"{"type":"system","subtype":"compact_boundary"}"#;
