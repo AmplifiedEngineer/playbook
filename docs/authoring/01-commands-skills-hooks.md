@@ -166,7 +166,7 @@ To inject output back to Claude, write JSON to stdout:
 }
 ```
 
-The `crates/cli/src/common/emit.rs` helpers (`emit_pre_context`, `emit_pre_deny`, `emit_prompt_context`, `emit_system_message`, `emit_block`) build this JSON for you. A hook must never break Claude Code, so swallow errors and emit nothing rather than panicking; `hooks::dispatch` is tested against malformed and missing-field payloads for every hook name to hold that guarantee.
+The `crates/cli/src/common/emit.rs` helpers (`emit_pre_context`, `emit_pre_deny`, `emit_prompt_context`, `emit_block`) build this JSON for you. A hook must never break Claude Code, so swallow errors and emit nothing rather than panicking; `hooks::dispatch` is tested against malformed and missing-field payloads for every hook name to hold that guarantee.
 
 **Minimal hook template:**
 
