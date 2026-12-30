@@ -3,8 +3,8 @@
 #
 # The CI of this repository. It ends in two gates with fixed names:
 #
-#   pr-gate       required to merge. It covers the lint, shell, secret, license
-#                 and workflow checks. The tests are advisory on a pull request.
+#   pr-gate       required to merge. It covers the Rust tests and the lint,
+#                 shell, secret, license and workflow checks.
 #   release-gate  required for a v tag, on the tagged commit of main. It covers
 #                 every job, macOS and Windows included, and a skipped job
 #                 fails it.
@@ -14,8 +14,8 @@
 # add macOS. release.yml also calls this workflow with the commit it is about
 # to tag, and that run has the macOS lane alone.
 #
-# A new job goes in the `needs` of release-gate, and of pr-gate when it is
-# fast. Give it `!inputs.ref` in its `if`, or it also runs in that call.
+# A new job goes in the `needs` of release-gate, and of pr-gate when a merge
+# must not skip it. Give it `!inputs.ref` in its `if`, or it also runs in that call.
 #
 # Validates:
 #   - cargo fmt --all --check
@@ -1226,6 +1226,7 @@ jobs:
     if: ${{ always() && !inputs.ref }}
     needs:
       - lint
+      - build-test
       - docs-checks
       - shell
       - betterleaks
