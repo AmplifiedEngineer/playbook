@@ -57,7 +57,7 @@ anstyle-wincon 3.0.11
   Licence: MIT OR Apache-2.0
   Copyright: see crate source
 
-anydoc 0.2.4
+anydoc 0.2.5
   Licence: MIT
   Copyright: see crate source
 
@@ -128,6 +128,10 @@ colorchoice 1.0.5
 const-oid 0.10.2
   Licence: Apache-2.0 OR MIT
   Copyright: RustCrypto Developers
+
+constant_time_eq 0.6.2
+  Licence: CC0-1.0 OR MIT-0 OR Apache-2.0
+  Copyright: Cesar Eduardo Barros
 
 core-foundation-sys 0.8.7
   Licence: MIT OR Apache-2.0
@@ -489,7 +493,7 @@ ttf-parser 0.25.1
   Licence: MIT OR Apache-2.0
   Copyright: Caleb Maclennan, Laurenz Stampfl, Yevhenii Reizner, خالد حسني (Khaled Hosny)
 
-typed-path 0.12.4
+typed-path 0.13.0
   Licence: MIT OR Apache-2.0
   Copyright: Chip Senkbeil
 
@@ -573,11 +577,15 @@ windows-sys 0.61.2
   Licence: MIT OR Apache-2.0
   Copyright: see crate source
 
-zip 8.6.0
-  Licence: MIT
-  Copyright: Mathijs van de Nes, Marli Frost, Ryan Levick, Chris Hennick
+zeroize 1.9.1
+  Licence: Apache-2.0 OR MIT
+  Copyright: The RustCrypto Project Developers
 
-zip 9.0.5
+zeroize_derive 1.5.0
+  Licence: Apache-2.0 OR MIT
+  Copyright: The RustCrypto Project Developers
+
+zip 9.9.0
   Licence: MIT
   Copyright: Mathijs van de Nes, Marli Frost, Ryan Levick, Chris Hennick
 
