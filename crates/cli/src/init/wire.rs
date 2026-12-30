@@ -257,7 +257,7 @@ const PORTED_HOOK_SPECS: &[HookSpec] = &[
         matcher: None,
         name: "precompact-warn",
         group: Group::Session,
-        purpose: "Warns you that the context is about to be compacted and logs the event.",
+        purpose: "Logs each context compaction.",
         if_cond: None,
         timeout: None,
         also_replaces: None,

@@ -161,7 +161,7 @@ It reads the command text, so heredoc scripts, script files and paths built at r
 
 | Hook | Purpose |
 |---|---|
-| `precompact-warn` | Fires when Claude Code is about to compact, auto or manual. Emits a user-visible warning and logs the event to `~/.ae/playbook/runtime/compactions.log` (time, session, trigger, project, model, context tokens; see `docs/reference/hooks.md`), since `PreCompact` has no `additionalContext` channel to speak to Claude directly. |
+| `precompact-warn` | Fires when Claude Code is about to compact, auto or manual. Shows nothing and logs the event to `~/.ae/playbook/runtime/compactions.log` (time, session, trigger, project, model, context tokens; see `docs/reference/hooks.md`). |
 
 ### Stop / SessionEnd
 

@@ -106,19 +106,6 @@ pub fn emit_pre_updated_input(updated_input: &serde_json::Value, context: Option
 }
 
 #[derive(Serialize)]
-struct SystemMessageOutput<'a> {
-    #[serde(rename = "systemMessage")]
-    system_message: &'a str,
-}
-
-/// Print a top-level systemMessage JSON object to stdout.
-pub fn emit_system_message(msg: &str) {
-    print_json(&SystemMessageOutput {
-        system_message: msg,
-    });
-}
-
-#[derive(Serialize)]
 struct BlockOutput<'a> {
     decision: &'static str,
     reason: &'a str,
@@ -237,34 +224,6 @@ mod tests {
     }
 
     #[test]
-    fn emit_system_message_matches_shell() {
-        // Arrange
-        let expected = shell_golden("emit_system_message");
-
-        // Act
-        let got = json_of(&SystemMessageOutput {
-            system_message: "system msg",
-        });
-
-        // Assert
-        assert_eq!(got, expected);
-    }
-
-    #[test]
-    fn emit_system_message_non_ascii_matches_shell() {
-        // Arrange
-        let expected = shell_golden("emit_system_message_non_ascii");
-
-        // Act
-        let got = json_of(&SystemMessageOutput {
-            system_message: "\u{26a0} warn",
-        });
-
-        // Assert
-        assert_eq!(got, expected);
-    }
-
-    #[test]
     fn emit_block_matches_memory_capture_python_shape() {
         // Arrange
         let expected = python_golden();
@@ -312,7 +271,6 @@ mod tests {
             Ok("pre_context") => emit_pre_context("PreToolUse", "hello"),
             Ok("pre_deny") => emit_pre_deny("not allowed"),
             Ok("prompt_context") => emit_prompt_context("context text"),
-            Ok("system_message") => emit_system_message("system msg"),
             Ok("block") => emit_block("reason text"),
             _ => {}
         }
@@ -323,7 +281,7 @@ mod tests {
         // Arrange: the exact JSON each emit_* call's own struct implies,
         // paired with the probe name that makes emit_probe call it for
         // real.
-        let cases: [(&str, String); 5] = [
+        let cases: [(&str, String); 4] = [
             (
                 "pre_context",
                 json_of(&AdditionalContextOutput {
@@ -350,12 +308,6 @@ mod tests {
                         hook_event_name: "UserPromptSubmit",
                         additional_context: "context text",
                     },
-                }),
-            ),
-            (
-                "system_message",
-                json_of(&SystemMessageOutput {
-                    system_message: "system msg",
                 }),
             ),
             (

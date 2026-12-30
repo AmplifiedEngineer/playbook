@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Ports the retired shell original: a PreCompact hook that logs the
-//! compaction event and warns the user, since PreCompact has no
-//! `additionalContext` channel to speak to Claude directly.
+//! compaction event. It shows the user nothing.
 //!
 //! One divergence from the python source, non-observable: this port uses
 //! `common::atomic_append` where the python hook appends with a bare `open`.
@@ -14,7 +13,7 @@
 
 use crate::common::atomic::with_dir_lock;
 use crate::common::payload::Payload;
-use crate::common::{emit_system_message, session_id};
+use crate::common::session_id;
 use crate::hooks::context_hygiene::context_tokens;
 use std::fs;
 use std::io::Write;
@@ -28,9 +27,6 @@ const LOG_LINE_CAP: usize = 2000;
 /// Log value for a payload with no `trigger` field.
 const UNKNOWN_TRIGGER: &str = "unknown";
 
-/// Trigger shown in the user message when the payload has none.
-const DEFAULT_MESSAGE_TRIGGER: &str = "auto";
-
 /// Longest value kept for one log field, so a hostile or odd payload cannot
 /// grow a line without bound.
 const FIELD_MAX_CHARS: usize = 120;
@@ -39,15 +35,13 @@ const FIELD_MAX_CHARS: usize = 120;
 const LOCK_ATTEMPTS: u32 = 50;
 const LOCK_RETRY_PAUSE: Duration = Duration::from_millis(10);
 
-/// PreCompact entry point. Never panics: a failed log write or a failed
-/// timestamp lookup still emits the user-facing warning.
+/// PreCompact entry point. Logs the compaction and prints nothing. Never panics.
 ///
 /// Claude Code always sends `session_id` with a PreCompact event, so a call
 /// without one is not a real compaction. It comes from a probe or from the
 /// in-process hook tests, which dispatch every hook with malformed input
 /// against the real `$HOME`. Those calls used to fill the log with empty
-/// `session=` lines, four per `cargo test` run. They still warn, but they do
-/// not log.
+/// `session=` lines, four per `cargo test` run.
 pub fn run(payload: &Payload) {
     let trigger = payload.field(".trigger");
     let sid = clean_field(&session_id(payload));
@@ -55,19 +49,6 @@ pub fn run(payload: &Payload) {
     if !sid.is_empty() {
         log_compaction(payload, &sid, &trigger);
     }
-
-    let message_trigger = if trigger.is_empty() {
-        DEFAULT_MESSAGE_TRIGGER
-    } else {
-        trigger.as_str()
-    };
-    let user_msg = format!(
-        "\u{26a0} Context compaction triggered ({message_trigger}). After this point, every turn \
-replays a lossy summary instead of the original transcript, so the cache \
-savings are gone. Strongly consider: finish the current step, ask me to \
-wrap up (a session handoff), then /clear for a fresh session and run /playbook:handoff load there if the handoff did not load."
-    );
-    emit_system_message(&user_msg);
 }
 
 /// One log value: control characters (tab, newline) become spaces so a field

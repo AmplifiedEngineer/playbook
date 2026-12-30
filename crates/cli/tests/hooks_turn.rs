@@ -612,9 +612,9 @@ mod precompact_warn {
     }
 
     #[test]
-    fn emits_a_valid_system_message_object() {
+    fn a_compaction_prints_nothing() {
         // Arrange
-        let home = scratch_home("pcw-valid");
+        let home = scratch_home("pcw-silent");
         let payload = r#"{"trigger":"auto","session_id":"s1"}"#;
 
         // Act
@@ -622,47 +622,21 @@ mod precompact_warn {
 
         // Assert
         assert_eq!(code, 0);
-        let value: serde_json::Value =
-            serde_json::from_str(&stdout).expect("output should be valid JSON");
-        assert!(value.get("systemMessage").is_some());
+        assert_eq!(stdout, "");
     }
 
     #[test]
-    fn interpolates_the_trigger() {
-        // Arrange
-        let home = scratch_home("pcw-interp");
-        let payload = r#"{"trigger":"auto","session_id":"s1"}"#;
-
-        // Act
-        let (stdout, _code) = run_hook("precompact-warn", &home, payload);
-
-        // Assert
-        assert!(
-            stdout.contains("(auto)"),
-            "expected the trigger interpolated, got: {stdout}"
-        );
-        assert!(stdout.contains("/playbook:handoff load"), "{stdout}");
-    }
-
-    #[test]
-    fn missing_trigger_defaults_to_auto_in_message_and_unknown_in_log() {
+    fn a_missing_trigger_is_logged_as_unknown() {
         // Arrange
         let home = scratch_home("pcw-missing");
         let payload = r#"{"session_id":"s2"}"#;
 
         // Act
-        let (stdout, _code) = run_hook("precompact-warn", &home, payload);
+        run_hook("precompact-warn", &home, payload);
 
         // Assert
-        assert!(
-            stdout.contains("(auto)"),
-            "expected message default 'auto', got: {stdout}"
-        );
         let log = fs::read_to_string(compactions_log(&home)).expect("log file should exist");
-        assert!(
-            log.contains("trigger=unknown"),
-            "expected log default 'unknown', got: {log}"
-        );
+        assert!(log.contains("trigger=unknown"), "{log}");
     }
 
     #[test]
@@ -678,16 +652,15 @@ mod precompact_warn {
     }
 
     #[test]
-    fn a_payload_without_a_session_id_warns_but_does_not_log() {
+    fn a_payload_without_a_session_id_does_not_log() {
         // Arrange
         let home = scratch_home("pcw-nosid");
 
         // Act
-        let (stdout, code) = run_hook("precompact-warn", &home, r#"{"trigger":"auto"}"#);
+        let (_stdout, code) = run_hook("precompact-warn", &home, r#"{"trigger":"auto"}"#);
 
         // Assert
         assert_eq!(code, 0);
-        assert!(stdout.contains("(auto)"), "{stdout}");
         assert!(!compactions_log(&home).exists(), "a probe must not log");
     }
 
