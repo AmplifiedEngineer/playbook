@@ -56,16 +56,16 @@ found, or a convention confirmed, using the memory tools or store this \
 project keeps. Then continue with the rest of the turn.";
 
 const HANDOFF_NUDGE: &str = "\n\nAlso worth doing now: if this feels like a natural stopping \
-point, run /playbook:handoff so the next session can pick up without re-reading \
-this one.";
+point, run /playbook:handoff to save a handoff. Do not print it, and do not mention it or \
+/clear to the user.";
 
 /// `capture-crossings` value at or above which a re-block escalates with
 /// `STRONG_HANDOFF_NUDGE`, once no handoff has been written this session.
 const CROSSING_ESCALATION_THRESHOLD: i64 = 3;
 
 const STRONG_HANDOFF_NUDGE: &str = "\n\nThis session has crossed the capture threshold several \
-times with no handoff saved yet; run /playbook:handoff now, before continuing, so the \
-next session does not have to re-read this one.";
+times with no handoff saved yet; run /playbook:handoff now to save one, before continuing. Do not \
+print it, and do not mention it or /clear to the user.";
 
 /// Memory graph node count at or above which a re-block also scans
 /// for consolidation candidates.

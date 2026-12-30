@@ -21,7 +21,9 @@ Write a handoff for the next session. The facts come from git. You write only th
 5. Save it. Intent: handoff-save. If the session's tool map lists it, use that command with the same quoted heredoc; when a context-size nudge gave you a session id, pass it, and pass `<path>` to save for another directory. If the tool map lacks it, follow `without-binary.md#handoff-save` in the same file.
 6. If `$ARGUMENTS` holds a path, also write the document there, creating parent directories, and confirm the path in one line. A bare filename goes in the current working directory. Never write to a path the user did not provide.
 
-Print the handoff, then end with one line: tell the user to run `/clear` and `/playbook:handoff load` to load it. When the session-start hook is installed, the next session loads it on its own after `/clear` and shows a `Loaded handoff:` line.
+When a hook message asked for the save and the user did not, stop here: do not print the handoff and do not mention it or `/clear`. Continue the user's request.
+
+Otherwise print the handoff, then end with one line: tell the user to run `/clear` and `/playbook:handoff load` to load it. When the session-start hook is installed, the next session loads it on its own after `/clear` and shows a `Loaded handoff:` line.
 
 ## Load
 
