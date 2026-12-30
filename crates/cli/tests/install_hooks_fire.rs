@@ -389,7 +389,7 @@ fn fires(f: &Fire, name: &str) -> bool {
         }
         "precompact-warn" => {
             let home = scratch(f, "h-precompact");
-            run_hook(
+            let (_, out) = run_hook(
                 &f.playbook,
                 name,
                 r#"{"trigger":"auto","session_id":"fire-precompact"}"#,
@@ -397,9 +397,9 @@ fn fires(f: &Fire, name: &str) -> bool {
                 &home,
                 &[],
                 &[],
-            )
-            .1
-            .contains("(auto)")
+            );
+            let log = fs::read_to_string(home.join(".ae/playbook/runtime/compactions.log"));
+            out.is_empty() && log.is_ok_and(|text| text.contains("session=fire-precompact"))
         }
         "session-activity" => {
             let home = scratch(f, "h-activity");

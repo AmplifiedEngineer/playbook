@@ -523,12 +523,12 @@ jobs:
         if: env.LANE == 'true'
         run: ./target/debug/playbook agents check plugins/playbook/agents
 
-      # Warn-only for now: the findings show as annotations and never fail the
-      # job. `--strict` would fail it on a hard finding.
+      # Warn-only for now: the findings stay in the job log and never fail the
+      # job. `GITHUB_ACTIONS=false` stops the check printing annotations.
       - name: Check the docs prose
         if: env.LANE == 'true' && runner.os == 'Linux'
         continue-on-error: true
-        run: ./target/debug/playbook prose check docs/adr/*.md
+        run: GITHUB_ACTIONS=false ./target/debug/playbook prose check docs/adr/*.md
 
       # Strict, and only for the pages with a size budget. A docs-only change
       # takes the docs-checks lane instead, which runs the same line.
@@ -750,7 +750,7 @@ jobs:
       # takes this lane, so it needs the check too.
       - name: Check the docs prose
         continue-on-error: true
-        run: cargo run -q -p playbook -- prose check docs/adr/*.md
+        run: GITHUB_ACTIONS=false cargo run -q -p playbook -- prose check docs/adr/*.md
 
       - name: Save cargo registry and build output (docs-checks)
         if: success() && github.event_name == 'push' && steps.cargo.outputs.cache-hit != 'true'

@@ -11,7 +11,7 @@ The conversion library has no output cap, no time limit and no memory cap, and a
 ```
 pbdoc [--max-input-bytes N] [--max-memory-mb N] -o <out.md> -- <input>
 pbdoc --version            prints "pbdoc <playbook version>"
-pbdoc --converter-version  prints "anydoc 0.2.4"
+pbdoc --converter-version  prints "anydoc 0.2.5"
 ```
 
 Any other flag is a usage error. No flag turns on OCR, a URL, an API key or a hosted mode. On failure it prints one `error: <message>` line on stderr, never any document text.
