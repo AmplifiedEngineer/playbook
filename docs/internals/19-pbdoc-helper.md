@@ -28,7 +28,7 @@ Any other flag is a usage error. No flag turns on OCR, a URL, an API key or a ho
 
 ## Dependencies
 
-- `anydoc`, pinned to 0.2.4 with default features off. It does the conversion.
+- `anydoc`, pinned to 0.2.5 with default features off. It does the conversion.
 - `rayon`, pinned, to set the worker pool to one thread. A PDF would otherwise spread across many threads and add up their memory.
 - `zip`, pinned, with only deflate. `pbdoc` uses it to read the central directory of a zip based file before conversion.
 
