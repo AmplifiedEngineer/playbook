@@ -32,7 +32,7 @@ const FLAG_MAX_MEMORY_MB: &str = "--max-memory-mb";
 const FLAG_VERSION: &str = "--version";
 const FLAG_CONVERTER_VERSION: &str = "--converter-version";
 
-const CONVERTER_VERSION: &str = "anydoc 0.2.5";
+const CONVERTER_VERSION: &str = "anydoc 0.2.4";
 
 /// What the command line asked for.
 enum Command {
