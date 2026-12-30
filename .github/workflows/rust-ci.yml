@@ -3,8 +3,8 @@
 #
 # The CI of this repository. It ends in two gates with fixed names:
 #
-#   pr-gate       required to merge. It covers the lint, shell, secret, license
-#                 and workflow checks. The tests are advisory on a pull request.
+#   pr-gate       required to merge. It covers the Rust tests and the lint,
+#                 shell, secret, license and workflow checks.
 #   release-gate  required for a v tag, on the tagged commit of main. It covers
 #                 every job, macOS and Windows included, and a skipped job
 #                 fails it.
@@ -1226,6 +1226,7 @@ jobs:
     if: ${{ always() && !inputs.ref }}
     needs:
       - lint
+      - build-test
       - docs-checks
       - shell
       - betterleaks
