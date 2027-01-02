@@ -1,96 +1,61 @@
 # Release channels
 
-A release reaches users through these channels: the GitHub release assets (built by the `build` and `publish` jobs of `release.yml`), `install.sh`, which downloads those assets, the Homebrew tap `amplifiedengineer/homebrew-tap`, the Nix flake in `amplifiedengineer/nix` and the plugin marketplace `amplifiedengineer/marketplace`. Nothing else ships playbook: there is no AUR package, apt or dnf repository, scoop bucket or winget package. On Windows the route is the raw `.exe` release asset.
+A release reaches users through these channels: the GitHub release assets (built by `ci.yml` and published by `release.yml`), `install.sh`, which downloads those assets, the Homebrew tap `amplifiedengineer/homebrew-tap`, the Nix flake in `amplifiedengineer/nix` and the plugin marketplace `amplifiedengineer/marketplace`. Nothing else ships playbook: there is no AUR package, apt or dnf repository, scoop bucket or winget package. On Windows the route is the raw `.exe` release asset.
 
-After a release is published and checked, the `downstream` job of `release.yml` opens a pull request in the tap and in the marketplace, as the section on the release workflow describes. The tap also checks every 30 minutes for a newer release and bumps a formula itself when the `downstream` job has not done it within an hour.
+After a release is published and checked, the `packages` job of `release.yml` opens a pull request in the tap, in the marketplace and in the nix repository, as the section on the release workflow describes. The tap also checks every 30 minutes for a newer release and bumps a formula itself when the pull request has not merged within an hour.
 
-A release attaches four `playbook` binaries, three `pbdoc` archives (macOS and Linux only), `release-notes.json` and `SHA256SUMS`, which lists the other eight. It builds no plugin archive. The plugin in `plugins/playbook` ships with the same `vX.Y.Z`, as described next.
+A release attaches six `playbook` binaries (Linux, macOS and Windows, each on x86_64 and arm64), four `pbdoc` archives (macOS and Linux only), `release-notes.json` and `SHA256SUMS`, which lists the other eleven. It builds no plugin archive. The plugin in `plugins/playbook` ships with the same `vX.Y.Z`, as described next.
 
 ## The plugin release
 
 The binary and the plugin share one version line ([ADR 0038](../adr/0038-one-release-line.md)).
 
 - The `version` in `plugin.json` equals the workspace version in `Cargo.toml`. `metadata.minBinaryVersion` is the `X.Y.0` of that minor line.
-- The `version-sync` check in `plugin-guards.yml` fails a pull request or a push to `main` when they differ. The `plan` job of `release.yml` checks again before a `v` release.
-- The release pull request runs `scripts/bump-version.sh X.Y.Z`, which sets all of them and the `PLAYBOOK_REF` pins together. A plugin change between releases needs no bump.
+- The `version-sync` check in `plugin-guards.yml` fails a pull request or a push to `main` when they differ. `ci.yml` builds a release candidate from the same files, so a mismatch never reaches a tag.
+- The version bump pull request runs `scripts/bump-version.sh X.Y.Z` (through `scripts/release-prepare.sh`), which sets all of them and the `PLAYBOOK_REF` pins together. A plugin change between releases needs no bump.
 
 The marketplace repository `amplifiedengineer/marketplace` lists the plugin as a `git-subdir` source that points at `plugins/playbook` in this repository.
 
-- The `downstream` job pins its `ref` to the release tag `vX.Y.Z` and sets `metadata.version` once the release is published.
+- The `prepare` and `packages` jobs pin its `ref` to the release tag `vX.Y.Z` and set `metadata.version` once the release is published.
 - Claude Code copies only that folder at the tag and updates an installed plugin when the `version` at the new pin is higher.
-- Until the first release that runs `downstream`, the entry has no `ref` and follows the default branch.
 - There is no separate plugin release. The `playbook-plugin-v` tags made before 0.34.0 stay as history. The `payload-guard` check keeps the folder to markdown and the manifest.
 
 ## The release workflow
 
-`.github/workflows/release.yml` releases playbook ([ADR 0039](../adr/0039-release-workflow.md)). A maintainer starts it from the Actions tab or `gh`:
+A version bump is a normal pull request. Run `scripts/release-prepare.sh X.Y.Z`, which runs `scripts/bump-version.sh` and adds the `## playbook X.Y.Z` section to `CHANGELOG.md`, and open the pull request `chore(release): playbook X.Y.Z`. The release notes leave that commit out. A signed tag on the merge commit starts `.github/workflows/release.yml` ([ADR 0039](../adr/0039-release-workflow.md)):
 
 ```bash
-gh workflow run release.yml -f bump=patch          # or minor, or major
-gh workflow run release.yml -f version=0.35.0
-gh workflow run release.yml -f bump=minor -f dry_run=true
+git fetch origin && git tag -s vX.Y.Z <merge commit> -m "playbook X.Y.Z" && git push origin vX.Y.Z
 ```
 
-`plan` runs `scripts/release-plan.sh`. It reads the versions on `main` and the `v` tags and picks where the run starts:
+### Build once, then promote
 
-- `prepare` (the files are below the version): `scripts/release-prepare.sh` runs `scripts/bump-version.sh` and adds the `## playbook X.Y.Z` section to `CHANGELOG.md`. `scripts/release-gh.sh pr` opens the pull request `chore(release): playbook X.Y.Z` on `release/vX.Y.Z` with one commit that GitHub signs and turns on auto-merge. The job waits for the merge queue to land it.
-- `tag` (`main` carries the version, the tag is missing): the job creates the lightweight tag `vX.Y.Z` on the release commit with the igorjs app token, which the "Protect release tags" ruleset lets through.
-- `publish` (the tag exists): the run builds and publishes. If the release is already published, it only checks it.
+`ci.yml` runs on every push to `main`. When the version in `Cargo.toml` has no published release (a release candidate), it also tests on macOS and arm, and the `build` job calls the shared `rust-build.yml` in `AmplifiedEngineer/workflows`. That builds the six targets natively, runs each binary with `--version`, attests the files and uploads them for 90 days. `scripts/package-release.sh` writes the files of each target: the raw `playbook-X.Y.Z-<target>` (`.exe` on Windows) and, on the four unix targets, `pbdoc-X.Y.Z-<target>.tar.gz` after it builds pbdoc and checks its size budget.
 
-### The release gate and the macOS gate
+Pull requests, the merge queue and pushes of versions that are already released run Linux only. `pr-gate` needs no macOS or Windows job, and a test in `crates/code-bench/tests/workflow_structure.rs` fails when it does.
 
-GitHub refuses a `v*` tag until `release-gate` passed on that commit of `main`. `release-gate` covers every job of `ci.yml` on Linux, macOS and Windows. Nobody can bypass it. The `tag` job waits up to an hour for it.
+GitHub refuses a `v*` tag until `release-gate` passed on that commit of `main`. `release-gate` covers every job of `ci.yml`, on Linux, macOS, arm and Windows, and a skipped job fails it on a candidate. Nobody can bypass it. When the gate fails on the release commit, land the fix and tag the fixed commit. A `ci` run that is older than the artifact retention (90 days) has expired files, so the release fails with "artifacts expired, release a new version".
 
-Before the tag, `macos` also calls `ci.yml` to build and test the release commit on macOS.
+### The release job
 
-- It tests the release commit, or the tag when the run starts at `publish`. A dry run that starts at `prepare` tests the dispatch commit. `tag` and `draft` stop the run unless it passed on that same commit.
-- The release pull request also builds and tests on macOS, so a macOS break stops the bump before `main`.
+- `release/promote` finds the `ci` run of the tag commit, downloads its six targets and checks each file against the attestation of `rust-build.yml` for that repository, `refs/heads/main` and that commit. It runs `--version` on the x86_64 Linux binary.
+- `scripts/release-notes.sh` writes `release-notes.json` and the release body (ADR 0037).
+- `release/publish` in `draft` mode writes `SHA256SUMS` and creates a draft release with the files.
+- `actions/attest-build-provenance` attests every file again in `release.yml`. The signer `install.sh` and the updater check is this workflow.
+- `release/publish` in `publish` mode compares the draft assets with the directory, then publishes the release as the latest.
 
-When the gate still fails on the release commit, land the fix and tag `vX.Y.Z` on the fixed commit by hand. Then run the workflow again with `version=X.Y.Z`: it starts at `publish` and tests the tag.
+Nothing is compiled in the release run. A published release is never built or uploaded again, and a tag is never moved. After a failed run, run the job again from the Actions tab.
 
-### After the tag
+### After the release
 
-- `draft` creates a draft release with the notes and attaches `release-notes.json`.
-- `build` compiles the four targets with `--locked` and attaches the `playbook` binary for each target. The three macOS and Linux targets also get `pbdoc-X.Y.Z-<target>.tar.gz`. Each build job first runs its binaries with `--version`, checks the pbdoc size budget and attests the assets it built.
-- `publish` checks every draft asset against that attestation, writes `SHA256SUMS` over every asset, attests it and the notes, and makes the release public and the latest.
-- `verify` downloads the published release, checks the sums and the attestations of a run from `main`, and runs `--version` on the x86_64 Linux binaries.
+- `verify` downloads the published release, checks the sums and the attestations of the tag run, and runs `--version` on the x86_64 Linux binaries.
+- `notes` writes a model summary into the release body, as the section on release notes describes.
+- `prepare` has no secrets. It runs the tap's `.github/scripts/bump-formula.sh` for `playbook`, moves the `playbook` entry of the marketplace to `vX.Y.Z` and `X.Y.Z`, and renders the flake with `scripts/render-flake.sh` after it checks `SHA256SUMS` and the three Nix assets against their attestation. The flake is left alone when the release is a backport or is not the latest, so an older release never moves it back. The formula must keep its `pbdoc` resource and have no `pbsync` resource, and `scripts/check-formula-caveats.sh` must pass.
+- `packages` runs in the `cicd` environment. For each of the tap, the marketplace and `amplifiedengineer/nix` it writes the file, and `release/packages` opens a pull request with auto-merge through the app token and returns without waiting. The tap and marketplace branch is `release/vX.Y.Z` with the title `chore(release): playbook X.Y.Z`, and when it merges a workflow in that repository tags the merge commit and publishes its own release. The nix branch is `release/nix-vX.Y.Z`.
 
-Every step can run again: an existing pull request, tag or release is reused, a tag is never moved, and a published release is never rebuilt or uploaded again. After a failed run, run the workflow again with `version=X.Y.Z`. When GitHub refuses to create the tag, the run summary prints the signed `git tag` command to run by hand, and the next run with `version=X.Y.Z` goes on from the tag.
+A failed package pull request leaves the playbook release published. Run the `packages` job again: it does nothing for a repository whose pull request is open, and replaces a stale branch. The flake has no release tags, so users pin the merge commit of the flake pull request. To roll the flake back, open a pull request in that repository that reverts the flake change. The older hashes stay valid because release assets do not change.
 
-### Downstream: tap and marketplace
-
-After `verify`, `downstream` moves the tap and the marketplace to the release ([ADR 0039](../adr/0039-release-workflow.md) decision 9).
-
-- The tap's `.github/scripts/bump-formula.sh` runs for `playbook` in a `formulas` job with no secrets and reads the release's `SHA256SUMS`. The tap pull request also deletes `Formula/pbtop.rb`. The marketplace `ref` becomes `vX.Y.Z` and `metadata.version` becomes `X.Y.Z`.
-- Each change goes to a `release/vX.Y.Z` pull request titled `chore(release): playbook X.Y.Z`, made with `scripts/release-gh.sh pr` and the app token, with auto-merge on. When it merges, a workflow in that repository tags the merge commit `vX.Y.Z` and publishes a release.
-- The job opens both pull requests first, then waits up to 50 minutes for both releases, and the run summary links them.
-- Each repository tags its merge commit when its own CI is green on it. When a repository has not published its release in that time, the job tags and releases it through the API. It does this only when the merge commit changes nothing but the formulas or the marketplace file.
-- When something here fails, the playbook release stays published, the job fails, and the summary prints the commands to finish it. Running the workflow again with `version=X.Y.Z` goes on from where it stopped.
-- When `BOT_APP_CLIENT_ID` or `BOT_APP_PRIVATE_KEY` is not set, the job skips this step with a notice. The summary says to move the tap and the marketplace by hand or run again once the secrets are set.
-
-When `downstream` has moved the tap (its `moved` output, not set when the app secrets are missing), `verify-homebrew-linux` runs `brew tap` and `brew install` for `playbook` on an Ubuntu runner. It checks that `playbook`, `pb` and `pbsync` report the release version, then runs `playbook doctor check` in an empty `HOME`. It blocks no other job. A red result fails the run, and running again with `version=X.Y.Z` starts it again. A dry run skips it, because nothing is published to install.
-
-### Nix flake
-
-The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/nix), with the `playbook` output. After `verify`, the `nix` job moves it, the way `downstream` moves the tap:
-
-1. It checks `SHA256SUMS` and the four Nix assets against their attestation.
-2. `scripts/render-flake.sh` rewrites the `releases` block of `flake.nix` in a checkout of that repository (the version and one SRI hash per system).
-3. The job opens `release/nix-vX.Y.Z` there titled `chore(release): nix flake X.Y.Z` with the app token, auto-merge on, and waits up to 30 minutes for the merge. Strict status checks hold back a pull request that fell behind `main`, so while it waits, `scripts/release-gh.sh wait` runs `gh pr update-branch` when its `mergeStateStatus` is `BEHIND`, at most once every four minutes. The `downstream` job does the same for the tap and marketplace pull requests. The wait for the release pull request in this repository does not, because that repository has a merge queue.
-
-- `scripts/release-notes.sh` still leaves such a commit out of the notes, for the history from before the flake moved.
-- The job skips when the release is not the latest or the flake is already ahead, so a backport does not move the flake back. Without the app secrets it warns and passes.
-- The app token covers `amplifiedengineer/nix` only. When the igorjs app installation cannot reach that repository, the job fails and the summary names the owner step: add the repository to the installation, then run again with `version=X.Y.Z`.
-- If the flake repository moved between the checkout and the commit, `release-gh.sh` fails with "Run again": run the workflow with `version=X.Y.Z`.
-- A dry run renders from a stand-in `SHA256SUMS`, checks the token with read calls, shows the diff and opens nothing.
-- The flake has no release tags, so users pin the merge commit of the flake pull request.
-- To roll the flake back, open a pull request in that repository that reverts the flake change. The older hashes stay valid because release assets do not change.
-
-Then `verify-nix-linux` and `verify-nix-macos` run `nix run github:amplifiedengineer/nix/<commit>#playbook -- --version` at the commit that carries the flake and compare it with the version. The Linux job also builds a copy with a wrong hash, which must fail. Both are leaf jobs, skipped in a dry run and when `nix` moved nothing. The flake repository also builds the output on Linux and macOS in its own CI.
-
-### Dry run
-
-A dry run plans, shows the release pull request diff in the run summary, and builds the four targets from `main`. It shows the tap and marketplace diffs (placeholder checksums for the formulas) and checks the app tokens with read-only calls. It opens, tags, uploads and publishes nothing.
+The Homebrew and Nix install checks of the old workflow are gone. The tap and the flake repository build their own outputs in their own CI.
 
 ### Release notes
 
@@ -98,7 +63,7 @@ A dry run plans, shows the release pull request diff in the run summary, and bui
 
 The sections are Breaking changes, Features, Fixes, Performance and Other changes, in that order. An empty one is left out, and so is the release commit itself. The same notes go into `release-notes.json`, which `SHA256SUMS` lists and the workflow attests.
 
-After `publish`, the `notes` job writes a plain-English summary with a model and puts it above the commit list in the release body: a few headings of prose, then `### All changes` with the list's own headings one level down. The summary must pass checks: only allowed headings, no HTML or mentions, links only into this repository, and `playbook prose check --strict` run with the binary of the release itself, which the release attests. A failed check gets one retry. Without the secret the job skips. The job does not block the release: the list and `release-notes.json` stay the record, and a failed or skipped `notes` leaves the body as it was. A rerun of `notes` rebuilds the body from `release-notes.json` and replaces any hand edit, and the owner can still edit the body by hand. A full rerun after `publish` stops at `draft`, so rerun the `notes` job itself. The model, its settings and the prompt live in `scripts/release-summary.sh` and `scripts/release-summary.prompt.md`.
+After `release`, the `notes` job writes a plain-English summary with a model and puts it above the commit list in the release body: a few headings of prose, then `### All changes` with the list's own headings one level down. The summary must pass checks: only allowed headings, no HTML or mentions, links only into this repository, and `playbook prose check --strict` run with the binary of the release itself, which the release attests. A failed check gets one retry. Without the secret the job skips. The job does not block the release: the list and `release-notes.json` stay the record, and a failed or skipped `notes` leaves the body as it was. A rerun of `notes` rebuilds the body from `release-notes.json` and replaces any hand edit, and the owner can still edit the body by hand. Rerun the `notes` job itself, not the whole run: the `release` job refuses a published release. The model, its settings and the prompt live in `scripts/release-summary.sh` and `scripts/release-summary.prompt.md`.
 
 No check fails a release for a breaking change: the notes list the commits marked breaking first. Releases no longer carry `breaking-changes.json` (ADR 0047). A 0.34 binary, the last that read it, treats the missing asset as a release with no breaking changes.
 
@@ -106,19 +71,19 @@ No check fails a release for a breaking change: the notes list the commits marke
 
 The workflow uses two tokens and one model key:
 
-- `GITHUB_TOKEN`: read, build the draft and publish.
-- igorjs GitHub App token: the release pull request, the tag and the `downstream` pull requests.
+- `GITHUB_TOKEN`: read the ci run, write the draft and publish the release.
+- igorjs GitHub App token: the `packages` pull requests in the tap, the marketplace and the nix repository. Nobody needs it to tag: a maintainer pushes the signed tag.
 - `ANTHROPIC_API_KEY`: the one secret of the `release-notes` environment, read only by `notes`. Without it the job skips. The environment must have no required reviewers and no wait timer, or `notes` waits for approval after every release. The environment allows deployment only from `main`, so a workflow on another branch cannot read the key.
 
 The app secrets and their guards:
 
 - `BOT_APP_CLIENT_ID` and `BOT_APP_PRIVATE_KEY` are organization secrets that the playbook, tap and marketplace repositories can read.
-- The jobs that read these secrets run in the `cicd` environment: `prepare`, `tag`, `downstream` and `nix` in `release.yml`, and `auto-update-pr.yml`. The Dependabot auto-merge job runs in the `dependabot` environment. The secrets stay shared. The environments are where protection rules go, and the workflow change alone adds none.
-- Each step asks the app only for the permissions it needs. `downstream` mints one token per repository.
-- The workflow runs only from `workflow_dispatch`, anything but a dry run only from `main`, and `downstream` only from `main`.
+- The jobs that read these secrets run in the `cicd` environment: `packages` in `release.yml`, and `auto-update-pr.yml`. The Dependabot auto-merge job runs in the `dependabot` environment. The secrets stay shared. The environments are where protection rules go, and the workflow change alone adds none.
+- Each step asks the app only for the permissions it needs. `packages` mints one token per repository.
+- The workflow runs only on a push of a `vX.Y.Z` tag. The tag ruleset refuses a tag until `release-gate` passed on that commit.
 - Any workflow in those three repositories can read the key. The guards are the rulesets and the checks in each workflow: the downstream release workflows act only on a merged pull request from the app on a `release/v*` branch.
 - An organization admin rotates the key and updates both secrets. Pull requests made with the app token run CI, which pull requests made with `GITHUB_TOKEN` do not.
-- The app is on the bypass list of the "Protect release tags" ruleset, so it can create `v*` tags. The tag is a lightweight ref on the squash commit of the merge queue, which GitHub signs.
+- The app and the maintainers are on the bypass list of the "Protect release tags" ruleset, which also requires `release-gate` on the commit. Tags are signed.
 
 ## Rolling back a release
 
@@ -140,25 +105,25 @@ A published release is not deleted and its tag is not moved, because installs an
 Release assets by tool:
 
 - playbook: `playbook-<version>-<target>`, the raw binary.
-- pbdoc: `pbdoc-<version>-<target>.tar.gz` holding `pbdoc` and `NOTICE-pbdoc`, for the three macOS and Linux targets.
-- Windows: `playbook-<version>-x86_64-pc-windows-msvc.exe`, the raw binary and the only Windows route.
+- pbdoc: `pbdoc-<version>-<target>.tar.gz` holding `pbdoc` and `NOTICE-pbdoc`, for the four macOS and Linux targets.
+- Windows: `playbook-<version>-x86_64-pc-windows-msvc.exe` and `playbook-<version>-aarch64-pc-windows-msvc.exe`, the raw binaries and the only Windows route.
 
 The Homebrew tap maps each formula to its asset.
 
 ### pbsync
 
-Releases before 0.46.0 shipped a `pbsync` archive for the `playbook sync` command. Later releases ship neither. The `downstream` job fails when the tap's `Formula/playbook.rb` still has a `resource "pbsync"`. The first run of a newer `playbook` deletes the old `pbsync` helper beside it, unless Homebrew owns it, and the sync files in the data folder. `playbook uninstall` still removes a `pbsync` left behind.
+Releases before 0.46.0 shipped a `pbsync` archive for the `playbook sync` command. Later releases ship neither. The `prepare` job fails when the tap's `Formula/playbook.rb` still has a `resource "pbsync"`. The first run of a newer `playbook` deletes the old `pbsync` helper beside it, unless Homebrew owns it, and the sync files in the data folder. `playbook uninstall` still removes a `pbsync` left behind.
 
 ### pbdoc
 
 Only `install.sh` and Homebrew ship `pbdoc`, the document converter. The Nix flake and the raw release assets give `playbook` without it, and `playbook doc` then reports that no converter is installed. This is a known limit.
 
-Release checklist for the release that adds `pbdoc`: the tap pull request that adds `resource "pbdoc"` to `Formula/playbook.rb` (homebrew-tap #53) merges first, and the release workflow and the installer changes ship together. The `downstream` job fails when the tap formula has no `resource "pbdoc"`, so a tag cut before that pull request merges cannot ship silently.
+Release checklist for the release that adds `pbdoc`: the tap pull request that adds `resource "pbdoc"` to `Formula/playbook.rb` (homebrew-tap #53) merges first, and the release workflow and the installer changes ship together. The `prepare` job fails when the tap formula has no `resource "pbdoc"`, so a tag cut before that pull request merges cannot ship silently.
 
 ### Raw asset names
 
 `install.sh`, `playbook upgrade` and tools that read the release by name, such as `cargo binstall` and mise, depend on the raw `playbook-<version>-<target>` name. Those two tools are not a supported channel and no job installs with them.
 
 - `[package.metadata.binstall]` in `crates/cli/Cargo.toml` holds the URL template.
-- `scripts/asset-names.test.sh` expands the template for every target of the build matrix and fails when it differs from the name `release.yml` gives the asset.
+- `scripts/asset-names.test.sh` expands the template for every target `ci.yml` builds and fails when it differs from the name `scripts/package-release.sh` gives the asset.
 - The crates.io name `playbook` belongs to another project, so a `cargo binstall` command needs `--git`, and the metadata disables the quick-install strategy.

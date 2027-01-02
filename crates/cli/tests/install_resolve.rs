@@ -308,7 +308,32 @@ fn a_binary_reporting_a_different_version_than_the_tag_is_refused() {
 }
 
 #[test]
-fn an_unsupported_platform_names_itself_and_the_windows_asset() {
+fn an_intel_mac_installs_the_x86_64_apple_darwin_binary() {
+    let c = Ctx::new("res-intel-mac");
+    let asset = "playbook-1.2.3-x86_64-apple-darwin";
+    let sums = format!("{}  {asset}", sha256_hex(GOOD_ASSET.as_bytes()));
+    let (rc, out, _, bindir) = c.install(
+        "a",
+        &[
+            ("STUB_CODE", "200"),
+            ("STUB_BODY", RELEASE_BODY),
+            ("STUB_UNAME_S", "Darwin"),
+            ("STUB_UNAME_M", "x86_64"),
+            ("STUB_ASSET_BODY", GOOD_ASSET),
+            ("STUB_SUMS_BODY", &sums),
+        ],
+    );
+    // The checksum line names the Intel asset only, so a wrong pick would not verify.
+    assert_eq!(rc, 0, "{out}");
+    assert!(
+        out.contains("pbdoc-1.2.3-x86_64-apple-darwin.tar.gz"),
+        "{out}"
+    );
+    assert!(bindir.join("playbook").exists(), "{out}");
+}
+
+#[test]
+fn an_unsupported_platform_names_itself_and_the_windows_assets() {
     let c = Ctx::new("res-platform");
     let (rc, out, ..) = c.install(
         "a",
@@ -321,7 +346,10 @@ fn an_unsupported_platform_names_itself_and_the_windows_asset() {
     );
     assert!(rc != 0, "{out}");
     assert!(
-        out.contains("SunOS") && out.contains("sparc64") && out.contains("windows-msvc.exe"),
+        out.contains("SunOS")
+            && out.contains("sparc64")
+            && out.contains("x86_64-pc-windows-msvc.exe")
+            && out.contains("aarch64-pc-windows-msvc.exe"),
         "{out}"
     );
 }

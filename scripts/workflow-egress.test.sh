@@ -102,8 +102,10 @@ for f in .github/workflows/*.yml; do
   fi
 done
 # The jobs known to run gh attestation verify. When the call moves out of
-# the workflow text, the check would see nothing, so it fails instead.
-for job in publish verify nix; do
+# the workflow text, the check would see nothing, so it fails instead. The
+# release job verifies inside release/promote, with an audit policy, so the
+# hosts of its calls are not listed.
+for job in verify prepare; do
   grep -qx "checked .github/workflows/release.yml: $job" <<<"$checked" \
     || { echo "FAIL: the check did not find release.yml job $job." >&2; fail=1; }
 done

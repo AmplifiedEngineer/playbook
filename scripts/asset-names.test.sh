@@ -12,8 +12,8 @@
 # picks an asset by the operating system and architecture words in its name.
 # Both need the raw binary of each target at playbook-<version>-<target>[.exe]
 # (ADR 0039). This test expands the binstall template for every target in the
-# build matrix of release.yml and compares it with the name the workflow gives
-# the asset. It also pins the two metadata lines that keep binstall on those
+# build targets of ci.yml and compares it with the name the package script
+# gives the asset. It also pins the two metadata lines that keep binstall on those
 # assets and off the foreign crates.io crate.
 set -euo pipefail
 
@@ -21,25 +21,42 @@ cd "$(dirname "$0")/.."
 
 fail() { echo "FAIL $*" >&2; exit 1; }
 
-wf=.github/workflows/release.yml
+ci=.github/workflows/ci.yml
+release=.github/workflows/release.yml
+package_script=scripts/package-release.sh
 cargo=crates/cli/Cargo.toml
 version=1.2.3
+expected_targets=6
 
-# The targets of the build matrix, and the extension each one has.
-targets="$(sed -n '/^  build:/,/^    runs-on:/p' "$wf" | sed -n 's/^ *- target: *//p')"
-[ "$(wc -l <<<"$targets" | tr -d ' ')" -eq 4 ] || fail "expected 4 build targets in $wf, got: $targets"
-ext_of() {
-  sed -n '/^  build:/,/^    runs-on:/p' "$wf" | awk -v t="$1" '
-    $1 == "-" && $2 == "target:" { cur = $3; next }
-    cur == t && $1 == "ext:" { print $2 }'
+# The quoted target triples that follow `targets:` in a workflow file, one per line.
+targets_of() {
+  awk '/^ *targets: >-$/ { on = 1; next } on && /^ *[a-z-]+:/ { exit } on { print }' "$1" |
+    grep -o '"[a-z0-9_-]*"' | tr -d '"'
 }
 
-# The name the workflow gives the raw binary.
-line="$(grep -F 'cp "$dir/playbook$EXT" "dist/' "$wf" || true)"
-[ -n "$line" ] || fail "$wf no longer copies the playbook binary to dist/"
-pattern="$(sed -n 's|.*"dist/\(.*\)"$|\1|p' <<<"$line")"
-[ "$pattern" = 'playbook-$VERSION-$TARGET$EXT' ] \
-  || fail "the workflow names the binary '$pattern'. Change [package.metadata.binstall] in $cargo, the installers and the docs with it."
+# The targets ci.yml builds, and the same list that release.yml promotes.
+targets="$(targets_of "$ci")"
+[ "$(wc -l <<<"$targets" | tr -d ' ')" -eq "$expected_targets" ] \
+  || fail "expected $expected_targets build targets in $ci, got: $targets"
+[ "$(targets_of "$release")" = "$targets" ] \
+  || fail "$release promotes other targets than the $ci build: $(targets_of "$release" | tr '\n' ' ')"
+
+# Windows gets the .exe extension, every other target none.
+ext_of() {
+  case "$1" in *-windows-*) echo .exe ;; esac
+}
+
+# The name the package script gives the raw binary. The single quotes keep the $ literal.
+# shellcheck disable=SC2016
+line="$(grep -F 'cp "$EXE" "$dist/' "$package_script" || true)"
+[ -n "$line" ] || fail "$package_script no longer copies the playbook binary to dist/"
+# shellcheck disable=SC2016
+pattern="$(sed -n 's|.*"$dist/\(.*\)"$|\1|p' <<<"$line")"
+# shellcheck disable=SC2016
+[ "$pattern" = 'playbook-$VERSION-$TARGET$ext' ] \
+  || fail "the package script names the binary '$pattern'. Change [package.metadata.binstall] in $cargo, the installers and the docs with it."
+grep -qxF '  *-windows-*) ext=.exe ;;' "$package_script" \
+  || fail "$package_script no longer gives a Windows binary the .exe extension"
 
 # The binstall template.
 pkg_url="$(sed -n 's/^pkg-url *= *"\(.*\)"$/\1/p' "$cargo")"

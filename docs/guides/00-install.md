@@ -164,9 +164,11 @@ The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/
    | Platform | Asset |
    |---|---|
    | macOS, Apple silicon | `playbook-<version>-aarch64-apple-darwin` |
+   | macOS, Intel | `playbook-<version>-x86_64-apple-darwin` |
    | Linux, x86_64 | `playbook-<version>-x86_64-unknown-linux-musl` |
    | Linux, arm64 | `playbook-<version>-aarch64-unknown-linux-musl` |
-   | Windows (experimental) | `playbook-<version>-x86_64-pc-windows-msvc.exe` |
+   | Windows, x86_64 (experimental) | `playbook-<version>-x86_64-pc-windows-msvc.exe` |
+   | Windows, arm64 (experimental) | `playbook-<version>-aarch64-pc-windows-msvc.exe` |
 
 2. Verify it. `SHA256SUMS` is not signed, so it is only a corruption check. The attestation shows where the binary was built.
 
@@ -199,7 +201,7 @@ The flake lives in [amplifiedengineer/nix](https://github.com/amplifiedengineer/
 
 ### Windows (experimental)
 
-The Windows route is the raw `.exe` release asset. There is no installer, package or bucket. Download `playbook-<version>-x86_64-pc-windows-msvc.exe` and `SHA256SUMS`, check the file as in the steps above, rename it to `playbook.exe` and put it in a folder on your `PATH`. Windows is an experimental CLI ([ADR 0053](../adr/0053-windows-experimental-cli.md)). CI checks on Windows that `playbook --version` and `playbook doctor check` run, and reports on `setup`, `uninstall` and the hooks. Not supported:
+The Windows route is the raw `.exe` release asset. There is no installer, package or bucket. Download `playbook-<version>-x86_64-pc-windows-msvc.exe` (or `playbook-<version>-aarch64-pc-windows-msvc.exe` on arm64) and `SHA256SUMS`, check the file as in the steps above, rename it to `playbook.exe` and put it in a folder on your `PATH`. Windows is an experimental CLI ([ADR 0053](../adr/0053-windows-experimental-cli.md)). CI checks on Windows that `playbook --version` and `playbook doctor check` run, and reports on `setup`, `uninstall` and the hooks. Not supported:
 
 - PowerShell profile wiring by `setup`, and the `pb` short name.
 - `playbook upgrade`. It is refused on Windows, so download the new `.exe` yourself.
