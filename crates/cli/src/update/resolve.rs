@@ -138,6 +138,7 @@ fn compare_pre(a: &str, b: &str) -> Ordering {
 fn target_triple(os: &str, arch: &str) -> Result<&'static str, String> {
     match (os, arch) {
         ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
+        ("macos", "x86_64") => Ok("x86_64-apple-darwin"),
         ("linux", "aarch64") => Ok("aarch64-unknown-linux-musl"),
         ("linux", "x86_64") => Ok("x86_64-unknown-linux-musl"),
         _ => Err(format!("no release binary for {os} {arch}")),
@@ -225,7 +226,11 @@ mod tests {
             asset_name("0.17.0", "macos", "aarch64").unwrap(),
             "playbook-0.17.0-aarch64-apple-darwin"
         );
-        assert!(asset_name("0.17.0", "macos", "x86_64").is_err());
+        assert_eq!(
+            asset_name("0.17.0", "macos", "x86_64").unwrap(),
+            "playbook-0.17.0-x86_64-apple-darwin"
+        );
+        assert!(asset_name("0.17.0", "macos", "riscv64").is_err());
         assert!(asset_name("0.17.0", "freebsd", "x86_64").is_err());
     }
 
