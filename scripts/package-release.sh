@@ -53,10 +53,13 @@ pbdoc="$BIN_DIR/pbdoc"
 case "$TARGET" in
   *-apple-darwin)
     codesign --sign - --force "$pbdoc"
-    codesign -dvv "$pbdoc" 2>&1 | grep -q 'Signature=adhoc'
+    # grep -q would close the pipe early and fail the pipeline, so read the output first.
+    signature="$(codesign -dvv "$pbdoc" 2>&1)"
+    grep -q 'Signature=adhoc' <<<"$signature"
     ;;
   *-linux-musl)
-    file -b "$pbdoc" | grep -qE 'static-pie linked|statically linked'
+    kind="$(file -b "$pbdoc")"
+    grep -qE 'static-pie linked|statically linked' <<<"$kind"
     ;;
 esac
 
