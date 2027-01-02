@@ -27,6 +27,7 @@
 !/Cargo.lock
 !/rust-toolchain.toml
 !/osv-scanner.toml
+!/deny.toml
 !/.cargo/
 !/crates/
 
