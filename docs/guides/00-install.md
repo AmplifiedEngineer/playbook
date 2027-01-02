@@ -142,7 +142,7 @@ Pass `--yes` to say yes to every question, including `playbook setup`. Flags go 
 Pin a version with `PLAYBOOK_REF`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amplifiedengineer/playbook/main/install.sh | PLAYBOOK_REF=v0.46.1 bash
+curl -fsSL https://raw.githubusercontent.com/amplifiedengineer/playbook/main/install.sh | PLAYBOOK_REF=v0.46.2 bash
 ```
 
 A release tag installs that release. A branch or commit is refused, because it has no published binary.
