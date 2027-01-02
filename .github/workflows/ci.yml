@@ -36,7 +36,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
-    branches: [main, ci/s9-wu12-shared-callers]
+    branches: [main]
   # Daily full matrix on main. It catches a break that comes with no commit,
   # such as a new runner image.
   schedule:
@@ -1173,7 +1173,7 @@ jobs:
           full=false
           case "$EVENT" in
             schedule|workflow_dispatch) full=true ;;
-            push) full=true ;;
+            push) full="$CANDIDATE" ;;
           esac
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
@@ -1246,7 +1246,7 @@ jobs:
   build:
     name: build
     needs: candidate
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.candidate.outputs.candidate == 'true'
     permissions:
       contents: read
       id-token: write # signs the attestation
