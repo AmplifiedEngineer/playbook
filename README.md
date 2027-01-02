@@ -1,6 +1,6 @@
 # Playbook
 
-[![CI](https://github.com/amplifiedengineer/playbook/actions/workflows/rust-ci.yml/badge.svg)](https://github.com/amplifiedengineer/playbook/actions/workflows/rust-ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/amplifiedengineer/playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/amplifiedengineer/playbook) [![Release](https://img.shields.io/github/v/release/amplifiedengineer/playbook)](https://github.com/amplifiedengineer/playbook/releases) [![License](https://img.shields.io/github/license/amplifiedengineer/playbook)](LICENSE)
+[![CI](https://github.com/amplifiedengineer/playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/amplifiedengineer/playbook/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/amplifiedengineer/playbook/badge)](https://scorecard.dev/viewer/?uri=github.com/amplifiedengineer/playbook) [![Release](https://img.shields.io/github/v/release/amplifiedengineer/playbook)](https://github.com/amplifiedengineer/playbook/releases) [![License](https://img.shields.io/github/license/amplifiedengineer/playbook)](LICENSE)
 
 Plan and ship with Claude Code.
 

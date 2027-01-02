@@ -63,7 +63,7 @@ jobs:
           persist-credentials: false
 
       # Prints the version rust-toolchain.toml actually resolved to, same as
-      # rust-ci.yml, so the job log shows the pin took effect.
+      # ci.yml, so the job log shows the pin took effect.
       - name: rustc --version
         run: rustc --version
 

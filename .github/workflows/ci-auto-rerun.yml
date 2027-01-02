@@ -47,7 +47,7 @@ jobs:
       WATCHED: >-
         breaking-changes,CLA & DCO,PR Quality Gate,commit-message-guard,
         Commit Lint,Dependency Review,docs-links,intents-contract,plugin-guards,
-        rust-ci
+        ci
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
@@ -123,8 +123,8 @@ jobs:
             fi
           done <<<"$ids"
 
-  # Keeps one open issue while rust-ci is red on main, and closes it when
-  # rust-ci is green again.
+  # Keeps one open issue while ci is red on main, and closes it when
+  # ci is green again.
   main-status:
     name: main-status
     needs: rerun
@@ -144,13 +144,13 @@ jobs:
             github.com:443
 
       # A run that is still going, or was just rerun, has no result to report.
-      - name: Find the newest rust-ci run on main
+      - name: Find the newest ci run on main
         id: run
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          id="$(gh api "repos/$GH_REPO/actions/workflows/rust-ci.yml/runs?branch=main&per_page=1" \
+          id="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&per_page=1" \
             --jq '.workflow_runs[] | select(.status == "completed") | .id')"
           echo "id=$id" | tee -a "$GITHUB_OUTPUT"
 

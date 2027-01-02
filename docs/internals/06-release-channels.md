@@ -39,9 +39,9 @@ gh workflow run release.yml -f bump=minor -f dry_run=true
 
 ### The release gate and the macOS gate
 
-GitHub refuses a `v*` tag until `release-gate` passed on that commit of `main`. `release-gate` covers every job of `rust-ci.yml` on Linux, macOS and Windows. Nobody can bypass it. The `tag` job waits up to an hour for it.
+GitHub refuses a `v*` tag until `release-gate` passed on that commit of `main`. `release-gate` covers every job of `ci.yml` on Linux, macOS and Windows. Nobody can bypass it. The `tag` job waits up to an hour for it.
 
-Before the tag, `macos` also calls `rust-ci.yml` to build and test the release commit on macOS.
+Before the tag, `macos` also calls `ci.yml` to build and test the release commit on macOS.
 
 - It tests the release commit, or the tag when the run starts at `publish`. A dry run that starts at `prepare` tests the dispatch commit. `tag` and `draft` stop the run unless it passed on that same commit.
 - The release pull request also builds and tests on macOS, so a macOS break stops the bump before `main`.

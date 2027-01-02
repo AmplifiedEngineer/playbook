@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# Config for zizmor (CI: the zizmor job in rust-ci.yml, local: `just zizmor`).
+# Config for zizmor (CI: the zizmor job of fast-checks in ci.yml, local: `just zizmor`).
 # No findings are ignored. Fix the cause of each finding instead of adding an ignore here.
-rules: {}
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Shared workflows move with the v1 tag, so a caller follows fixes without a pull request.
+        "AmplifiedEngineer/*": ref-pin
+        "*": hash-pin

@@ -3,7 +3,7 @@
 #
 # CI gate for the repo's own shell code. What is left is the installer
 # (install.sh, run through curl | bash), which must work before any binary
-# exists. Its behavior is tested in Rust (tests/install_*.rs). rust-ci.yml calls
+# exists. Its behavior is tested in Rust (tests/install_*.rs). ci.yml calls
 # it once for Linux and once for macOS, so the BSD code paths execute too.
 # Validates:
 #   - ShellCheck static analysis on every shell script (Linux only, lint once)

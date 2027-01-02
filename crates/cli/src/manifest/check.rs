@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 /// Top-level files the manifest allows verbatim.
-const ALLOW_FILES: [&str; 15] = [
+const ALLOW_FILES: [&str; 16] = [
     ".gitignore",
     "CHANGELOG.md",
     "README.md",
@@ -33,6 +33,7 @@ const ALLOW_FILES: [&str; 15] = [
     "Cargo.lock",
     "rust-toolchain.toml",
     "osv-scanner.toml",
+    "deny.toml",
 ];
 
 /// Top-level directories any tracked file may live under.
