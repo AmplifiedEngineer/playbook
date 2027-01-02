@@ -1177,19 +1177,69 @@ jobs:
           esac
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
-  # Runs the clippy and test steps of the shared workflow on every runner the release ships to.
+  # Lints and tests on the arm and macOS runners the release ships to. Only a release
+  # candidate, the daily run and a manual run use them, so no pull request waits for one.
   # Windows tests wait for the unix only tests to become portable, so windows-check and
-  # windows-smoke above cover Windows.
+  # windows-smoke cover Windows. The shared rust-test workflow is not used here: it runs plain
+  # `cargo test` on a shallow clone, and the code-bench data tests need the history of
+  # origin/main, the pbdoc binary and the nextest profile of this repository.
   os-test:
-    name: os test
+    name: os-test (${{ matrix.os }})
     needs: candidate
     if: needs.candidate.outputs.full == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     permissions:
       contents: read
-    uses: AmplifiedEngineer/workflows/.github/workflows/rust-test.yml@v1
-    with:
-      candidate: true
-      windows: false
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        # Linux-only action; it self-skips on macOS with a confusing warning.
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The code-bench data test needs the merge base with origin/main.
+          fetch-depth: 0
+
+      - name: Cache the build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Add clippy
+        run: rustup component add clippy
+
+      - name: cargo clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: nextest@0.9.145
+
+      # The playbook doc tests that run the real pbdoc read it from PBDOC_BIN.
+      - name: Build pbdoc for the playbook tests
+        run: |
+          set -euo pipefail
+          cargo build --locked -p pbdoc
+          echo "PBDOC_BIN=$PWD/target/debug/pbdoc" >> "$GITHUB_ENV"
+
+      - name: cargo nextest run
+        env:
+          INSTA_UPDATE: "no"
+          FIXTURE_GATE_TIME_FILE: ${{ runner.temp }}/fixture-gate-time.txt
+        run: cargo nextest run --locked --workspace --no-tests=pass --config-file .github/nextest.toml --profile ci
+
+      # nextest does not run doctests.
+      - name: cargo test --doc
+        run: cargo test --locked --workspace --doc
 
   # Builds and attests the release files that a tag later publishes. release.yml downloads
   # these files, so nothing is compiled at release time.
