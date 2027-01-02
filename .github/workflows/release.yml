@@ -327,7 +327,7 @@ jobs:
             # it, so the flake gets the attested hashes.
             gh attestation verify SHA256SUMS --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
-            for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin; do
+            for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin; do
               f="playbook-$VERSION-$t"
               gh release download "$TAG" --pattern "$f"
               gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
