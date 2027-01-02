@@ -73,14 +73,15 @@ A shared `CARGO_TARGET_DIR` makes parallel builds wait on cargo's build lock. `s
 
 ### Releases
 
-`vX.Y.Z` releases the `playbook` binary, and the plugin together, with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). The `release` workflow does every step ([ADR-0039](docs/adr/0039-release-workflow.md)):
+`vX.Y.Z` releases the `playbook` binary, and the plugin together, with one version ([ADR-0038](docs/adr/0038-one-release-line.md)). A version bump is a normal pull request, and a signed tag starts the release ([ADR-0039](docs/adr/0039-release-workflow.md)):
 
 ```bash
-gh workflow run release.yml -f bump=patch -f dry_run=true   # rehearse
-gh workflow run release.yml -f bump=patch                   # or minor, major, or -f version=X.Y.Z
+scripts/release-prepare.sh X.Y.Z   # bumps the version and adds the changelog section
+# open the pull request "chore(release): playbook X.Y.Z" and merge it as usual
+git fetch origin && git tag -s vX.Y.Z <merge commit> -m "playbook X.Y.Z" && git push origin vX.Y.Z
 ```
 
-It opens the release pull request with `scripts/bump-version.sh` and the changelog section, waits for the merge queue, tags the merged commit, builds and attests the assets, publishes the release as the latest and checks it, then opens the release pull requests in the Homebrew tap and the marketplace and waits for their own `vX.Y.Z` releases. It also opens the Nix flake pull request in amplifiedengineer/nix. That is a leaf job: a red leaf job fails the run but leaves the release published. When a run fails, run it again with `-f version=X.Y.Z`: it goes on from where it stopped. [Release channels](docs/internals/06-release-channels.md) has the details and the rollback steps.
+`ci.yml` builds and attests the six targets on the merge commit, because that version has no published release yet. GitHub refuses the tag until `release-gate` passed on that commit. The `release` workflow then downloads those files, checks their attestations, attests them again, publishes the release as the latest and checks it. It also opens pull requests with auto-merge in the Homebrew tap, the marketplace and amplifiedengineer/nix, and does not wait for them. [Release channels](docs/internals/06-release-channels.md) has the details and the rollback steps.
 
 ### Breaking changes before 1.0
 
