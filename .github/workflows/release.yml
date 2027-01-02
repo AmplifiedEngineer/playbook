@@ -13,10 +13,6 @@
 # the same version and goes on from there:
 #   prepare  open the release pull request with the bump and the changelog
 #            section, and wait for it to merge through the merge queue;
-#   macos    build and test the release commit on macOS through rust-ci.yml.
-#            Pull requests and the merge queue run Linux only, except the
-#            release pull request. A red or missing result stops the run
-#            before the tag, or before the draft when it starts at publish;
 #   tag      create the tag vX.Y.Z on the merged commit with the igorjs app
 #            token, which the "Protect release tags" ruleset lets through;
 #   publish  build the four targets, attach the assets to a draft release,
@@ -239,36 +235,13 @@ jobs:
           set -euo pipefail
           scripts/release-gh.sh wait "$REPO" "$PR" 4800 | tee -a "$GITHUB_OUTPUT"
 
-  # macOS build and test of the commit this run releases: the release commit,
-  # or the existing tag when the run starts at publish. A dry run that starts
-  # at prepare has no release commit and tests the dispatch commit. Pull
-  # requests and the merge queue run Linux only (the release pull request is
-  # the exception), so this is where macOS must pass before anything is
-  # tagged or built. `tag` and `draft` fail unless it passed on the same
-  # commit.
-  macos:
-    name: macos
-    needs: [plan, prepare]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
-    permissions:
-      contents: read
-      # rust-ci.yml build-test asks for it (help lint reads PR labels). A
-      # called job cannot ask for more than the caller grants.
-      pull-requests: read # rust-ci build-test reads PR labels; a caller must grant what the called job asks for
-    uses: $/.github/workflows/rust-ci.yml
-    with:
-      # In order: the merged release pull request, the release commit the
-      # plan found (tag state), the existing tag (publish state), and the
-      # dispatch commit on a dry run that starts at prepare.
-      ref: ${{ needs.prepare.outputs.sha || needs.plan.outputs.commit || (needs.plan.outputs.state == 'publish' && needs.plan.outputs.tag) || (needs.plan.outputs.dry_run == 'true' && github.sha) || '' }}
-
   # Creates vX.Y.Z on the commit that carries the version. When GitHub
   # refuses, the run stops with the command a maintainer runs instead.
   tag:
     name: tag
     # Holds the GitHub App credentials. Protection rules for them live on this environment.
     environment: cicd
-    needs: [plan, prepare, macos]
+    needs: [plan, prepare]
     if: ${{ !cancelled() && !failure() && (needs.plan.outputs.state == 'prepare' || needs.plan.outputs.state == 'tag') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -296,23 +269,14 @@ jobs:
           SHA: ${{ needs.prepare.outputs.sha || needs.plan.outputs.commit }}
           DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           MAIN: ${{ github.event.repository.default_branch }}
-          MACOS_RESULT: ${{ needs.macos.result }}
-          MACOS_SHA: ${{ needs.macos.outputs.sha }}
           DISPATCH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ -z "$SHA" ] && [ "$DRY_RUN" != "true" ]; then
             echo "::error::no commit to tag for $VERSION." >&2; exit 1
           fi
-          # The commit the macOS gate must have passed on. A dry run that
-          # starts at prepare has no release commit and tests the dispatch one.
-          want="${SHA:-$DISPATCH_SHA}"
-          if [ "$MACOS_RESULT" != success ] || [ "$MACOS_SHA" != "$want" ]; then
-            echo "::error::macOS build and test must pass on $want before the tag (result: ${MACOS_RESULT:-none}, tested: ${MACOS_SHA:-nothing})." >&2
-            exit 1
-          fi
           if [ -z "$SHA" ]; then
-            echo "A dry run has no release commit to tag. The macOS gate passed on $want."
+            echo "A dry run has no release commit to tag. Dispatch commit: $DISPATCH_SHA."
             exit 0
           fi
           # The release pull request merged after the checkout, so fetch.
@@ -367,7 +331,7 @@ jobs:
   # left by a failed run is reused.
   draft:
     name: draft
-    needs: [plan, macos, tag]
+    needs: [plan, tag]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' && needs.plan.outputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -388,20 +352,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A run that starts at publish has no tag job, so the gate is checked
-      # here against the tag's commit too.
-      - name: Check the macOS gate
-        env:
-          MACOS_RESULT: ${{ needs.macos.result }}
-          MACOS_SHA: ${{ needs.macos.outputs.sha }}
-        run: |
-          set -euo pipefail
-          sha="$(git rev-parse HEAD)"
-          if [ "$MACOS_RESULT" != success ] || [ "$MACOS_SHA" != "$sha" ]; then
-            echo "::error::macOS build and test must pass on $sha before the release is built (result: ${MACOS_RESULT:-none}, tested: ${MACOS_SHA:-nothing})." >&2
-            exit 1
-          fi
-
       - name: Create the draft release with its notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -421,7 +371,7 @@ jobs:
 
   build:
     name: build
-    needs: [plan, macos, draft]
+    needs: [plan, draft]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
     strategy:
       fail-fast: false

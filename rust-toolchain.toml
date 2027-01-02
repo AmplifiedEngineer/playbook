@@ -10,15 +10,8 @@
 # needed. Bump deliberately, not implicitly: pin to a new version alongside
 # a commit that says why.
 #
-# Has no directory scope: this also repins release.yml's five build
-# targets, not just rust-ci.yml's two, since rustup reads the nearest
-# ancestor toolchain file for ANY cargo/rustup invocation in this repo.
-# That's consistent with the goal (one pinned version everywhere), but
-# release.yml only runs on a pushed tag or workflow_dispatch, never on a
-# pull request, so a target release.yml builds that rust-ci.yml doesn't
-# exercise on PRs (the two Windows/musl cross legs)
-# gets no PR-time signal that this exact pin works there; its first real
-# exposure is the next actual release tag.
+# Has no directory scope: rustup reads the nearest ancestor toolchain file for ANY
+# cargo/rustup invocation in this repo, so ci.yml and the release build use one version.
 
 [toolchain]
 channel = "1.101.0"

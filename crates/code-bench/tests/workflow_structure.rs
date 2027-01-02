@@ -306,3 +306,128 @@ fn e2e_installs_the_client_from_its_lockfile_before_the_run() {
     let manifest = std::fs::read_to_string(dir.join("package.json")).unwrap();
     assert!(manifest.contains("\"@anthropic-ai/claude-code\": \"2."));
 }
+
+const CI: &str = "ci.yml";
+const PR_GATE: &str = "pr-gate";
+const NON_LINUX: [&str; 2] = ["macos", "windows"];
+const JOB_START: &str = "  ";
+
+/// Each job under `jobs:` with its lines, in file order. A job header is a
+/// two-space indented `name:` line, and comment lines are dropped.
+fn jobs(lines: &[String]) -> Vec<(String, Vec<&str>)> {
+    let mut jobs: Vec<(String, Vec<&str>)> = Vec::new();
+    let mut in_jobs = false;
+    for line in lines {
+        if line == "jobs:" {
+            in_jobs = true;
+            continue;
+        }
+        if !in_jobs || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let is_header = line.starts_with(JOB_START)
+            && !line.starts_with("   ")
+            && line.trim_end().ends_with(':')
+            && !line.trim().is_empty();
+        if is_header {
+            jobs.push((line.trim().trim_end_matches(':').to_string(), Vec::new()));
+        } else if let Some((_, body)) = jobs.last_mut() {
+            body.push(line.as_str());
+        }
+    }
+    jobs
+}
+
+/// The names in the `needs` of one job, in the inline or the list form.
+fn needs(body: &[&str]) -> Vec<String> {
+    let Some(at) = body.iter().position(|l| l.starts_with("    needs:")) else {
+        return Vec::new();
+    };
+    let value = body[at].trim_start_matches("    needs:").trim();
+    if !value.is_empty() {
+        return value
+            .trim_matches(|c| c == '[' || c == ']')
+            .split(',')
+            .map(|n| n.trim().to_string())
+            .collect();
+    }
+    body[at + 1..]
+        .iter()
+        .map_while(|l| l.trim_start().strip_prefix("- "))
+        .map(|n| n.trim().to_string())
+        .collect()
+}
+
+/// The jobs a gate waits for, directly or through another job, that name a
+/// macOS or Windows runner or workflow input.
+fn non_linux_jobs_behind(lines: &[String], gate: &str) -> Vec<String> {
+    let jobs = jobs(lines);
+    let mut pending = vec![gate.to_string()];
+    let mut seen: Vec<String> = Vec::new();
+    let mut found = Vec::new();
+    while let Some(name) = pending.pop() {
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name.clone());
+        let (_, body) = jobs
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("the workflow has no job {name}"));
+        pending.extend(needs(body));
+        let text = body.join("\n").to_lowercase();
+        if name != gate && NON_LINUX.iter().any(|os| text.contains(os)) {
+            found.push(name);
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn pr_gate_waits_for_no_macos_or_windows_job() {
+    assert_eq!(
+        non_linux_jobs_behind(&load(CI), PR_GATE),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn pr_gate_check_finds_a_macos_job_behind_another_job() {
+    let fixture: Vec<String> = "jobs:
+  unit:
+    needs: [mac]
+    runs-on: ubuntu-latest
+  mac:
+    runs-on: macos-latest
+  win:
+    runs-on: windows-latest
+  gate:
+    needs:
+      - unit
+    runs-on: ubuntu-latest"
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(non_linux_jobs_behind(&fixture, "gate"), ["mac"]);
+}
+
+#[test]
+fn release_gate_waits_for_the_jobs_that_need_other_runners() {
+    let lines = load(CI);
+    let jobs = jobs(&lines);
+    let gate = jobs
+        .iter()
+        .find(|(n, _)| n == "release-gate")
+        .map(|(_, b)| needs(b))
+        .expect("a release-gate job");
+    for job in [
+        "shell-macos",
+        "windows-check",
+        "windows-smoke",
+        "os-test",
+        "build",
+    ] {
+        assert!(gate.iter().any(|n| n == job), "release-gate lacks {job}");
+    }
+}

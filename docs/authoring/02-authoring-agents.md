@@ -99,7 +99,7 @@ An agent file sets the effort the agent runs at by default. When an orchestrator
 
 ## The check
 
-`playbook agents check` validates every `agents/*.md` and runs in `rust-ci` (`.github/workflows/rust-ci.yml`) against `plugins/playbook/agents`. The template lives under `docs/authoring/`, so it isn't scanned at all. The validator still skips a file named `_TEMPLATE.md` inside `agents/`, which keeps a stray copy from failing the lint.
+`playbook agents check` validates every `agents/*.md` and runs in `ci` (`.github/workflows/ci.yml`) against `plugins/playbook/agents`. The template lives under `docs/authoring/`, so it isn't scanned at all. The validator still skips a file named `_TEMPLATE.md` inside `agents/`, which keeps a stray copy from failing the lint.
 
 It enforces, per file:
 
