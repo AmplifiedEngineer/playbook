@@ -12,6 +12,8 @@
 #     a "body" failure, leaves the notes as they are and exits 0. A failed
 #     download, attestation check or release edit exits 1. It reads GH_TOKEN,
 #     GH_REPO, SOURCE_REF and GITHUB_STEP_SUMMARY, and writes one line there.
+#     SOURCE_REF is the ref of the tag push that ran release.yml, refs/tags/vX.Y.Z,
+#     because that run attests the files.
 #
 #   release-summary.sh body <release-notes.json>
 #     Prints the full release body: the summary, then "### All changes" and

@@ -1,705 +1,113 @@
 # SPDX-FileCopyrightText: 2026 Igor Santos
 # SPDX-License-Identifier: Apache-2.0
 #
-# The playbook release (ADR 0038, ADR 0039). One run releases the binary, the
-# plugin and pbdoc under one version and one tag:
+# The playbook release (ADR 0038, ADR 0039). One run releases the binary, the plugin and pbdoc
+# under one version and one tag. A version bump is a normal pull request (scripts/bump-version.sh
+# and the changelog section). Once it is on main and release-gate passed on its commit, a signed
+# tag starts the release:
 #
-#   gh workflow run release.yml -f bump=patch     (or minor, or major)
-#   gh workflow run release.yml -f version=X.Y.Z
-#   gh workflow run release.yml -f bump=patch -f dry_run=true
+#   git tag -s vX.Y.Z <commit> -m "playbook X.Y.Z" && git push origin vX.Y.Z
 #
-# `plan` reads the versions on main and the v tags (scripts/release-plan.sh)
-# and picks where to start, so a run that failed half way is run again with
-# the same version and goes on from there:
-#   prepare  open the release pull request with the bump and the changelog
-#            section, and wait for it to merge through the merge queue;
-#   tag      create the tag vX.Y.Z on the merged commit with the igorjs app
-#            token, which the "Protect release tags" ruleset lets through;
-#   publish  build the four targets, attach the assets to a draft release,
-#            write SHA256SUMS, attest, publish the release as the latest,
-#            then download it again and check it.
-#   notes    add a model-written summary above the list in the release body.
-# Then `downstream` opens release/vX.Y.Z in amplifiedengineer/homebrew-tap and
-# amplifiedengineer/marketplace and waits for their own vX.Y.Z releases.
-# Then `nix` moves flake.nix in amplifiedengineer/nix to the release with a
-# release/nix-vX.Y.Z pull request, and two leaf jobs run the flake on Linux
-# and macOS.
-# A published release is never built or uploaded again. A tag is never moved.
+# A tag ruleset refuses the tag until release-gate passed on that commit. The ci run of that
+# commit already built and attested the six targets (ci.yml), so nothing is compiled here:
 #
-# Dry run: `dry_run=true` plans, shows the changes the release pull request
-# and the downstream pull requests would make, checks the app tokens with
-# read-only calls, runs the macOS gate, and builds the four targets from main.
-# It opens, tags, uploads and publishes nothing.
+#   release   download the files of the ci run and check their attestations, write the notes,
+#             draft the release, attest the files again so the signer is this workflow (install.sh
+#             and the updater check that), then publish;
+#   verify    download the published release and check the sums, the attestations and the
+#             versions;
+#   notes     add a model-written summary above the list in the release body;
+#   prepare   write the new Homebrew formula, marketplace pin and Nix flake, in a job with no
+#             secrets;
+#   packages  open a pull request with auto-merge in the tap, the marketplace and the nix
+#             repository, without waiting for them.
+# A published release is never built or uploaded again and a tag is never moved. A bad release is
+# marked as a pre-release and the fix ships as the next patch tag (docs/internals/06-release-channels.md).
 #
-# Four targets, built on the host that matches them:
-#   aarch64-apple-darwin        macos-latest, native
-#   x86_64-unknown-linux-musl   ubuntu-latest, native musl-gcc + rust-lld
-#   aarch64-unknown-linux-musl  ubuntu-24.04-arm, native musl-gcc + rust-lld
+# Six targets, built by ci.yml on the host that matches each:
+#   x86_64-unknown-linux-musl   ubuntu-latest
+#   aarch64-unknown-linux-musl  ubuntu-24.04-arm
+#   x86_64-apple-darwin         macos-15-intel
+#   aarch64-apple-darwin        macos-latest
 #   x86_64-pc-windows-msvc      windows-latest
-# Each target gives the raw `playbook` binary. The three unix targets add
-# pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc.
-#
-# rusqlite's `bundled` feature compiles SQLite's C source and needs a real C
-# compiler, which is why both musl legs install `musl-tools` and still link
-# with rust-lld. Neither leg cross-compiles C code. `codesign --force` covers
-# the macOS binary.
+#   aarch64-pc-windows-msvc     windows-11-arm
+# Each target gives the raw `playbook` binary. The four unix targets add
+# pbdoc-X.Y.Z-<target>.tar.gz with the pbdoc helper and NOTICE-pbdoc (scripts/package-release.sh).
 
 name: release
 
 on:
-  workflow_dispatch:
-    inputs:
-      bump:
-        description: 'patch, minor or major. Leave empty when you give a version.'
-        required: false
-        type: string
-        default: ''
-      version:
-        description: 'X.Y.Z to release, or to finish when a run stopped half way. Leave empty when you give a bump.'
-        required: false
-        type: string
-        default: ''
-      dry_run:
-        description: 'Plan, show the changes and build, without opening, tagging or publishing anything.'
-        required: false
-        type: boolean
-        default: false
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
 
 permissions: {}
 
-# One release at a time, and a running release is never cancelled. GitHub
-# keeps one pending run per group and cancels an older pending one, so dry
-# runs have a group of their own and never replace a pending release.
 concurrency:
-  group: ${{ inputs.dry_run && 'release-dry-run' || 'release' }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  BIN: playbook
+  PACKAGE: playbook
+
 jobs:
-  plan:
-    name: plan
+  release:
+    name: release
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.plan.outputs.version }}
-      tag: ${{ steps.plan.outputs.tag }}
-      previous: ${{ steps.plan.outputs.previous }}
-      state: ${{ steps.plan.outputs.state }}
-      commit: ${{ steps.plan.outputs.commit }}
-      release: ${{ steps.plan.outputs.release }}
-      dry_run: ${{ steps.plan.outputs.dry_run }}
-      build: ${{ steps.plan.outputs.build }}
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Plan the release
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BUMP: ${{ inputs.bump }}
-          VERSION: ${{ inputs.version }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          REF: ${{ github.ref }}
-          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          if [ -n "$BUMP" ] && [ -n "$VERSION" ]; then
-            echo "::error::give a bump or a version, not both." >&2; exit 1
-          fi
-          want="${BUMP:-$VERSION}"
-          [ -n "$want" ] || { echo "::error::give a bump (patch, minor, major) or a version." >&2; exit 1; }
-          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "$DEFAULT_REF" ]; then
-            echo "::error::a release runs from $DEFAULT_REF. Use dry_run=true on another branch." >&2; exit 1
-          fi
-          scripts/release-plan.sh "$want" > "$RUNNER_TEMP/plan"
-          cat "$RUNNER_TEMP/plan"
-          # shellcheck disable=SC1091
-          . "$RUNNER_TEMP/plan"
-          # Only "release not found" counts as no release. Any other error
-          # fails the plan, so a published release is never rebuilt.
-          release=none
-          if [ "$state" = publish ]; then
-            release="$(scripts/release-gh.sh state "$GH_REPO" "$tag" | sed -n 's/^release=//p')"
-            [ -n "$release" ] || { echo "::error::could not read the release $tag." >&2; exit 1; }
-          fi
-          build=true
-          if [ "$release" = published ] && [ "$DRY_RUN" != "true" ]; then build=false; fi
-          {
-            cat "$RUNNER_TEMP/plan"
-            echo "release=$release"
-            echo "dry_run=$DRY_RUN"
-            echo "build=$build"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "## Release plan"
-            echo
-            echo "| version | previous | start at | GitHub release | dry run |"
-            echo "| --- | --- | --- | --- | --- |"
-            echo "| $version | $previous | $state | $release | $DRY_RUN |"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # Opens the release pull request and waits for the merge queue to land it.
-  # A pull request that is already open or merged is reused.
-  prepare:
-    name: prepare
-    # Holds the GitHub App credentials. Protection rules for them live on this environment.
-    environment: cicd
-    needs: plan
-    if: needs.plan.outputs.state == 'prepare'
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    permissions:
-      contents: read
-      pull-requests: read # reads the state of the release pull request
-    outputs:
-      sha: ${{ steps.land.outputs.sha }}
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Write the release changes
-        id: changes
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          scripts/release-prepare.sh "$VERSION"
-          git diff --name-only > "$RUNNER_TEMP/files"
-          # The pull request body is the changelog section.
-          awk -v h="## playbook $VERSION" '$0 == h { on = 1; next } on && /^## playbook / { exit } on' \
-            CHANGELOG.md > "$RUNNER_TEMP/body.md"
-          {
-            echo "## Release pull request for $VERSION"
-            echo
-            echo '~~~diff'
-            git diff
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: needs.plan.outputs.dry_run != 'true'
-        id: app
-        with:
-          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Open the release pull request
-        if: needs.plan.outputs.dry_run != 'true'
-        id: open
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          REPO: ${{ github.repository }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          mapfile -t files < "$RUNNER_TEMP/files"
-          scripts/release-gh.sh pr "$REPO" "release/v$VERSION" "chore(release): playbook $VERSION" \
-            "$RUNNER_TEMP/body.md" . "${files[@]}" > "$RUNNER_TEMP/pr"
-          cat "$RUNNER_TEMP/pr"
-          pr="$(sed -n 's/^pr=//p' "$RUNNER_TEMP/pr")"
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          echo "Release pull request: https://github.com/$REPO/pull/$pr" >> "$GITHUB_STEP_SUMMARY"
-
-      # GITHUB_TOKEN lasts for the whole job, and the app token only an hour.
-      - name: Wait for the release pull request to merge
-        if: needs.plan.outputs.dry_run != 'true'
-        id: land
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ steps.open.outputs.pr }}
-        run: |
-          set -euo pipefail
-          scripts/release-gh.sh wait "$REPO" "$PR" 4800 | tee -a "$GITHUB_OUTPUT"
-
-  # Creates vX.Y.Z on the commit that carries the version. When GitHub
-  # refuses, the run stops with the command a maintainer runs instead.
-  tag:
-    name: tag
-    # Holds the GitHub App credentials. Protection rules for them live on this environment.
-    environment: cicd
-    needs: [plan, prepare]
-    if: ${{ !cancelled() && !failure() && (needs.plan.outputs.state == 'prepare' || needs.plan.outputs.state == 'tag') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    permissions:
-      contents: read
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check the release commit
-        id: commit
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          # The merge of the release pull request, or the commit the plan
-          # found on main.
-          SHA: ${{ needs.prepare.outputs.sha || needs.plan.outputs.commit }}
-          DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-          MAIN: ${{ github.event.repository.default_branch }}
-          DISPATCH_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$SHA" ] && [ "$DRY_RUN" != "true" ]; then
-            echo "::error::no commit to tag for $VERSION." >&2; exit 1
-          fi
-          if [ -z "$SHA" ]; then
-            echo "A dry run has no release commit to tag. Dispatch commit: $DISPATCH_SHA."
-            exit 0
-          fi
-          # The release pull request merged after the checkout, so fetch.
-          git fetch --quiet origin "$MAIN"
-          git checkout --quiet "$SHA"
-          scripts/check-plugin.sh version
-          [ "$(scripts/check-plugin.sh cargo-version)" = "$VERSION" ] \
-            || { echo "::error::$SHA does not carry $VERSION." >&2; exit 1; }
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "Release commit: $SHA" >> "$GITHUB_STEP_SUMMARY"
-
-      # GitHub refuses the tag until release-gate passed on the commit.
-      - uses: AmplifiedEngineer/workflows/ci/await-check@13af6cea8f3f4488539f7e48292a6f3313cbaa1c # v0.9.0
-        if: needs.plan.outputs.dry_run != 'true'
-        with:
-          sha: ${{ steps.commit.outputs.sha }}
-
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: needs.plan.outputs.dry_run != 'true'
-        id: app
-        with:
-          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-
-      - name: Create the tag
-        if: needs.plan.outputs.dry_run != 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: |
-          set -euo pipefail
-          code=0
-          scripts/release-gh.sh tag "$REPO" "$TAG" "$SHA" || code=$?
-          if [ "$code" = 3 ]; then
-            {
-              echo "GitHub refused to create $TAG. A maintainer creates it instead, then runs this workflow again with version=$VERSION:"
-              echo
-              echo '```bash'
-              echo "git fetch origin && git tag -s $TAG $SHA -m \"playbook $VERSION\" && git push origin $TAG"
-              echo "gh workflow run release.yml -f version=$VERSION"
-              echo '```'
-            } | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          exit "$code"
-
-  # The draft release holds the assets until every check passes. A draft
-  # left by a failed run is reused.
-  draft:
-    name: draft
-    needs: [plan, tag]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' && needs.plan.outputs.dry_run != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # creates the draft release
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-            uploads.github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.tag }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Create the draft release with its notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          scripts/release-notes.sh body playbook "$VERSION" release-notes.json > "$RUNNER_TEMP/notes.md"
-          case "$(scripts/release-gh.sh state "$GH_REPO" "$TAG")" in
-            release=none)
-              gh release create "$TAG" --draft --verify-tag --title "playbook $VERSION" --notes-file "$RUNNER_TEMP/notes.md" ;;
-            release=draft) echo "Reusing the draft $TAG." ;;
-            *) echo "::error::$TAG is already published. Nothing is uploaded." >&2; exit 1 ;;
-          esac
-          gh release upload "$TAG" release-notes.json --clobber
-
-  build:
-    name: build
-    needs: [plan, draft]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            os: macos-latest
-          - target: x86_64-unknown-linux-musl
-            os: ubuntu-latest
-            linker: rust-lld
-            cc: musl-gcc
-          - target: aarch64-unknown-linux-musl
-            os: ubuntu-24.04-arm
-            linker: rust-lld
-            cc: musl-gcc
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            ext: .exe
-    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
-      contents: write # uploads the archive to the draft release
-      id-token: write # OIDC token for signing the build attestation
-      attestations: write # stores the build attestation
+      actions: read # finds the ci run and downloads its artifacts
+      contents: write # writes the release
+      attestations: write # stores the attestation
+      id-token: write # OIDC token for signing the attestation
+    outputs:
+      version: ${{ steps.promote.outputs.version }}
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        # Linux-only action; it skips itself elsewhere.
-        if: runner.os == 'Linux'
         with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            archive.ubuntu.com:443
-            azure.archive.ubuntu.com:80
-            crates.io:443
-            fulcio.githubapp.com:443
-            fulcio.sigstore.dev:443
-            github.com:443
-            index.crates.io:443
-            objects.githubusercontent.com:443
-            ports.ubuntu.com:80
-            rekor.sigstore.dev:443
-            release-assets.githubusercontent.com:443
-            security.ubuntu.com:443
-            static.crates.io:443
-            static.rust-lang.org:443
-            timestamp.githubapp.com:443
-            tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
-            uploads.github.com:443
+          egress-policy: audit
 
-      # The tag, or main on a dry run.
+      # The tag commit. The notes list the commits since the previous tag, so the history comes too.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.dry_run == 'true' && github.sha || needs.plan.outputs.tag }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Add the target
-        # bash on every OS: Windows runs pwsh by default, where $TARGET is empty.
-        shell: bash
+      - name: Download and verify the files of the ci run
+        id: promote
+        uses: AmplifiedEngineer/workflows/release/promote@v1
+        with:
+          targets: >-
+            ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-apple-darwin",
+            "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+          package: ${{ env.PACKAGE }}
+          bin: ${{ env.BIN }}
+
+      # release-notes.json is a release asset that install.sh and the updater read (ADR 0037).
+      - name: Write the release notes
         env:
-          TARGET: ${{ matrix.target }}
-        run: rustup target add "$TARGET"
+          VERSION: ${{ steps.promote.outputs.version }}
+        run: scripts/release-notes.sh body "$PACKAGE" "$VERSION" dist/release-notes.json > "$RUNNER_TEMP/notes.md"
 
-      - name: Install the musl C compiler
-        if: matrix.cc == 'musl-gcc'
-        run: sudo apt-get update -qq && sudo apt-get install -y musl-tools
+      - name: Draft the release
+        uses: AmplifiedEngineer/workflows/release/publish@v1
+        with:
+          mode: draft
+          title: playbook ${{ steps.promote.outputs.version }}
+          notes-file: ${{ runner.temp }}/notes.md
 
-      - name: Build
-        shell: bash
-        env:
-          RELEASE_LINKER: ${{ matrix.linker }}
-          RELEASE_CC: ${{ matrix.cc }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          if [ -n "${RELEASE_LINKER:-}" ]; then
-            tu="$(echo "$TARGET" | tr 'a-z-' 'A-Z_')"
-            export "CARGO_TARGET_${tu}_LINKER=${RELEASE_LINKER}"
-          fi
-          if [ -n "${RELEASE_CC:-}" ]; then
-            tc="$(echo "$TARGET" | tr '-' '_')"
-            export "CC_${tc}=${RELEASE_CC}"
-          fi
-          # pbdoc ships on the unix targets only.
-          if [ "$RUNNER_OS" = Windows ]; then
-            cargo build --release --locked -p playbook --bin playbook --target "$TARGET"
-          else
-            cargo build --release --locked -p playbook -p pbdoc --bin playbook --bin pbdoc --target "$TARGET"
-          fi
-
-      - name: Ad-hoc sign the macOS binaries
-        if: runner.os == 'macOS'
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          for b in playbook pbdoc; do
-            codesign --sign - --force "target/$TARGET/release/$b"
-            codesign -dvv "target/$TARGET/release/$b" 2>&1 | grep -q 'Signature=adhoc'
-          done
-
-      - name: Confirm the linux binaries are static
-        if: runner.os == 'Linux'
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          for b in playbook pbdoc; do
-            file -b "target/$TARGET/release/$b" | grep -qE 'static-pie linked|statically linked'
-          done
-
-      - name: Name the assets
-        shell: bash
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-          TARGET: ${{ matrix.target }}
-          EXT: ${{ matrix.ext }}
-        run: |
-          set -euo pipefail
-          dir="target/$TARGET/release"
-          mkdir -p dist
-          # Each binary must run and report the version, before anything is
-          # uploaded. A dry run builds main, which still has the version
-          # before the release.
-          want="$VERSION"
-          if [ "$DRY_RUN" = true ]; then want="$(scripts/check-plugin.sh cargo-version)"; fi
-          bins="playbook"
-          if [ "$RUNNER_OS" != Windows ]; then bins="$bins pbdoc"; fi
-          for b in $bins; do
-            out="$("$dir/$b$EXT" --version)"
-            [ "${out##* }" = "$want" ] \
-              || { echo "::error::$b --version says '$out', not $want." >&2; exit 1; }
-          done
-          cp "$dir/playbook$EXT" "dist/playbook-$VERSION-$TARGET$EXT"
-          # bsdtar on macOS adds a ._name AppleDouble entry for a file with
-          # extended attributes, which the updater refuses. Keep it out.
-          export COPYFILE_DISABLE=1
-          mac_flag=""
-          if [ "$RUNNER_OS" = macOS ]; then mac_flag="--no-mac-metadata"; fi
-          if [ "$RUNNER_OS" != Windows ]; then
-            tar $mac_flag -czf "dist/pbdoc-$VERSION-$TARGET.tar.gz" -C "$dir" pbdoc -C "$GITHUB_WORKSPACE" NOTICE-pbdoc
-            # tar -t on macOS hides AppleDouble entries, so read the raw names.
-            for archive in "dist/pbdoc-$VERSION-$TARGET.tar.gz"; do
-              python3 - "$archive" <<'PY'
-          import sys, tarfile
-          names = [m.name for m in tarfile.open(sys.argv[1])]
-          bad = [n for n in names if n.rsplit("/", 1)[-1].startswith("._")]
-          if bad:
-              sys.exit(f"::error::{sys.argv[1]} holds AppleDouble entries: {bad}")
-          PY
-            done
-          fi
-          cd dist
-          if command -v shasum >/dev/null 2>&1; then shasum -a 256 ./*; else sha256sum ./*; fi
-
-      # The bundled converter has a fixed size budget (about 16% over the
-      # measured size), so a dependency that bloats it fails the build.
-      - name: Check the pbdoc size budget
-        if: runner.os != 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          TARGET: ${{ matrix.target }}
-          MAX_BINARY_BYTES: "8388608"
-          MAX_TARBALL_BYTES: "4718592"
-        run: |
-          set -euo pipefail
-          binary_bytes="$(wc -c < "target/$TARGET/release/pbdoc" | tr -d ' ')"
-          tarball_bytes="$(wc -c < "dist/pbdoc-$VERSION-$TARGET.tar.gz" | tr -d ' ')"
-          {
-            echo "### pbdoc size, $TARGET"
-            echo "- binary: $binary_bytes bytes (limit $MAX_BINARY_BYTES)"
-            echo "- tarball: $tarball_bytes bytes (limit $MAX_TARBALL_BYTES)"
-          } >> "$GITHUB_STEP_SUMMARY"
-          status=0
-          if [ "$binary_bytes" -gt "$MAX_BINARY_BYTES" ]; then
-            echo "::error::pbdoc is $binary_bytes bytes on $TARGET, over the $MAX_BINARY_BYTES byte limit." >&2
-            status=1
-          fi
-          if [ "$tarball_bytes" -gt "$MAX_TARBALL_BYTES" ]; then
-            echo "::error::The pbdoc tarball is $tarball_bytes bytes on $TARGET, over the $MAX_TARBALL_BYTES byte limit." >&2
-            status=1
-          fi
-          exit "$status"
-
-      # Every command the session tool map and the playbook:playbook-usage skill name
-      # must exist in the built binary's `playbook commands --json`.
-      - name: Check the commands the plugin names
-        if: matrix.target == 'x86_64-unknown-linux-musl'
-        env:
-          TARGET: ${{ matrix.target }}
-          INTENTS_STRICT: "1"
-        run: scripts/check-intents.sh "target/$TARGET/release/playbook"
-
-      # The attestation covers the bytes this leg built. Publish checks each
-      # draft asset against it, so an asset changed in the draft is caught.
-      - name: Attest the assets
-        if: needs.plan.outputs.dry_run != 'true'
+      # Signs the same bytes again, so the signer is this workflow.
+      - name: Attest the release files
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
 
-      - name: Upload the assets to the draft
-        if: needs.plan.outputs.dry_run != 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          set -euo pipefail
-          [ "$(scripts/release-gh.sh state "$GH_REPO" "$TAG")" = release=draft ] \
-            || { echo "::error::$TAG is not a draft. Nothing is uploaded." >&2; exit 1; }
-          gh release upload "$TAG" dist/* --clobber
-
-  # SHA256SUMS, attestation and publish. The sums list every asset of the
-  # release, and the release turns public only after they are attached.
-  publish:
-    name: publish
-    needs: [plan, build]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.build == 'true' && needs.plan.outputs.dry_run != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write # writes SHA256SUMS and publishes the release
-      id-token: write # OIDC token for signing the sums attestation
-      attestations: write # stores the sums attestation
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+      - name: Publish the release
+        uses: AmplifiedEngineer/workflows/release/publish@v1
         with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            fulcio.githubapp.com:443
-            fulcio.sigstore.dev:443
-            tuf-repo.github.com:443
-            tuf-repo-cdn.sigstore.dev:443
-            rekor.sigstore.dev:443
-            timestamp.githubapp.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            tmaproduction.blob.core.windows.net:443
-            uploads.github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.tag }}
-          persist-credentials: false
-
-      - name: Build SHA256SUMS from the draft assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
-          # playbook for four targets, pbdoc for the three unix ones.
-          ASSET_COUNT: "7"
-          PBDOC_COUNT: "3"
-        run: |
-          set -euo pipefail
-          [ "$(scripts/release-gh.sh state "$GH_REPO" "$TAG")" = release=draft ] \
-            || { echo "::error::$TAG is not a draft. Nothing is published." >&2; exit 1; }
-          mkdir -p dist && cd dist
-          # The binaries and the pbdoc archives of the three unix targets.
-          for p in "playbook-$VERSION-*" "pbdoc-$VERSION-*"; do
-            gh release download "$TAG" --pattern "$p" --clobber
-          done
-          count="$(find . -type f | wc -l | tr -d ' ')"
-          if [ "$count" -ne "$ASSET_COUNT" ]; then
-            echo "::error::expected $ASSET_COUNT assets, found $count. Refusing to publish a partial release." >&2
-            find . -type f
-            exit 1
-          fi
-          # One pbdoc archive per unix target, none for Windows.
-          for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
-            [ -f "pbdoc-$VERSION-$t.tar.gz" ] \
-              || { echo "::error::pbdoc-$VERSION-$t.tar.gz is missing. Refusing to publish a partial release." >&2; exit 1; }
-          done
-          pbdoc_count="$(find . -type f -name 'pbdoc-*' | wc -l | tr -d ' ')"
-          if [ "$pbdoc_count" -ne "$PBDOC_COUNT" ]; then
-            echo "::error::expected $PBDOC_COUNT pbdoc archives, found $pbdoc_count. Refusing to publish a partial release." >&2
-            find . -type f -name 'pbdoc-*'
-            exit 1
-          fi
-          # Each asset must carry the attestation its build leg made. A fetch
-          # failure, a missing attestation and a mismatch each get their own
-          # message.
-          for f in playbook-* pbdoc-*; do
-            if ! err="$(gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
-              --signer-workflow "$GH_REPO/.github/workflows/release.yml" 2>&1 >/dev/null)"; then
-              echo "$err" >&2
-              # gh may wrap "no attestations found" in a fetch error, so it is
-              # matched first.
-              if grep -qi 'no attestations found' <<<"$err"; then
-                echo "::error::$f has no attestation. Nothing is published." >&2
-              elif grep -qiE 'failed to fetch|HTTP [0-9]{3}|dial tcp|no such host|i/o timeout|connection (refused|reset)|deadline exceeded' <<<"$err"; then
-                echo "::error::could not fetch the attestation of $f, so it was not checked. Nothing is published." >&2
-              else
-                echo "::error::$f does not match the attestation of its build. Nothing is published." >&2
-              fi
-              exit 1
-            fi
-          done
-          gh release download "$TAG" --pattern release-notes.json --clobber
-          shasum -a 256 playbook-* pbdoc-* release-notes.json > SHA256SUMS
-          shasum -a 256 -c SHA256SUMS
-          gh release upload "$TAG" SHA256SUMS --clobber
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            dist/release-notes.json
-            dist/SHA256SUMS
-
-      - name: Publish the release as the latest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          set -euo pipefail
-          gh release edit "$TAG" --draft=false --latest
-          echo "Published: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+          mode: publish
 
   # Writes a plain-English summary above the commit list in the release body,
   # with a model. It never blocks the release: nothing needs it and a failure
@@ -707,8 +115,8 @@ jobs:
   # ANTHROPIC_API_KEY secret. Only this job sees the key and reaches the API.
   notes:
     name: notes
-    needs: [plan, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     environment: release-notes
     runs-on: ubuntu-latest
     timeout-minutes: 30 # the request timeout times its tries
@@ -733,26 +141,24 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.tag }}
           persist-credentials: false
 
       - name: Write the release summary
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.release.outputs.version }}
+          SOURCE_REF: ${{ github.ref }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: scripts/release-summary.sh apply "$TAG" "$VERSION"
 
   # Downloads the published release the way users do and checks it.
   verify:
     name: verify
-    needs: [plan, publish]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.dry_run != 'true' }}
+    needs: release
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       attestations: read # gh attestation verify reads the attestations
@@ -773,9 +179,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.release.outputs.version }}
+          SOURCE_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ] \
@@ -803,470 +209,25 @@ jobs:
           done
           echo "Checked $(wc -l < SHA256SUMS) assets, their attestations and the versions." >> "$GITHUB_STEP_SUMMARY"
 
-  # Writes the tap formulas with the tap's own bump script (ADR 0039 decision
-  # 9). This job has no secrets, so code from the tap never runs next to an
-  # app token. The formulas go to `downstream` as job outputs.
-  formulas:
-    name: formulas
-    needs: [plan, build, verify]
-    if: >-
-      ${{ !cancelled()
-      && github.event_name == 'workflow_dispatch'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && needs.plan.result == 'success'
-      && (needs.verify.result == 'success'
-          || (needs.plan.outputs.dry_run == 'true' && needs.build.result == 'success')) }}
+  # Writes the new package files. It holds no secret, so the scripts of the other repos never run
+  # next to the app key. The files go to the next job as outputs.
+  prepare:
+    name: prepare
+    needs: [release, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-    outputs:
-      playbook: ${{ steps.write.outputs.playbook }}
-    env:
-      VERSION: ${{ needs.plan.outputs.version }}
-      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: amplifiedengineer/homebrew-tap
-          path: downstream/tap
-          persist-credentials: false
-
-      # The caveats check below is a script of this repository.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: source
-          sparse-checkout: scripts/check-formula-caveats.sh
-          persist-credentials: false
-
-      # The bump script reads the release's SHA256SUMS. A dry run has no
-      # published release, so it reads a stand-in whose checksums are
-      # placeholders.
-      - name: Write the formulas
-        id: write
-        run: |
-          set -euo pipefail
-          if [ "$DRY_RUN" = true ]; then
-            sums="$RUNNER_TEMP/sums"
-            mkdir -p "$sums"
-            for t in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
-              for a in "playbook-$VERSION-$t" "pbdoc-$VERSION-$t.tar.gz"; do
-                printf '%s  %s\n' "$(printf '%s' "$a" | sha256sum | cut -d' ' -f1)" "$a"
-              done
-            done > "$sums/SHA256SUMS"
-            export DOWNLOAD_BASE="file://$sums"
-          fi
-          (cd downstream/tap && SOURCE_REPO=playbook TAG_PREFIX=v \
-            .github/scripts/bump-formula.sh "$VERSION" Formula/playbook.rb)
-          # The release ships pbdoc archives, so a tap formula without the
-          # pbdoc resource would install a playbook with no converter. Tap
-          # PR 53 adds it and has to merge before a tag is cut.
-          grep -q '^ *resource "pbdoc"' downstream/tap/Formula/playbook.rb \
-            || { echo "::error::The tap's Formula/playbook.rb has no resource \"pbdoc\". Merge homebrew-tap PR 53 first." >&2; exit 1; }
-          # The release ships no pbsync, so the formula must not install or
-          # name it.
-          if grep -q '^ *resource "pbsync"' downstream/tap/Formula/playbook.rb; then
-            echo "::error::The tap's Formula/playbook.rb still has a resource \"pbsync\"." >&2
-            exit 1
-          fi
-          # The caveats must not send users to the retired sync.
-          source/scripts/check-formula-caveats.sh downstream/tap/Formula/playbook.rb
-          echo "playbook=$(base64 -w0 < downstream/tap/Formula/playbook.rb)" >> "$GITHUB_OUTPUT"
-
-  # Moves the Homebrew tap and the marketplace to the release (ADR 0039
-  # decision 9). Each gets a release/vX.Y.Z pull request from the app with
-  # auto-merge, and each tags and publishes its own vX.Y.Z when CI is green on
-  # the merge commit. The job opens both pull requests, then waits up to 50
-  # minutes for the releases. When a repository does not publish its release
-  # in that time, the job tags and releases it through the API. A failure here
-  # leaves the playbook release published: the job fails with the commands to
-  # finish by hand. A dry run prints the changes and opens nothing.
-  downstream:
-    name: downstream
-    # Holds the GitHub App credentials. Protection rules for them live on this environment.
-    environment: cicd
-    needs: [plan, formulas]
-    if: >-
-      ${{ !cancelled()
-      && github.event_name == 'workflow_dispatch'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && needs.formulas.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 65
-    permissions:
-      contents: read
-    outputs:
-      # true only when the tap and the marketplace releases are published.
-      moved: ${{ steps.move.outputs.moved }}
-    env:
-      TAP: amplifiedengineer/homebrew-tap
-      MARKETPLACE: amplifiedengineer/marketplace
-      VERSION: ${{ needs.plan.outputs.version }}
-      TAG: ${{ needs.plan.outputs.tag }}
-      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Only files are read from these checkouts. No code from them runs here.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: amplifiedengineer/homebrew-tap
-          path: downstream/tap
-          persist-credentials: false
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: amplifiedengineer/marketplace
-          path: downstream/marketplace
-          persist-credentials: false
-
-      - name: Write the changes
-        env:
-          PLAYBOOK_RB: ${{ needs.formulas.outputs.playbook }}
-        run: |
-          set -euo pipefail
-          base64 -d <<<"$PLAYBOOK_RB" > downstream/tap/Formula/playbook.rb
-          # The release has no pbtop archive, and the playbook formula no longer
-          # links the name, so both leave the tap in one step.
-          rm -f downstream/tap/Formula/pbtop.rb
-          git -C downstream/tap add -A
-          git -C downstream/tap diff --cached --name-only > "$RUNNER_TEMP/tap-files"
-
-          # Exactly one playbook entry with a source object, so the pin cannot
-          # miss and leave the plugin on the default branch.
-          m=downstream/marketplace/.claude-plugin/marketplace.json
-          jq -e '[.plugins[] | select(.name == "playbook" and (.source | type) == "object")] | length == 1' "$m" >/dev/null \
-            || { echo "::error::$m does not have exactly one playbook entry with a source." >&2; exit 1; }
-          jq --arg tag "$TAG" --arg v "$VERSION" \
-            '(.plugins[] | select(.name == "playbook") | .source.ref) = $tag | .metadata.version = $v' \
-            "$m" > "$RUNNER_TEMP/marketplace.json"
-          cp "$RUNNER_TEMP/marketplace.json" "$m"
-          jq -e --arg tag "$TAG" 'any(.plugins[]; .name == "playbook" and .source.ref == $tag)' "$m" >/dev/null
-          git -C downstream/marketplace add -A
-          git -C downstream/marketplace diff --cached --name-only > "$RUNNER_TEMP/marketplace-files"
-
-          title="chore(release): playbook $VERSION"
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
-          printf 'Moves playbook to %s, with the URLs and checksums from the SHA256SUMS of %s.\n\nOpened by the playbook release workflow. It merges once the checks pass, and the release-tag workflow then tags this repository %s.\n' \
-            "$VERSION" "$url" "$TAG" > "$RUNNER_TEMP/tap-body.md"
-          printf 'Pins the playbook plugin to the release %s.\n\nOpened by the playbook release workflow. It merges once the checks pass, and the release workflow then tags this repository %s.\n' \
-            "$url" "$TAG" > "$RUNNER_TEMP/marketplace-body.md"
-          echo "title=$title" >> "$GITHUB_ENV"
-          {
-            echo "## Downstream changes for $TAG"
-            [ "$DRY_RUN" != true ] || echo "Dry run: the formula checksums are placeholders, and nothing is opened."
-            for repo in tap marketplace; do
-              echo
-              echo "### $repo: \`$title\` on \`release/$TAG\`"
-              echo
-              echo '~~~diff'
-              git -C "downstream/$repo" diff --cached
-              echo '~~~'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # Read through env, so the values never appear in the script. Without
-      # the secrets the job stops here with a notice.
-      - name: Check for the app credentials
-        id: bot
-        env:
-          BOT_APP_CLIENT_ID: ${{ secrets.BOT_APP_CLIENT_ID }}
-          BOT_APP_PRIVATE_KEY: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-        run: |
-          if [ -n "$BOT_APP_CLIENT_ID" ] && [ -n "$BOT_APP_PRIVATE_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "configured=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::BOT_APP_CLIENT_ID or BOT_APP_PRIVATE_KEY is not set, so the tap and the marketplace are not moved to $TAG."
-          {
-            echo "## Downstream skipped"
-            echo
-            echo "The app secrets are not set. Move the tap and the marketplace to $TAG by hand, as the release doc says, or set the secrets and run \`gh workflow run release.yml -f version=$VERSION\` again."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # One token per repository. A dry run asks for read access only and
-      # makes read calls, which checks the secrets and the installation.
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: steps.bot.outputs.configured == 'true'
-        id: tap-app
-        with:
-          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          owner: amplifiedengineer
-          repositories: homebrew-tap
-          permission-contents: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-          permission-pull-requests: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: steps.bot.outputs.configured == 'true'
-        id: marketplace-app
-        with:
-          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          owner: amplifiedengineer
-          repositories: marketplace
-          permission-contents: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-          permission-pull-requests: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-
-      - name: Check the app tokens
-        if: steps.bot.outputs.configured == 'true' && needs.plan.outputs.dry_run == 'true'
-        env:
-          TAP_TOKEN: ${{ steps.tap-app.outputs.token }}
-          MARKETPLACE_TOKEN: ${{ steps.marketplace-app.outputs.token }}
-        run: |
-          set -euo pipefail
-          GH_TOKEN="$TAP_TOKEN" gh api "repos/$TAP" --jq '"\(.full_name): pull: \(.permissions.pull // false)"'
-          GH_TOKEN="$TAP_TOKEN" scripts/release-gh.sh find "$TAP" "release/$TAG"
-          GH_TOKEN="$MARKETPLACE_TOKEN" gh api "repos/$MARKETPLACE" --jq '"\(.full_name): pull: \(.permissions.pull // false)"'
-          GH_TOKEN="$MARKETPLACE_TOKEN" scripts/release-gh.sh find "$MARKETPLACE" "release/$TAG"
-
-      - name: Open the pull requests and wait for the releases
-        id: move
-        if: steps.bot.outputs.configured == 'true' && needs.plan.outputs.dry_run != 'true'
-        env:
-          TAP_TOKEN: ${{ steps.tap-app.outputs.token }}
-          MARKETPLACE_TOKEN: ${{ steps.marketplace-app.outputs.token }}
-          RELEASE_GH_UPDATE_BRANCH: '1'
-        run: |
-          set -euo pipefail
-          # The app tokens last an hour, and the last calls need some of it.
-          end=$(( $(date +%s) + 3000 ))
-          left() { local s=$(( end - $(date +%s) )); [ "$s" -gt 0 ] && echo "$s" || echo 0; }
-          # Messages go to the log and the summary. Stdout carries results.
-          report() { echo "$1" >&2; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
-          failed=0
-          manual() {
-            failed=1
-            echo "::error::$1" >&2
-            {
-              echo
-              echo "$1 Finish it by hand, then check that $2 has the release $TAG:"
-              echo
-              echo '```bash'
-              echo "gh pr list --repo $2 --head release/$TAG --state all"
-              echo "gh workflow run release.yml --repo $GITHUB_REPOSITORY -f version=$VERSION"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-
-          # Opens or reuses release/$TAG in <repo>. Prints pr=<number>, or
-          # sha=<head of the checkout> when the repository already carries
-          # the release and there is no pull request.
-          open_pr() {
-            local repo="$1" dir="$2" files="$3" body="$4" out
-            mapfile -t list < "$files"
-            if [ "${#list[@]}" -gt 0 ]; then
-              scripts/release-gh.sh pr "$repo" "release/$TAG" "$title" "$body" "$dir" "${list[@]}" | grep '^pr='
-              return
-            fi
-            out="$(scripts/release-gh.sh find "$repo" "release/$TAG")" || return 1
-            if grep -q '^pr=' <<<"$out"; then
-              grep '^pr=' <<<"$out"
-            else
-              echo "sha=$(git -C "$dir" rev-parse HEAD)"
-            fi
-          }
-
-          # The previous playbook ref in the marketplace, read from the parent
-          # of <sha>, so a rerun writes the same notes.
-          marketplace_notes() {
-            local sha="$1" parent before
-            parent="$(gh api "repos/$MARKETPLACE/commits/$sha" --jq '.parents[0].sha')"
-            before="$(gh api -H 'Accept: application/vnd.github.raw' \
-              "repos/$MARKETPLACE/contents/.claude-plugin/marketplace.json?ref=$parent" \
-              | jq -r '.plugins[] | select(.name == "playbook") | .source.ref // "the default branch"')"
-            printf 'playbook %s -> %s.\n' "$before" "$TAG"
-          }
-
-          # Waits for the pull request of <repo>, then for the release the
-          # repository publishes itself once its own CI is green. When it does
-          # not, this tags the merge commit and publishes the release through
-          # the API, but only when the commit changes nothing outside <allowed>,
-          # the rule of the repository's own workflow.
-          finish() {
-            local repo="$1" opened="$2" allowed="$3" sha st="" stop other
-            case "$opened" in
-              pr=*)
-                report "Pull request: https://github.com/$repo/pull/${opened#pr=}"
-                sha="$(scripts/release-gh.sh wait "$repo" "${opened#pr=}" "$(left)" | sed -n 's/^sha=//p')" || return 1 ;;
-              sha=*)
-                report "$repo already carries $TAG, so it needs no pull request."
-                sha="${opened#sha=}" ;;
-            esac
-            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
-            stop=$end
-            while :; do
-              st="$(scripts/release-gh.sh state "$repo" "$TAG")" || return 1
-              [ "$st" = release=none ] || break
-              [ "$(date +%s)" -lt "$stop" ] || break
-              sleep 20
-            done
-            case "$st" in
-              release=published) ;;
-              release=draft) report "$repo has a draft release $TAG. Publish or delete it."; return 1 ;;
-              *)
-                other="$(gh api "repos/$repo/commits/$sha" --jq '.files[].filename' | grep -Ev "$allowed" || true)"
-                if [ -n "$other" ]; then
-                  report "$sha in $repo changes more than the release files (${other//$'\n'/ }), so it is not tagged."
-                  return 1
-                fi
-                report "$repo did not publish $TAG itself, so this run tags $sha and publishes it."
-                if [ "$repo" = "$MARKETPLACE" ]; then
-                  marketplace_notes "$sha" > "$RUNNER_TEMP/notes.md"
-                else
-                  printf 'Formula versions for playbook %s: playbook at %s.\n' "$TAG" "$VERSION" > "$RUNNER_TEMP/notes.md"
-                fi
-                scripts/release-gh.sh tag "$repo" "$TAG" "$sha" >/dev/null || return 1
-                scripts/release-gh.sh release "$repo" "$TAG" "$TAG" "$RUNNER_TEMP/notes.md" >/dev/null || return 1 ;;
-            esac
-            report "Release: https://github.com/$repo/releases/tag/$TAG"
-          }
-
-          echo "## Downstream releases" >> "$GITHUB_STEP_SUMMARY"
-          # Both pull requests open first, so their checks run at the same time.
-          tap="" market=""
-          tap="$(GH_TOKEN="$TAP_TOKEN" open_pr "$TAP" downstream/tap "$RUNNER_TEMP/tap-files" "$RUNNER_TEMP/tap-body.md")" \
-            || manual "The tap pull request for $TAG could not be opened. The log says why." "$TAP"
-          market="$(GH_TOKEN="$MARKETPLACE_TOKEN" open_pr "$MARKETPLACE" downstream/marketplace "$RUNNER_TEMP/marketplace-files" "$RUNNER_TEMP/marketplace-body.md")" \
-            || manual "The marketplace pull request for $TAG could not be opened. The log says why." "$MARKETPLACE"
-          if [ -n "$tap" ]; then
-            GH_TOKEN="$TAP_TOKEN" finish "$TAP" "$tap" '^Formula/[a-z-]+\.rb$' \
-              || manual "The tap release $TAG did not finish. The log says why." "$TAP"
-          fi
-          if [ -n "$market" ]; then
-            GH_TOKEN="$MARKETPLACE_TOKEN" finish "$MARKETPLACE" "$market" '^\.claude-plugin/marketplace\.json$' \
-              || manual "The marketplace release $TAG did not finish. The log says why." "$MARKETPLACE"
-          fi
-          if [ "$failed" -ne 0 ]; then
-            report "The playbook release $TAG is published. Only the downstream step failed."
-            exit 1
-          fi
-          echo "moved=true" >> "$GITHUB_OUTPUT"
-
-  # Installs the release from the tap on Linux, the way a user does, once the
-  # downstream job has published the tap release. It is a leaf job: it blocks
-  # no other channel, a red result fails the run, and a run with the same
-  # version starts it again. The formulas carry the Linux musl builds, so a
-  # wrong URL or checksum shows here and not in a user report. A dry run
-  # publishes nothing to install, so it is skipped.
-  verify-homebrew-linux:
-    name: verify-homebrew-linux
-    needs: [plan, downstream]
-    if: >-
-      ${{ !cancelled()
-      && github.event_name == 'workflow_dispatch'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && needs.plan.outputs.dry_run != 'true'
-      && needs.downstream.result == 'success'
-      && needs.downstream.outputs.moved == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      # The list is written from reasoning and not from a run (the tap clone
-      # and the release asset downloads), like the other jobs. When the first
-      # release blocks a host, add that host here.
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            formulae.brew.sh:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-
-      - name: Install playbook with Homebrew
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          HOMEBREW_NO_ANALYTICS: "1"
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_ENV_HINTS: "1"
-        run: |
-          set -euo pipefail
-          # No Homebrew on the runner image is a failure, not a skip.
-          brew=/home/linuxbrew/.linuxbrew/bin/brew
-          [ -x "$brew" ] || { echo "::error::Homebrew is not on this runner image." >&2; exit 1; }
-          eval "$("$brew" shellenv)"
-          # A fresh tap clone, so the formula is the one the tap has now.
-          brew tap amplifiedengineer/tap
-          scratch="$(mktemp -d)"
-          bin="$(brew --prefix)/bin"
-          # The version a binary prints must be the release version.
-          check_version() {
-            out="$(HOME="$scratch" "$bin/$1" --version)"
-            [ "${out##* }" = "$VERSION" ] \
-              || { echo "::error::$1 --version says '$out', not $VERSION. The tap may not carry the release." >&2; exit 1; }
-            echo "$1: $out"
-          }
-          brew install amplifiedengineer/tap/playbook
-          for b in playbook pb; do check_version "$b"; done
-          # In an empty HOME the check has nothing to find and still must run.
-          report="$(HOME="$scratch" "$(brew --prefix)/bin/playbook" doctor check)"
-          [ -n "$report" ] || { echo "::error::playbook doctor check printed nothing." >&2; exit 1; }
-          echo "$report"
-          echo "Homebrew on Linux installed playbook $VERSION." >> "$GITHUB_STEP_SUMMARY"
-
-  # Moves the Nix flake to the release (issue 1147). The flake lives in
-  # amplifiedengineer/nix and fetches the release binaries by a fixed hash,
-  # so the hashes exist only after the release is built. This job checks the
-  # four Nix assets against SHA256SUMS and their attestation, rewrites the
-  # releases block of flake.nix in a checkout of that repository with
-  # scripts/render-flake.sh, and opens release/nix-vX.Y.Z there with the app
-  # token, the way `downstream` moves the Homebrew tap, then waits for the
-  # merge. It is a leaf job: a red result fails the run and leaves the
-  # release published. The flake keeps the hashes of the previous release,
-  # which stay valid because assets never change. A backport or an older
-  # release never moves the flake back. Users pin the merge commit of the
-  # pull request (docs/guides/00-install.md). When the flake repository moved
-  # since the checkout, the job fails with "Run again": run it with the same
-  # -f version. A dry run renders from a stand-in SHA256SUMS, prints the diff
-  # and opens nothing. When the app cannot reach the repository, the job
-  # fails and names the owner step.
-  nix:
-    name: nix
-    # Holds the GitHub App credentials. Protection rules for them live on this environment.
-    environment: cicd
-    needs: [plan, verify]
-    if: >-
-      ${{ !cancelled()
-      && github.event_name == 'workflow_dispatch'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      && (needs.plan.outputs.dry_run == 'true' || needs.verify.result == 'success') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
       attestations: read # gh attestation verify reads the attestations
     outputs:
-      # The commit of amplifiedengineer/nix that carries the flake of this release, or empty.
-      sha: ${{ steps.pr.outputs.sha || steps.render.outputs.sha }}
+      homebrew: ${{ steps.homebrew.outputs.file }}
+      marketplace: ${{ steps.marketplace.outputs.file }}
+      nix: ${{ steps.nix.outputs.file }}
     env:
+      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      NIX_REPO: amplifiedengineer/nix
-      VERSION: ${{ needs.plan.outputs.version }}
-      TAG: ${{ needs.plan.outputs.tag }}
-      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.release.outputs.version }}
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
@@ -1280,253 +241,169 @@ jobs:
             tuf-repo.github.com:443
             tuf-repo-cdn.sigstore.dev:443
 
+      # The scripts of this repository, at the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: source
+          sparse-checkout: |
+            scripts/check-formula-caveats.sh
+            scripts/render-flake.sh
           persist-credentials: false
 
-      # Only the flake file is read and written here. No code from it runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: amplifiedengineer/homebrew-tap
+          path: homebrew-tap
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: amplifiedengineer/marketplace
+          path: marketplace
+          persist-credentials: false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: amplifiedengineer/nix
-          path: downstream/nix
+          path: nix
           persist-credentials: false
 
-      - name: Check the release and write the flake
-        id: render
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_REF: refs/heads/${{ github.event.repository.default_branch }}
+      - name: Write the Homebrew formula
+        id: homebrew
+        working-directory: homebrew-tap
         run: |
           set -euo pipefail
-          rel="$RUNNER_TEMP/rel"
-          mkdir -p "$rel"
-          targets="x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin"
-          echo "sha=" >> "$GITHUB_OUTPUT"
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-          flake=downstream/nix/flake.nix
-          have="$(sed -n 's/^ *version = "\(.*\)";$/\1/p' "$flake" | head -n 1)"
-          if [ "$DRY_RUN" = true ]; then
-            # The full shape of the real file, with hashes made from the names.
-            for t in $targets x86_64-pc-windows-msvc; do
-              n="playbook-$VERSION-$t"; [ "$t" != x86_64-pc-windows-msvc ] || n="$n.exe"
-              printf '%s  %s\n' "$(printf '%s' "$n" | sha256sum | cut -d' ' -f1)" "$n"
-            done > "$rel/SHA256SUMS"
+          SOURCE_REPO=playbook TAG_PREFIX=v .github/scripts/bump-formula.sh "$VERSION" Formula/playbook.rb
+          # The release ships pbdoc archives, so a formula without the pbdoc resource would
+          # install a playbook with no converter.
+          grep -q '^ *resource "pbdoc"' Formula/playbook.rb \
+            || { echo "::error::The tap's Formula/playbook.rb has no resource \"pbdoc\"." >&2; exit 1; }
+          # The release ships no pbsync, so the formula must not install or name it.
+          if grep -q '^ *resource "pbsync"' Formula/playbook.rb; then
+            echo "::error::The tap's Formula/playbook.rb still has a resource \"pbsync\"." >&2
+            exit 1
+          fi
+          # The caveats must not send users to the retired sync.
+          ../source/scripts/check-formula-caveats.sh Formula/playbook.rb
+          echo "file=$(base64 -w0 Formula/playbook.rb)" >> "$GITHUB_OUTPUT"
+
+      # Exactly one playbook entry with a source object, so the pin cannot miss and leave the
+      # plugin on the default branch.
+      - name: Pin the plugin in the marketplace
+        id: marketplace
+        working-directory: marketplace
+        run: |
+          set -euo pipefail
+          m=.claude-plugin/marketplace.json
+          jq -e '[.plugins[] | select(.name == "playbook" and (.source | type) == "object")] | length == 1' "$m" >/dev/null \
+            || { echo "::error::$m does not have exactly one playbook entry with a source." >&2; exit 1; }
+          jq --arg tag "$TAG" --arg v "$VERSION" \
+            '(.plugins[] | select(.name == "playbook") | .source.ref) = $tag | .metadata.version = $v' \
+            "$m" > "$RUNNER_TEMP/marketplace.json"
+          cp "$RUNNER_TEMP/marketplace.json" "$m"
+          jq -e --arg tag "$TAG" 'any(.plugins[]; .name == "playbook" and .source.ref == $tag)' "$m" >/dev/null
+          echo "file=$(base64 -w0 "$m")" >> "$GITHUB_OUTPUT"
+
+      # The flake keeps the hashes of the previous release when this one is a backport or is not
+      # the latest release, so an older release never moves it back.
+      - name: Write the Nix flake
+        id: nix
+        working-directory: nix
+        env:
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          have="$(sed -n 's/^ *version = "\(.*\)";$/\1/p' flake.nix | head -n 1)"
+          if [ "$(printf '%s\n%s\n' "$have" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "::notice::the flake is at $have, ahead of $VERSION, so it is left alone."
+          elif [ "$(gh release view --json tagName --jq .tagName)" != "$TAG" ]; then
+            echo "::notice::$TAG is not the latest release, so the flake is left alone."
           else
-            # A backport or an older release must not move the flake back.
-            if [ "$(printf '%s\n%s\n' "$have" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
-              echo "::notice::the flake is at $have, ahead of $VERSION, so it is left alone."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if [ "$(gh release view --json tagName --jq .tagName)" != "$TAG" ]; then
-              echo "::notice::$TAG is not the latest release, so the flake is left alone."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            rel="$RUNNER_TEMP/rel"
+            mkdir -p "$rel"
             cd "$rel"
             gh release download "$TAG" --pattern SHA256SUMS
-            # The file decides the hashes, so it is checked first, and then
-            # each asset against it, so main gets the attested hashes.
+            # The file decides the hashes, so it is checked first, and then each asset against
+            # it, so the flake gets the attested hashes.
             gh attestation verify SHA256SUMS --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
-            for t in $targets; do
+            for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin; do
               f="playbook-$VERSION-$t"
               gh release download "$TAG" --pattern "$f"
               gh attestation verify "$f" --repo "$GH_REPO" --source-ref "$SOURCE_REF" \
                 --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
               grep -F "  $f" SHA256SUMS | sha256sum -c -
             done
-            cd "$GITHUB_WORKSPACE"
+            cd "$GITHUB_WORKSPACE/nix"
+            ../source/scripts/render-flake.sh "$VERSION" "$rel/SHA256SUMS" flake.nix
           fi
-          scripts/render-flake.sh "$VERSION" "$rel/SHA256SUMS" "$flake"
-          if git -C downstream/nix diff --quiet -- flake.nix; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            # The flake repository already carries this release.
-            if [ "$DRY_RUN" != true ]; then echo "sha=$(git -C downstream/nix rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-          printf 'Moves the Nix flake to %s, with the hashes of the release binaries from the SHA256SUMS of https://github.com/%s/releases/tag/%s.\n\nOpened by the playbook release workflow. It merges once the checks pass.\n' \
-            "$VERSION" "$GH_REPO" "$TAG" > "$RUNNER_TEMP/nix-body.md"
-          {
-            echo "## Nix flake for $TAG"
-            [ "$DRY_RUN" != true ] || echo "Dry run: the hashes are stand-ins, and nothing is opened."
-            echo
-            echo '~~~diff'
-            git -C downstream/nix diff -- flake.nix
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "file=$(base64 -w0 flake.nix)" >> "$GITHUB_OUTPUT"
 
-      # Read through env, so the values never appear in the script. Without
-      # the secrets the job stops here with a notice.
-      - name: Check for the app credentials
-        id: bot
-        if: steps.render.outputs.skip != 'true'
-        env:
-          BOT_APP_CLIENT_ID: ${{ secrets.BOT_APP_CLIENT_ID }}
-          BOT_APP_PRIVATE_KEY: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-        run: |
-          if [ -n "$BOT_APP_CLIENT_ID" ] && [ -n "$BOT_APP_PRIVATE_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "configured=false" >> "$GITHUB_OUTPUT"
-          echo "::warning::BOT_APP_CLIENT_ID or BOT_APP_PRIVATE_KEY is not set, so the Nix flake is not moved to $TAG."
-          {
-            echo "## Nix flake skipped"
-            echo
-            echo "The app secrets are not set. Run \`scripts/render-flake.sh $VERSION SHA256SUMS flake.nix\` on the flake of $NIX_REPO with the SHA256SUMS of $TAG and open the pull request there by hand, or set the secrets and run \`gh workflow run release.yml -f version=$VERSION\` again."
-          } >> "$GITHUB_STEP_SUMMARY"
+  # Opens a pull request with auto-merge in each repo and returns. The environment holds the app
+  # credentials. When a pull request merges, the tap and the marketplace tag and publish their
+  # own vX.Y.Z from their release workflows.
+  packages:
+    name: packages (${{ matrix.name }})
+    environment: cicd
+    needs: [release, prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: homebrew
+            repo: homebrew-tap
+            file: Formula/playbook.rb
+            branch: release/${{ github.ref_name }}
+            title: "chore(release): playbook ${{ needs.release.outputs.version }}"
+            what: the playbook formula
+          - name: marketplace
+            repo: marketplace
+            file: .claude-plugin/marketplace.json
+            branch: release/${{ github.ref_name }}
+            title: "chore(release): playbook ${{ needs.release.outputs.version }}"
+            what: the playbook plugin pin
+          - name: nix
+            repo: nix
+            file: flake.nix
+            branch: release/nix-${{ github.ref_name }}
+            title: "chore(release): nix flake ${{ needs.release.outputs.version }}"
+            what: the playbook flake
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
 
-      # One token for the flake repository. A dry run asks for read access only.
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: steps.render.outputs.skip != 'true' && steps.bot.outputs.configured == 'true'
         id: app
-        continue-on-error: true
         with:
           client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           owner: amplifiedengineer
-          repositories: nix
-          permission-contents: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-          permission-pull-requests: ${{ needs.plan.outputs.dry_run == 'true' && 'read' || 'write' }}
-
-      # Fails the job with the owner step when the app cannot reach the repository.
-      - name: Explain a missing app installation
-        if: steps.app.outcome == 'failure'
-        run: |
-          echo "::error::The igorjs app cannot get a token for $NIX_REPO. Add $NIX_REPO to the repositories of the igorjs app installation (organization settings, Installed GitHub Apps, igorjs, Configure), then run again with the same -f version." >&2
-          {
-            echo "## Nix flake not moved"
-            echo
-            echo "The igorjs app cannot get a token for $NIX_REPO. Add that repository to the app installation, then run \`gh workflow run release.yml --repo $GH_REPO -f version=$VERSION\` again."
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
-      - name: Check the app token
-        if: steps.render.outputs.skip != 'true' && steps.bot.outputs.configured == 'true' && needs.plan.outputs.dry_run == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$NIX_REPO" --jq '"\(.full_name): pull: \(.permissions.pull // false)"'
-          scripts/release-gh.sh find "$NIX_REPO" "release/nix-$TAG"
-
-      - name: Open the pull request and wait for the merge
-        id: pr
-        if: >-
-          steps.render.outputs.skip != 'true' && steps.render.outputs.changed == 'true'
-          && steps.bot.outputs.configured == 'true' && needs.plan.outputs.dry_run != 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          RELEASE_GH_UPDATE_BRANCH: '1'
-        run: |
-          set -euo pipefail
-          title="chore(release): nix flake $VERSION"
-          manual() {
-            echo "::error::$1" >&2
-            {
-              echo
-              echo "$1 The release $TAG is published. Run again with the same version:"
-              echo
-              echo '```bash'
-              echo "gh pr list --repo $NIX_REPO --head release/nix-$TAG --state all"
-              echo "gh workflow run release.yml --repo $GH_REPO -f version=$VERSION"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          }
-          out="$(scripts/release-gh.sh pr "$NIX_REPO" "release/nix-$TAG" "$title" "$RUNNER_TEMP/nix-body.md" downstream/nix flake.nix)" \
-            || manual "The flake pull request for $TAG could not be opened. The log says why."
-          n="$(sed -n 's/^pr=//p' <<<"$out")"
-          echo "Pull request: https://github.com/$NIX_REPO/pull/$n" >> "$GITHUB_STEP_SUMMARY"
-          sha="$(scripts/release-gh.sh wait "$NIX_REPO" "$n" 1800 | sed -n 's/^sha=//p')" \
-            || manual "The flake pull request $n did not merge. The log says why."
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || manual "The merge commit of pull request $n is unknown."
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-  # Runs the flake the way a user does, at the commit of amplifiedengineer/nix that carries it, on
-  # Linux, and tampers with a copy to see that a wrong hash fails. A leaf
-  # job. The host list is written from reasoning and not from a run: when the
-  # first release blocks a host, add it here.
-  verify-nix-linux:
-    name: verify-nix-linux
-    needs: [plan, nix]
-    if: ${{ !cancelled() && needs.plan.outputs.dry_run != 'true' && needs.nix.result == 'success' && needs.nix.outputs.sha != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      NIX_REPO: amplifiedengineer/nix
-      VERSION: ${{ needs.plan.outputs.version }}
-      SHA: ${{ needs.nix.outputs.sha }}
-    steps:
-      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-            codeload.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            cache.nixos.org:443
-            releases.nixos.org:443
-            channels.nixos.org:443
-            nixos.org:443
+          repositories: ${{ matrix.repo }}
+          permission-contents: write # creates the branch and the commit
+          permission-pull-requests: write # opens the pull request
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: amplifiedengineer/nix
-          ref: ${{ needs.nix.outputs.sha }}
+          repository: amplifiedengineer/${{ matrix.repo }}
+          path: package
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - name: Write the file
+        env:
+          FILE: ${{ matrix.file }}
+          CONTENT: ${{ matrix.name == 'homebrew' && needs.prepare.outputs.homebrew || matrix.name == 'marketplace' && needs.prepare.outputs.marketplace || needs.prepare.outputs.nix }}
+        run: printf '%s' "$CONTENT" | base64 -d > "package/$FILE"
 
-      - name: Run the flake and tamper with a copy
-        run: |
-          set -euo pipefail
-          out="$(nix run "github:$NIX_REPO/$SHA#playbook" -- --version)"
-          [ "${out##* }" = "$VERSION" ] \
-            || { echo "::error::nix run says '$out', not $VERSION." >&2; exit 1; }
-          echo "nix run: $out"
-          # A wrong hash must fail the build.
-          copy="$(mktemp -d)"
-          cp flake.nix flake.lock "$copy/"
-          sys="$(nix eval --impure --raw --expr builtins.currentSystem)"
-          sed -E "s|^( *$sys = \")sha256-[^\"]*(\";)\$|\1sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\2|" flake.nix > "$copy/flake.nix"
-          # Exactly the hash line of this system changed, not the target line.
-          [ "$(diff flake.nix "$copy/flake.nix" | grep -c '^>')" -eq 1 ] \
-            || { echo "::error::the copy did not change on exactly one line for $sys." >&2; exit 1; }
-          if log="$(nix build "path:$copy#playbook" --no-link 2>&1)"; then
-            echo "::error::a flake with a wrong hash built." >&2; exit 1
-          fi
-          grep -q 'hash mismatch' <<<"$log" || { echo "$log" >&2; echo "::error::the build failed, but not on the hash." >&2; exit 1; }
-          echo "Nix on Linux ran playbook $VERSION from $SHA, and a wrong hash failed the build." >> "$GITHUB_STEP_SUMMARY"
-
-  # The same run on macOS, for the darwin binaries, since the flake keeps
-  # their ad-hoc signature by not stripping or patching them. harden-runner
-  # does not run on macOS runners.
-  verify-nix-macos:
-    name: verify-nix-macos
-    needs: [plan, nix]
-    if: ${{ !cancelled() && needs.plan.outputs.dry_run != 'true' && needs.nix.result == 'success' && needs.nix.outputs.sha != '' }}
-    runs-on: macos-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      NIX_REPO: amplifiedengineer/nix
-      VERSION: ${{ needs.plan.outputs.version }}
-      SHA: ${{ needs.nix.outputs.sha }}
-    steps:
-      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
-
-      - name: Run the flake
-        run: |
-          set -euo pipefail
-          out="$(nix run "github:$NIX_REPO/$SHA#playbook" -- --version)"
-          [ "${out##* }" = "$VERSION" ] \
-            || { echo "::error::nix run says '$out', not $VERSION." >&2; exit 1; }
-          echo "Nix on macOS ran playbook $VERSION from $SHA." >> "$GITHUB_STEP_SUMMARY"
+      - uses: AmplifiedEngineer/workflows/release/packages@v1
+        with:
+          repo: amplifiedengineer/${{ matrix.repo }}
+          dir: package
+          branch: ${{ matrix.branch }}
+          title: ${{ matrix.title }}
+          body: "Moves ${{ matrix.what }} to ${{ needs.release.outputs.version }}, from the release ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}. It merges once the checks pass."
+          token: ${{ steps.app.outputs.token }}

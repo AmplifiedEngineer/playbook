@@ -579,8 +579,8 @@ notes_job_gaps() {
   for want in \
     'environment: release-notes' \
     'continue-on-error: true' \
-    'needs: [plan, publish]' \
-    "if: \${{ !cancelled() && needs.publish.result == 'success' }}" \
+    'needs: release' \
+    "if: \${{ !cancelled() && needs.release.result == 'success' }}" \
     'attestations: read' \
     'scripts/release-summary.sh apply'; do
     grep -qF -- "$want" <<<"$block" || echo "notes job lacks: $want"

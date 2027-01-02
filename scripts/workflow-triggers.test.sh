@@ -129,5 +129,17 @@ for f in .github/workflows/*.yml; do
   out="$(problems "$f")"
   if [ -n "$out" ]; then echo "$out" >&2; fail=1; fi
 done
+# 3. A signed tag starts the release, and nothing else does. A manual or scheduled
+#    run of release.yml would publish without the tag ruleset and its release-gate.
+release=.github/workflows/release.yml
+triggers="$(awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on && /^  [a-z_]+:/ { sub(/:.*/, ""); print $1 }' "$release")"
+if [ "$triggers" != push ]; then
+  echo "$release: must run on a tag push only, found: $(tr '\n' ' ' <<<"$triggers")" >&2
+  fail=1
+fi
+if ! awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on' "$release" | grep -qF 'tags:'; then
+  echo "$release: the push trigger has no tags filter" >&2
+  fail=1
+fi
 [ "$fail" -eq 0 ] || { echo "FAIL: privileged trigger rules broken (see above)." >&2; exit 1; }
 echo "ok: no workflow uses pull_request_target, and issue_comment workflows are safe"
